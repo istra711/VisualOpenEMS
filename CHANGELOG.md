@@ -36,6 +36,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **openEMS 0.37 compatibility**: generated run scripts now keep the engine's
+  own CFL timestep on openEMS 0.37 and newer. 0.37 calculates a smaller step
+  than 0.0.36 and warned that the explicitly forced step was too large; 0.0.36
+  keeps the previous forced-CFL behaviour unchanged. Verified with an MSL
+  two-port S-parameter run and an NF2FF far-field run on 0.37.0. The helper is
+  in `app/simulation/openems_compat.py`; a side-by-side 0.37 installation can
+  be selected in Settings → Paths (simulation Python from the 0.37 venv).
+  Generated scripts append their APP_ROOT to `sys.path` and read the version
+  from the package's own `dist-info`, so the onefile bundle's bundled 0.0.36
+  metadata cannot shadow the 0.37 packages of the simulation Python. The
+  runner no longer puts the bundle root on `PYTHONPATH`; that also kept the
+  bundle's Python-3.11 extension modules away from the 3.13 venv.
+- **openEMS 0.37 field dumps in the Field Viewer**: 0.37 stores a frequency
+  dump as one complex `FieldData/FD/f0` dataset instead of the 0.0.36
+  `f0_real`/`f0_imag` pair. VTK export, field-slice images and the Poynting
+  helper now accept both layouts; the series/count readers also handle the
+  complex form. Verified with the staged patch-antenna dump from a 0.37 run.
 - **Stale result viewers after loading a preset**: presets now use the same
   project-replacement reset as generated projects. The Field Viewer, S-Params,
   NF2FF and mesh viewers are cleared, and the last run report, staging folder,

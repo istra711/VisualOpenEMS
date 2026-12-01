@@ -51,3 +51,36 @@ def test_runner_streams_before_exit():
     # the first line must arrive well before the script finishes (i.e. streamed,
     # not flushed as one block at exit)
     assert first_line_at and first_line_at[0] < total - 0.2, (first_line_at, total)
+
+
+def test_runner_does_not_add_the_bundle_to_pythonpath(tmp_path, monkeypatch):
+    """A 0.37 venv must not see the bundle's Python-3.11 extensions/site-packages."""
+    script = tmp_path / "s.py"
+    script.write_text("print('ok')\n", encoding="utf-8")
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+
+    settings = AppSettings()
+    settings.simulation_python = sys.executable
+    bundle = tmp_path / "bundle"
+    runner = SimulationRunner(settings, app_root=bundle)
+
+    captured: dict[str, dict] = {}
+
+    class FakeProc:
+        stdout = iter(())
+        returncode = 0
+
+        def poll(self):
+            return 0
+
+        def wait(self, timeout=None):
+            return 0
+
+    def fake_spawn(cmd, env):
+        captured["env"] = env
+        return FakeProc()
+
+    monkeypatch.setattr(runner, "_spawn", fake_spawn)
+    runner.start(script)
+    runner.wait(timeout=10)
+    assert str(bundle) not in captured["env"].get("PYTHONPATH", "")

@@ -37,6 +37,62 @@ def _make_dump(path: Path, nx=5, ny=4, nz=3) -> None:
         fd.create_dataset("f0_imag", data=im)
 
 
+def _make_dump_037(path: Path, nx=5, ny=4, nz=3) -> None:
+    """openEMS 0.37 FD layout: one complex ``f0`` dataset, no real/imag pair."""
+    import h5py
+
+    x = np.linspace(0.0, 10.0, nx)
+    y = np.linspace(0.0, 6.0, ny)
+    z = np.linspace(0.0, 3.0, nz)
+    rng = np.random.default_rng(1)
+    field = (
+        rng.standard_normal((3, nx, ny, nz))
+        + 1j * rng.standard_normal((3, nx, ny, nz))
+    ).astype(np.complex64)
+    with h5py.File(path, "w") as f:
+        m = f.create_group("Mesh")
+        m.create_dataset("x", data=x)
+        m.create_dataset("y", data=y)
+        m.create_dataset("z", data=z)
+        fd = f.create_group("FieldData").create_group("FD")
+        fd.create_dataset("f0", data=field)
+        fd["f0"].attrs["frequency"] = 2.45e9
+        f.attrs["openEMS_HDF5_version"] = 0.3
+
+
+def test_read_dump_arrays_037_complex(tmp_path):
+    p = tmp_path / "Et_substrate.h5"
+    _make_dump_037(p)
+    x, y, z, field = read_dump_arrays(p)
+    assert (x.size, y.size, z.size) == (5, 4, 3)
+    assert field.shape == (3, 5, 4, 3)
+    assert np.iscomplexobj(field)
+
+
+def test_read_dump_series_037_complex(tmp_path):
+    p = tmp_path / "Et_substrate.h5"
+    _make_dump_037(p)
+    _x, _y, _z, steps, meta = read_dump_series(p, with_meta=True)
+    assert [label for label, _field in steps] == ["f0"]
+    assert np.iscomplexobj(steps[0][1])
+    assert meta[0]["frequency"] == pytest.approx(2.45e9)
+
+
+def test_export_and_plane_037_complex(tmp_path):
+    from app.postproc.fields import read_dump_plane
+
+    sim = tmp_path / "simulation"
+    sim.mkdir()
+    _make_dump_037(sim / "Et_substrate.h5")
+
+    _mesh, plane, _attrs = read_dump_plane(sim / "Et_substrate.h5")
+    assert plane.shape == (5, 4, 3)
+
+    written = export_dumps_to_vtk(sim, out_dir=tmp_path / "vtk")
+    assert len(written) == 1 and written[0].suffix == ".vtr"
+    assert written[0].is_file()
+
+
 def test_read_dump_arrays(tmp_path):
     p = tmp_path / "Et-E.h5"
     _make_dump(p)

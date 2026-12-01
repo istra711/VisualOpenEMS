@@ -186,7 +186,10 @@ PROJECT_JSON = Path(os.path.abspath(r"__PROJECT_JSON__"))
 GEOM_JSON = Path(os.path.abspath(r"__GEOM_JSON__"))
 
 if str(APP_ROOT) not in sys.path:
-    sys.path.insert(0, str(APP_ROOT))
+    # Append, do not prepend: the onefile GUI bundle carries its own openEMS
+    # 0.0.36 and CSXCAD packages.  Prepending APP_ROOT would shadow the
+    # openEMS build of the selected simulation Python (e.g. 0.37 in venv313).
+    sys.path.append(str(APP_ROOT))
 _EASY = Path(r"__APP_ROOT__") / "third_party" / "easyMesh4openEMS"
 if _EASY.is_dir() and str(_EASY) not in sys.path:
     sys.path.insert(0, str(_EASY))
@@ -974,38 +977,49 @@ def main() -> int:
         print("MESH ONLY: CSX + easyMesh build verified, skipping FDTD run")
         return 0
 
-    # The installed openEMS build labels TimeStepMethod=1 as "Rennings_1" and
-    # can still choose a timestep far above the CFL limit for a 0.0178 mm
-    # copper cell.  Force the conservative CFL step explicitly for the default
-    # (auto/1) path; an explicit Rennings2 (3) stays untouched.
+    # The 0.0.36 build labels TimeStepMethod=1 as "Rennings_1" and can still
+    # choose a timestep far above the CFL limit for a 0.0178 mm copper cell.
+    # Force the conservative CFL step explicitly for the default (auto/1)
+    # path; an explicit Rennings2 (3) stays untouched.  openEMS >= 0.37
+    # computes its own (smaller) CFL step and warns when a larger one is
+    # forced, so there the engine value is kept; TimeStepFactor still applies.
     if _tsm not in (3,):
         try:
-            import math as _math
-            from app.meshing.timing import courant_timestep
+            from app.simulation.openems_compat import needs_forced_cfl_timestep
 
-            _lines = {
-                axis: np.asarray(CSX.GetGrid().GetLines(i), dtype=float)
-                for i, axis in enumerate("xyz")
-            }
-            _eps = max(
-                [1.0]
-                + [
-                    float(getattr(m, "epsilon", 1.0) or 1.0)
-                    for m in getattr(project, "materials", [])
-                ]
-            )
-            _dt_cfl = courant_timestep(_lines, mesh.unit_to_meters())
-            if _dt_cfl > 0.0:
-                _dt_cfl /= _math.sqrt(_eps)
-                _factor = float(getattr(_sim, "time_step_factor", 0.0) or 1.0)
-                FDTD.SetTimeStep(_dt_cfl * min(1.0, _factor) * 0.98)
-                print(
-                    "FDTD timestep forced to CFL: "
-                    f"{_dt_cfl * min(1.0, _factor) * 0.98 * 1e12:.5g} ps "
-                    f"(eps_max={_eps:g})"
+            _force_cfl = needs_forced_cfl_timestep()
+        except Exception:  # noqa: BLE001 - unknown build: keep old behaviour
+            _force_cfl = True
+        if not _force_cfl:
+            print("FDTD timestep: openEMS >= 0.37 calculates the CFL step")
+        else:
+            try:
+                import math as _math
+                from app.meshing.timing import courant_timestep
+
+                _lines = {
+                    axis: np.asarray(CSX.GetGrid().GetLines(i), dtype=float)
+                    for i, axis in enumerate("xyz")
+                }
+                _eps = max(
+                    [1.0]
+                    + [
+                        float(getattr(m, "epsilon", 1.0) or 1.0)
+                        for m in getattr(project, "materials", [])
+                    ]
                 )
-        except Exception as _e:  # noqa: BLE001 - never block the run
-            print(f"WARNING: could not force the CFL timestep: {_e}")
+                _dt_cfl = courant_timestep(_lines, mesh.unit_to_meters())
+                if _dt_cfl > 0.0:
+                    _dt_cfl /= _math.sqrt(_eps)
+                    _factor = float(getattr(_sim, "time_step_factor", 0.0) or 1.0)
+                    FDTD.SetTimeStep(_dt_cfl * min(1.0, _factor) * 0.98)
+                    print(
+                        "FDTD timestep forced to CFL: "
+                        f"{_dt_cfl * min(1.0, _factor) * 0.98 * 1e12:.5g} ps "
+                        f"(eps_max={_eps:g})"
+                    )
+            except Exception as _e:  # noqa: BLE001 - never block the run
+                print(f"WARNING: could not force the CFL timestep: {_e}")
 
     # Project folder layout: raw openEMS outputs (et/ht, port dumps, nf2ff_*.h5)
     # live in WORK_DIR/simulation (FDTD.Run creates it itself), processed

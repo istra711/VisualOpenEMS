@@ -413,6 +413,13 @@ VisualopenEMS/
 | **easyMesh4openEMS** | fork (this repo) | [github.com/istra711/easyMesh4openEMS](https://github.com/istra711/easyMesh4openEMS) |
 | **OpenCode CLI** (optional) | latest | [opencode.ai](https://opencode.ai) — only for AI explanations, template suggestions and project patches; offline diagnosis needs no provider |
 
+> **openEMS 0.37 side-by-side:** the GUI bundle itself uses openEMS 0.0.36
+> (Python 3.11). For simulations, **Settings → Paths** can point
+> `openems_root` to `C:\openEMS-0.37` and `simulation_python` to its Python
+> 3.13 venv (`C:\openEMS-0.37\venv313\Scripts\python.exe`). Generated run
+> scripts keep the engine's own CFL timestep on 0.37+ and force it only on
+> older builds; see `app/simulation/openems_compat.py`.
+
 **Linux:** the Python/Qt/VTK GUI is cross-platform. Native openEMS/CSXCAD, a
 Linux-built easyMesh and—for FCStd/STEP—FreeCAD must be installed separately.
 See [Running on Linux](docs/LINUX.md) for prerequisites, Settings paths,

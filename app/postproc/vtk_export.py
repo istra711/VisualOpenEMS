@@ -1,8 +1,9 @@
 """Export openEMS HDF5 field dumps to VTK rectilinear grids (``.vtr``).
 
 openEMS stores a dump as ``Mesh/{x,y,z}`` (the grid coordinates) plus the field
-in ``FieldData/FD/f<N>_real|_imag`` (frequency domain) or ``FieldData/TD/t<N>``
-(time domain), with the xyz components as the leading axis: ``(3, nx, ny, nz)``.
+in ``FieldData/FD/f<N>_real|_imag`` (frequency domain, <= 0.0.36),
+``FieldData/FD/f<N>`` (complex, 0.37+) or ``FieldData/TD/t<N>`` (time domain),
+with the xyz components as the leading axis: ``(3, nx, ny, nz)``.
 
 The exporter writes one ``.vtr`` per dump with the (real) vector field and its
 magnitude as point data, so ParaView / the built-in VTK viewer can show it.
@@ -16,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from app.postproc.fields import _field_from_group, _td_keys
+from app.postproc.fields import _fd_keys, _field_from_group, _td_keys
 
 #: openEMS dumps store raw SI values; the field kind only shows in the name.
 FIELD_UNITS = {
@@ -72,11 +73,12 @@ def read_dump_arrays(h5_path: Path | str):
 
 
 def _iter_step_datasets(root):
-    """Yield ``(label, real_dataset, imag_dataset_or_None)`` one step at a time.
+    """Yield ``(label, dataset, imag_dataset_or_None)`` one step at a time.
 
     Mirrors :func:`read_dump_series` (FD steps first, then TD steps) but hands
     out the HDF5 datasets instead of loaded arrays, so the series export can
-    stream one step at a time instead of holding every step in RAM.
+    stream one step at a time instead of holding every step in RAM. A 0.37+
+    FD dataset is already complex, so its ``imag_dataset`` is ``None``.
     """
     if hasattr(root, "keys"):
         names = list(root.keys())
@@ -87,18 +89,21 @@ def _iter_step_datasets(root):
     else:  # pragma: no cover - defensive
         groups = [root]
 
-    def _num(key: str) -> int:
-        digits = "".join(c for c in key if c.isdigit())
-        return int(digits) if digits else 0
-
     for g in groups:
         try:
             gnames = list(g.keys())
         except AttributeError:  # a dataset used as the "group"
             continue
-        for key in sorted((k for k in gnames if k.endswith("_real")), key=_num):
-            base = key[: -len("_real")]
-            yield base, g[key], (g[base + "_imag"] if (base + "_imag") in g else None)
+        for label in _fd_keys(gnames):
+            if label in g:
+                # openEMS 0.37+: one complex dataset per frequency
+                yield label, g[label], None
+            else:
+                re_key = label + "_real"
+                if re_key not in g:
+                    continue
+                im_key = label + "_imag"
+                yield label, g[re_key], (g[im_key] if im_key in g else None)
         for key in _td_keys(gnames):  # "00000000" (openEMS) or "t0"
             label = key if not key.isdigit() else f"t{int(key)}"
             yield label, g[key], None

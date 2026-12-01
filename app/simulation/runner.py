@@ -44,7 +44,11 @@ class SimulationRunner:
                 f"{py_str or '(empty)'} — set it in Settings → Paths."
             )
         env = os.environ.copy()
-        env["PYTHONPATH"] = str(self.app_root) + os.pathsep + env.get("PYTHONPATH", "")
+        # Do NOT put APP_ROOT on PYTHONPATH: the onefile bundle contains
+        # Python-3.11 extension modules (stdlib, openEMS 0.0.36, CSXCAD, numpy,
+        # ...) that would shadow the selected simulation Python's own build
+        # when that is a different version (e.g. the 0.37 venv on 3.13).
+        # Generated scripts append APP_ROOT themselves for app/easyMesh.
         # Unbuffered child stdout: otherwise the post-processing prints sit in an
         # 8 kB block buffer and the log looks frozen until the process exits.
         env["PYTHONUNBUFFERED"] = "1"

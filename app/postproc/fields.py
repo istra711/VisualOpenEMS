@@ -17,6 +17,24 @@ def _find_h5_files(sim_dir: Path, dump_name: str) -> list[Path]:
     return sorted(files)
 
 
+def _fd_keys(names) -> list[str]:
+    """Frequency-domain dump keys in numeric order.
+
+    openEMS 0.0.36 writes ``f0_real``/``f0_imag`` pairs; 0.37 writes one
+    complex dataset per frequency (``f0``, ``f1``, …). Both forms use the same
+    label ``f0`` so the rest of the reader can stay format-agnostic.
+    """
+    found: set[str] = set()
+    for key in names:
+        if key.endswith("_real"):
+            base = key[: -len("_real")]
+            if base.startswith("f") and base[1:].isdigit():
+                found.add(base)
+        elif key.startswith("f") and key[1:].isdigit():
+            found.add(key)
+    return sorted(found, key=lambda s: int(s[1:]))
+
+
 def _field_from_group(grp) -> np.ndarray | None:
     """Field array from an openEMS dump group (``FieldData/FD`` or ``/TD``)."""
     import h5py
@@ -24,15 +42,17 @@ def _field_from_group(grp) -> np.ndarray | None:
     if not isinstance(grp, h5py.Group):
         return None
     names = list(grp.keys())
-    # frequency domain: f0_real / f0_imag (optionally f1_… for more frequencies)
-    reals = sorted(k for k in names if k.endswith("_real"))
-    for key in reals:
-        base = key[: -len("_real")]
-        im_key = base + "_imag"
-        re = np.asarray(grp[key])
-        if im_key in grp:
-            return re + 1j * np.asarray(grp[im_key])
-        return re
+    # frequency domain: f0_real / f0_imag (0.0.36) or complex f0 (0.37+)
+    for base in _fd_keys(names):
+        if base in grp and np.iscomplexobj(np.asarray(grp[base])):
+            return np.asarray(grp[base])
+        re_key = base + "_real"
+        if re_key in grp:
+            re = np.asarray(grp[re_key])
+            im_key = base + "_imag"
+            if im_key in grp:
+                return re + 1j * np.asarray(grp[im_key])
+            return re
     # time domain -> last time step
     tkeys = _td_keys(names)
     if tkeys:
@@ -68,8 +88,9 @@ def read_dump_plane(h5_path: Path):
 
     openEMS 0.0.36 stores ``Mesh/{x,y,z}`` plus the field in
     ``FieldData/FD/f<N>_real|_imag`` (frequency domain) or
-    ``FieldData/TD/t<N>`` (time domain, last step). The xyz component axis is
-    reduced to the vector magnitude so the caller gets a plain 2D/3D array.
+    ``FieldData/TD/t<N>`` (time domain, last step); 0.37 stores a complex
+    ``f<N>`` dataset. The xyz component axis is reduced to the vector magnitude
+    so the caller gets a plain 2D/3D array.
     """
     import h5py
 
