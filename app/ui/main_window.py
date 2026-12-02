@@ -9689,6 +9689,88 @@ class MainWindow(QMainWindow):
                 "or add boxes/cylinders first"
             )
 
+    def _check_run_disk_space(self, work: Path) -> bool:
+        """Warn/abort when the enabled field dumps cannot fit on disk.
+
+        A full 3D time-domain dump is easily hundreds of GB.  openEMS does not
+        abort when the disk fills; it leaves truncated HDF5 files, so the NF2FF
+        pattern and the VTK conversion silently have no data.  Estimate the
+        output *before* starting, using the built mesh (or the manual grid).
+        """
+        from app.simulation.dump_size import estimate_run_disk_usage, format_bytes
+
+        mesh_lines = None
+        try:
+            mesh_lines = self._design_mesh_lines()
+        except Exception:  # noqa: BLE001
+            mesh_lines = None
+        if mesh_lines is None:
+            manual = getattr(self.project.mesh, "manual_mesh_lines", None) or {}
+            if manual:
+                import numpy as np
+
+                mesh_lines = {
+                    key: np.asarray(manual.get(key, []), dtype=float)
+                    for key in "xyz"
+                    if manual.get(key)
+                }
+        if not mesh_lines or any(
+            len(mesh_lines.get(key, [])) < 2 for key in "xyz"
+        ):
+            self._log(
+                "Disk preflight: no built mesh/manual grid — dump sizes not estimated"
+            )
+            return True
+
+        import shutil
+
+        try:
+            free = int(shutil.disk_usage(work).free)
+        except OSError:
+            free = None
+        try:
+            estimate = estimate_run_disk_usage(
+                self.project, mesh_lines, free_bytes=free
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._log(f"Disk preflight failed: {exc}")
+            return True
+
+        self._log(
+            f"Disk preflight: ~{format_bytes(estimate.total_bytes)} estimated, "
+            f"{format_bytes(estimate.free_bytes)} free"
+        )
+        if estimate.fits:
+            return True
+
+        lines = estimate.summary_lines()
+        lines += [
+            "",
+            "The run can fill the disk and leave truncated HDF5 files:",
+            "no NF2FF antenna pattern and no VTK field conversion.",
+            "",
+            "Disable the 3D time-domain Et dump, use a plane dump or a coarser",
+            "sub-sampling, or free space first.",
+            "",
+            "Continue anyway?",
+        ]
+        answer = QMessageBox.warning(
+            self,
+            "Not enough disk space for field dumps",
+            "\n".join(lines),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            self._log("Run aborted by the disk-space preflight")
+            self._discard_staged_run(reason="disk space preflight aborted")
+            self._end_run_log("Aborted: field dumps do not fit on disk")
+            return False
+        self._log(
+            "WARNING: continuing although the dump estimate exceeds free space"
+        )
+        return True
+
     def _generate_script(self, work: Path) -> Path:
         """Write ``work/project_run.py`` without touching the project file.
 
@@ -9846,6 +9928,8 @@ class MainWindow(QMainWindow):
             self._end_run_log("Run preparation failed")
             return
         self._prepare_run_state(work)
+        if not self._check_run_disk_space(work):
+            return
         f0 = self.project.mesh.target_frequency or 2.45e9
         fc = max(1e6, 0.5 * abs(self.project.mesh.stop_frequency - self.project.mesh.start_frequency))
         # User-controlled max_timesteps — warn below recommended floor, do not silently override.
