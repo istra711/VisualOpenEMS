@@ -15,10 +15,10 @@ while the GUI runs (see app/paths.py).
 Size pruning (0.6.x): the spec written below drops what the GUI never uses —
 unused pure-Python stacks that only enter through optional imports (django,
 astropy, sympy, sqlalchemy, networkx, pytest, hypothesis), the Qt Quick/Qml/
-Pdf/Network DLLs and their plugins, the software-OpenGL fallback
-(opengl32sw.dll) and the bundled ffmpeg (MP4 export then asks for ffmpeg).
-Set OPENEMS_KEEP_OPENGL_SW=1 to keep the software-OpenGL fallback for machines
-without a GPU driver.
+Pdf/Network DLLs and their plugins, and the software-OpenGL fallback
+(opengl32sw.dll). imageio-ffmpeg (the bundled ffmpeg binary, ~60 MB) is kept so
+MP4 export works out of the box. Set OPENEMS_KEEP_OPENGL_SW=1 to keep the
+software-OpenGL fallback for machines without a GPU driver.
 
 Settings (app_settings.json) are stored next to the EXE; the work directory
 defaults to the repository work/ folder (changeable in Settings).
@@ -74,8 +74,6 @@ EXCLUDES = [
     # None of them is imported by the app or by its runtime dependencies.
     "django", "astropy", "sympy", "sqlalchemy", "networkx",
     "pytest", "_pytest", "hypothesis",
-    # MP4 export: imageio asks for imageio-ffmpeg at runtime (see vtk_viewer)
-    "imageio_ffmpeg",
 ]
 
 # Destination prefixes (forward slashes) removed from the bundle.
@@ -93,8 +91,6 @@ DROP = [
     "PySide6/plugins/platforms/qdirect2d.dll",
     "PySide6/Qt6VirtualKeyboard.dll",
     "PySide6/plugins/platforminputcontexts/",
-    # MP4 export asks for ffmpeg instead of bundling 62 MB
-    "imageio_ffmpeg/",
 ]
 
 
@@ -115,6 +111,7 @@ datas = [
 binaries = []
 hiddenimports = [
     "imageio",
+    "imageio_ffmpeg",
     "imageio.plugins.pillow",
     "imageio.plugins.pillowmulti",
     "PIL",
@@ -146,6 +143,9 @@ hiddenimports += collect_submodules("CSXCAD")
 # submodules that PyInstaller's static analysis may miss.
 datas += collect_data_files("gerbonara")
 hiddenimports += collect_submodules("gerbonara")
+# MP4 export: imageio-ffmpeg ships the ffmpeg binary as package data.
+datas += collect_data_files("imageio_ffmpeg")
+hiddenimports += collect_submodules("imageio_ffmpeg")
 
 a = Analysis(
     [r"{ROOT / 'main.py'}"],

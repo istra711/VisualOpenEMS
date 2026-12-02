@@ -149,9 +149,10 @@ Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
   outline, configurable axes: View → Axes for corner marker, labels/font,
   size and a numeric coordinate ruler; ParaView-style vector glyphs: small
   arrows on the slice/surface/iso-surface that make the field motion visible
-  during playback; export the sequence as an MP4 video or animated GIF with
-  an options dialog for format, resolution, fps/duration and start/end frame
-  range); the `.vtr` files open in ParaView too. A per-step export also
+  during playback; export the sequence as an MP4 video (ffmpeg is bundled in
+  the EXE) or animated GIF with an options dialog for format, resolution,
+  fps/duration and start/end frame range); the `.vtr` files open in ParaView
+  too. A per-step export also
   writes a ParaView collection (`<dump>.pvd`) with the physical time (TD) or
   frequency (FD) of every step, so ParaView plays the whole series from one file
 - All viewers support export to PNG
