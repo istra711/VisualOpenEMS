@@ -165,19 +165,43 @@ def _box_cells(
     )
 
 
-def estimate_run_disk_usage(
-    project,
-    mesh_lines: dict[str, Any],
-    *,
-    free_bytes: int | None = None,
-    safety: float = DEFAULT_SAFETY,
-) -> RunDiskEstimate:
-    """Estimate the output of all enabled dumps and the NF2FF box.
+def _dump_estimate(
+    mesh_lines: dict[str, Any], dump, td_frames: int
+) -> DumpEstimate:
+    """Estimate one dump (with an already computed TD frame count)."""
+    nx, ny, nz = _box_cells(
+        mesh_lines,
+        getattr(dump, "start", None),
+        getattr(dump, "stop", None),
+        getattr(dump, "sub_sampling", None),
+    )
+    cells = nx * ny * nz
+    if bool(getattr(dump, "frequency_domain", False)):
+        frequencies = list(getattr(dump, "frequencies", None) or [])
+        if not frequencies:
+            frequency = float(getattr(dump, "frequency", 0.0) or 0.0)
+            frequencies = [frequency] if frequency > 0 else []
+        frames = max(1, len(frequencies))
+        bytes_per_frame = cells * 3 * 8  # complex64, 3 components
+        kind = "FD"
+        detail = f"{nx}x{ny}x{nz} cells, {frames} frequency step(s)"
+    else:
+        frames = td_frames
+        bytes_per_frame = cells * 3 * 4  # float32, 3 components
+        kind = "TD"
+        detail = f"{nx}x{ny}x{nz} cells, {frames} time step(s)"
+    return DumpEstimate(
+        name=str(getattr(dump, "name", "dump") or "dump"),
+        kind=kind,
+        bytes=int(bytes_per_frame * frames),
+        frames=frames,
+        cells=cells,
+        detail=detail,
+    )
 
-    ``mesh_lines`` are the built grid coordinates in drawing units.  The
-    estimate is an upper bound: openEMS stops earlier when the end criterion
-    is reached, and TD sampling may be slightly coarser.
-    """
+
+def _timing_context(project, mesh_lines: dict[str, Any]):
+    """``(unit_m, f_max, max_timesteps, dt, td_frames)`` for a project."""
     mesh = getattr(project, "mesh", None)
     sim = getattr(project, "sim", None)
     try:
@@ -197,44 +221,41 @@ def estimate_run_disk_usage(
     except (TypeError, ValueError):
         max_ts = 50000
     dt = _estimate_timestep(mesh_lines, unit_m)
-    td_frames = _time_frames(max_ts, f_max, dt)
+    return unit_m, f_max, max_ts, dt, _time_frames(max_ts, f_max, dt)
+
+
+def estimate_dump(
+    project, mesh_lines: dict[str, Any], dump
+) -> DumpEstimate | None:
+    """Estimate one dump for the live size label in the dump dialog."""
+    if not bool(getattr(dump, "enabled", True)):
+        return None
+    _unit, _f_max, _max_ts, _dt, td_frames = _timing_context(project, mesh_lines)
+    return _dump_estimate(mesh_lines, dump, td_frames)
+
+
+def estimate_run_disk_usage(
+    project,
+    mesh_lines: dict[str, Any],
+    *,
+    free_bytes: int | None = None,
+    safety: float = DEFAULT_SAFETY,
+) -> RunDiskEstimate:
+    """Estimate the output of all enabled dumps and the NF2FF box.
+
+    ``mesh_lines`` are the built grid coordinates in drawing units.  The
+    estimate is an upper bound: openEMS stops earlier when the end criterion
+    is reached, and TD sampling may be slightly coarser.
+    """
+    sim = getattr(project, "sim", None)
+    _unit, _f_max, _max_ts, _dt, td_frames = _timing_context(project, mesh_lines)
 
     dumps: list[DumpEstimate] = []
     if bool(getattr(sim, "field_dumps_enabled", True)):
         for dump in getattr(project, "dumps", []) or []:
             if not bool(getattr(dump, "enabled", True)):
                 continue
-            nx, ny, nz = _box_cells(
-                mesh_lines,
-                getattr(dump, "start", None),
-                getattr(dump, "stop", None),
-                getattr(dump, "sub_sampling", None),
-            )
-            cells = nx * ny * nz
-            if bool(getattr(dump, "frequency_domain", False)):
-                frequencies = list(getattr(dump, "frequencies", None) or [])
-                if not frequencies:
-                    frequency = float(getattr(dump, "frequency", 0.0) or 0.0)
-                    frequencies = [frequency] if frequency > 0 else []
-                frames = max(1, len(frequencies))
-                bytes_per_frame = cells * 3 * 8  # complex64, 3 components
-                kind = "FD"
-                detail = f"{nx}x{ny}x{nz} cells, {frames} frequency step(s)"
-            else:
-                frames = td_frames
-                bytes_per_frame = cells * 3 * 4  # float32, 3 components
-                kind = "TD"
-                detail = f"{nx}x{ny}x{nz} cells, {frames} time step(s)"
-            dumps.append(
-                DumpEstimate(
-                    name=str(getattr(dump, "name", "dump") or "dump"),
-                    kind=kind,
-                    bytes=int(bytes_per_frame * frames),
-                    frames=frames,
-                    cells=cells,
-                    detail=detail,
-                )
-            )
+            dumps.append(_dump_estimate(mesh_lines, dump, td_frames))
 
     nf2ff = getattr(project, "nf2ff", None)
     if (

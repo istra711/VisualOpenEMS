@@ -10,6 +10,7 @@ import pytest
 from app.models.project import DumpDef, Project
 from app.postproc.hdf5_check import check_hdf5_file, describe_hdf5_error
 from app.simulation.dump_size import (
+    estimate_dump,
     estimate_run_disk_usage,
     format_bytes,
 )
@@ -75,6 +76,27 @@ def test_plane_frequency_dump_stays_small() -> None:
     assert item.frames == 3
     assert item.bytes < 10_000_000
     assert estimate.fits is True
+
+
+def test_estimate_single_dump_matches_run_estimate() -> None:
+    dump = DumpDef(
+        name="E_plane",
+        start=[0.0, 0.0, 0.0],
+        stop=[10.0, 10.0, 0.0],
+        frequency_domain=True,
+        frequencies=[2.4e9, 2.45e9],
+    )
+    project = _project_with_dump(dump)
+    lines = _lines()
+    item = estimate_dump(project, lines, dump)
+    assert item is not None
+    estimate = estimate_run_disk_usage(
+        project, lines, free_bytes=1_000_000_000
+    )
+    assert item == estimate.dumps[0]
+
+    dump.enabled = False
+    assert estimate_dump(project, lines, dump) is None
 
 
 def test_nf2ff_faces_are_included() -> None:

@@ -844,9 +844,11 @@ Dumps
     space); the Time slider still spans the whole run. With
     File type = VTK, openEMS writes the .vtr series directly.
   • Disk space: a full 3D time-domain dump needs
-    cells × 3 components × 4 B × stored steps — easily hundreds of GB. The Run
-    preflight estimates all enabled dumps + the NF2FF faces and warns before
-    starting. If a run fills the disk, openEMS leaves truncated .h5 files:
+    cells × 3 components × 4 B × stored steps — easily hundreds of GB. The
+    Field Dump dialog shows the estimated size live (and turns red when this
+    dump alone exceeds 80 % of the free space). The Run preflight estimates all
+    enabled dumps + the NF2FF faces and warns before starting. If a run fills
+    the disk, openEMS leaves truncated .h5 files:
     NF2FF then reports no antenna pattern and the VTK export skips that dump.
     Free space, disable the 3D Et dump (or use a plane dump / coarser spatial
     sub-sampling), and rerun. A frequency-domain dump with one frequency gives
