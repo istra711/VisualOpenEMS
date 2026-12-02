@@ -120,6 +120,10 @@ Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
 - **Transactional runs**: a run is written to a project-local `staging/` folder, then explicitly committed to an immutable `runs/<id>/` folder; older runs are retained and the project JSON is only written by Save/Commit. **Save** offers to commit a staged run; the close dialog offers Commit / Keep staged / Discard / Cancel. On reopening, leftover staging is detected and can be loaded for inspection or committed.
 - Multi-threaded solver control (auto or manual thread count)
 - Field dumps (Et/Hz time-domain, Ef/Hf frequency-domain) on configurable grids
+- **Disk preflight** — estimates the enabled dumps + NF2FF faces before a run
+  and warns/aborts when they would fill the drive; a run that already filled
+  the disk reports truncated HDF5 files with recovery advice instead of a raw
+  HDF5 stack trace (no antenna pattern / skipped VTK frames)
 - NF2FF (Near-Field to Far-Field) box with automatic positioning
 
 ### Post-Processing
