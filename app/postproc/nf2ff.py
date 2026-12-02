@@ -245,11 +245,19 @@ def calc_nf2ff_from_box(
     if summary["efficiency_warning"]:
         print(
             "WARNING: NF2FF efficiency > 1.05 (Prad > accepted port power). "
-            "The integration box is probably too close to the antenna or in "
-            "the reactive near field. Use 'Fit NF2FF to Geometry' with a "
-            "larger margin (λ/2) or enable antenna mode, then rerun.",
+            "Absolute gain/efficiency are hidden; directivity and the pattern "
+            "are kept. Check the NF2FF box clearance and the waveguide-port "
+            "absolute power normalization.",
             flush=True,
         )
+        summary["gain_dBi_raw"] = summary.get("gain_dBi")
+        summary["efficiency_raw"] = summary.get("efficiency")
+        summary["normalization_warning"] = (
+            "NF2FF Prad exceeds the accepted port power; absolute gain and "
+            "efficiency are hidden. Directivity and the pattern are unaffected."
+        )
+        summary["gain_dBi"] = None
+        summary["efficiency"] = [None] * len(freqs)
 
     # openEMS's raw Prad/Dmax attributes can be sign-flipped (Prad < 0 was
     # observed with an interior box bottom face); the spherical integral of
@@ -441,9 +449,12 @@ def export_nf2ff_json(
         "Prad": _to_lists(result.get("Prad")),
         "Dmax_dBi": _to_lists(result.get("Dmax")),
         "efficiency": result.get("efficiency"),
+        "efficiency_raw": result.get("efficiency_raw"),
         "efficiency_warning": bool(result.get("efficiency_warning")),
+        "normalization_warning": result.get("normalization_warning"),
         "D_dBi": _to_lists(result.get("D_dBi")),
         "gain_dBi": _to_lists(result.get("gain_dBi")),
+        "gain_dBi_raw": _to_lists(result.get("gain_dBi_raw")),
         "P_rad": _to_lists(result.get("P_rad")),
         "out_file": result.get("out_file"),
     }
@@ -523,6 +534,55 @@ def _load_pin_spectral(sim_dir: Path | str, freqs: list[float]) -> list[float] |
             best_mag = mag
             best = p_acc
     return best
+
+
+def accepted_power_from_ports(
+    port_objects,
+    freqs,
+    eval_freqs: list[float] | None = None,
+) -> list[float] | None:
+    """Accepted power ``P_acc`` from the openEMS port objects.
+
+    ``CalcPort`` fills ``pobj.P_acc`` (incoming minus reflected power) on the
+    S-parameter frequency grid.  Using it is more reliable than re-deriving
+    ``0.5 Re(U I*)`` from the raw probe files: waveguide ports expose a mode
+    voltage/current normalization that is not necessarily the 50 Ω lumped
+    convention.  Interpolates onto ``eval_freqs`` for the NF2FF frequencies.
+    """
+    if not port_objects:
+        return None
+    source = np.asarray(freqs, dtype=float).reshape(-1)
+    if source.size == 0:
+        return None
+    target = (
+        source
+        if eval_freqs is None
+        else np.asarray(eval_freqs, dtype=float).reshape(-1)
+    )
+    candidates = []
+    for port_def, pobj in port_objects:
+        if not bool(getattr(port_def, "excite_port", False)):
+            continue
+        try:
+            values = np.asarray(getattr(pobj, "P_acc"), dtype=float).reshape(-1)
+        except Exception:  # noqa: BLE001
+            continue
+        if values.size != source.size or not np.any(np.isfinite(values)):
+            continue
+        candidates.append(values)
+    if not candidates:
+        # No explicit excitation flag: use the first port with a usable P_acc.
+        for _port_def, pobj in port_objects:
+            try:
+                values = np.asarray(getattr(pobj, "P_acc"), dtype=float).reshape(-1)
+            except Exception:  # noqa: BLE001
+                continue
+            if values.size == source.size and np.any(np.isfinite(values)):
+                candidates.append(values)
+                break
+    if not candidates:
+        return None
+    return [float(v) for v in np.interp(target, source, candidates[0])]
 
 
 def _plane_cut(
@@ -687,10 +747,17 @@ def compute_and_export(
     frequencies: list[float],
     nf2ff_def: NF2FFDef,
     out_dir: Path | str,
+    pin: list[float] | np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """End-to-end NF2FF postproc: calc + JSON + PNG; eta from P_acc (port DFT)."""
+    """End-to-end NF2FF postproc: calc + JSON + PNG; eta from P_acc.
+
+    ``pin`` should be ``pobj.P_acc`` from the openEMS port objects (the same
+    quantity the openEMS tutorials use).  When omitted, it is re-derived from
+    the raw ``port_ut_*``/``port_it_*`` files as a fallback.
+    """
     out_dir = Path(out_dir)
-    pin = _load_pin_spectral(sim_dir, frequencies)
+    if pin is None:
+        pin = _load_pin_spectral(sim_dir, frequencies)
     result = calc_nf2ff_from_box(sim_dir, nf2ff_box, frequencies, nf2ff_def, out_dir, pin=pin)
     try:
         export_nf2ff_json(result, out_dir)

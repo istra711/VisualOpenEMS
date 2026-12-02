@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.models.project import Project
 from app.postproc.nf2ff import (
+    accepted_power_from_ports,
     efficiency_is_implausible,
     parse_freq_list,
     resolve_eval_frequencies,
@@ -74,6 +75,49 @@ def test_resolve_list_and_empty_fallback() -> None:
     p.nf2ff.frequencies = []
     p.mesh.target_frequency = 2.3e9
     assert resolve_eval_frequencies(p, None) == [2.3e9]
+
+
+def test_accepted_power_uses_port_object_and_interpolates() -> None:
+    class _Port:
+        excite_port = True
+
+    class _PObj:
+        P_acc = [1.0, 2.0, 3.0]
+
+    freqs = [1e9, 2e9, 3e9]
+    assert accepted_power_from_ports([(_Port(), _PObj())], freqs) == [1.0, 2.0, 3.0]
+    assert accepted_power_from_ports(
+        [(_Port(), _PObj())], freqs, [1.5e9, 2.5e9]
+    ) == [1.5, 2.5]
+    assert accepted_power_from_ports([], freqs) is None
+
+
+def test_export_hides_untrusted_gain_and_keeps_directivity(tmp_path) -> None:
+    import json
+
+    from app.postproc.nf2ff import export_nf2ff_json
+
+    result = {
+        "frequencies": [2.45e9],
+        "Prad": [5.0e-24],
+        "Dmax": [16.75],
+        "efficiency": [None],
+        "efficiency_raw": [2.07],
+        "efficiency_warning": True,
+        "normalization_warning": "Prad > P_acc",
+        "D_dBi": [[[16.75]]],
+        "gain_dBi": None,
+        "gain_dBi_raw": [[[19.9]]],
+        "P_rad": [[[1.0]]],
+    }
+    path = export_nf2ff_json(result, tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["gain_dBi"] is None
+    assert data["efficiency"] == [None]
+    assert data["efficiency_raw"] == [2.07]
+    assert data["efficiency_warning"] is True
+    assert data["normalization_warning"] == "Prad > P_acc"
+    assert data["Dmax_dBi"] == [16.75]
 
 
 def test_efficiency_is_implausible_flags_prad_above_accepted_power() -> None:
