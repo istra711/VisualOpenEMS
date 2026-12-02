@@ -176,6 +176,45 @@ def domain_box_units(project: Any, primitives: list[dict]) -> tuple[list[float],
     )
 
 
+def nf2ff_box_clearance_units(
+    primitives: list[dict], start, stop
+) -> tuple[float, str]:
+    """Minimum stand-off between the NF2FF box and the geometry AABB.
+
+    Returns ``(clearance, face)`` in drawing units; negative means the box
+    cuts into the geometry.  ``face`` is ``"xmin"``, ``"xmax"``, … for the
+    closest face.  Used by the run generator to warn when the box sits in the
+    reactive near field (a too-small clearance overestimates Prad/efficiency).
+    """
+    import math
+
+    lo = [math.inf, math.inf, math.inf]
+    hi = [-math.inf, -math.inf, -math.inf]
+    found = False
+    for prim in primitives or []:
+        bbox = cartesian_primitive_bbox(prim)
+        if bbox is None:
+            continue
+        found = True
+        for i in range(3):
+            lo[i] = min(lo[i], float(bbox[0][i]))
+            hi[i] = max(hi[i], float(bbox[1][i]))
+    if not found:
+        return math.inf, ""
+    try:
+        faces = [
+            (float(lo[0] - start[0]), "xmin"),
+            (float(stop[0] - hi[0]), "xmax"),
+            (float(lo[1] - start[1]), "ymin"),
+            (float(stop[1] - hi[1]), "ymax"),
+            (float(lo[2] - start[2]), "zmin"),
+            (float(stop[2] - hi[2]), "zmax"),
+        ]
+    except (TypeError, ValueError, IndexError):
+        return math.inf, ""
+    return min(faces, key=lambda item: item[0])
+
+
 def nf2ff_fit_box(
     lo: list[float], hi: list[float], margin: float
 ) -> tuple[list[float], list[float]]:
@@ -223,9 +262,13 @@ def nf2ff_fit_margin_units(mesh: Any, sim: Any, boundary: Any, targets: Any) -> 
     field for the whole band — clamped to 0.8× the domain air margin so the box
     stays strictly inside the PML.
 
-    Otherwise (PCB / generic runs): the conservative ``0.7 × λ(f_max)/4`` used
-    before — there the box is only an energy/field probe, not a far-field
-    surface, so a tight box is fine.
+    Otherwise (PCB / generic runs): λ/2 at f_max, clamped to 80 % of the air
+    margin.  The old ``0.7 × λ/4`` box (0.175 λ) sat in the reactive near
+    field of electrically large structures — a horn at 12.5 GHz had only
+    3.7 mm stand-off (λ/4 = 5.2 mm) and its NF2FF Prad came out ~2× the
+    accepted port power (efficiency > 1).  Half a wavelength keeps the
+    integration surface in the radiating near field while still fitting
+    inside the PML clearance.
     """
     from app.meshing.rules import wavelength_m
 
@@ -240,4 +283,8 @@ def nf2ff_fit_margin_units(mesh: Any, sim: Any, boundary: Any, targets: Any) -> 
             margin = min(margin, 0.8 * air)
         return margin
     lam = wavelength_m(max(mesh.start_frequency, mesh.stop_frequency), 1.0)
-    return 0.7 * (lam / 4.0) / targets.unit_m
+    margin = 0.5 * lam / targets.unit_m
+    air = domain_air_margin_units(mesh, sim, boundary, targets)
+    if air > 0.0:
+        margin = min(margin, 0.8 * air)
+    return margin
