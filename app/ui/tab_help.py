@@ -861,8 +861,11 @@ NF2FF
     pattern is not tilted/egg-shaped, and sets the evaluation centre to the box
     centre (nf2ff.center = (start+stop)/2) — an off-centre reference distorts
     the pattern even with a symmetric box. In antenna mode the margin is
-    NF2FF box × λ(f_start). (Only one box: the FDTD domain, with the NF2FF box
-    inside it; the box must stay inside the domain.)
+    NF2FF box × λ(f_start); otherwise Fit uses λ/2 at f_max, clamped to 80 %
+    of the air margin. A box closer than λ/4 sits in the reactive near field
+    and overestimates Prad/efficiency (the run log warns), so use Fit or
+    antenna mode. (Only one box: the FDTD domain, with the NF2FF box inside
+    it; the box must stay inside the domain.)
 
 Tips
   • Port vector direction must cross the intended gap (feed) and be meshed.

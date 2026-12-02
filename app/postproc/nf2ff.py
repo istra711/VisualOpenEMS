@@ -241,6 +241,15 @@ def calc_nf2ff_from_box(
     summary["D_dBi"] = d_dbi
     summary["gain_dBi"] = gain_dbi
     summary["efficiency"] = efficiency
+    summary["efficiency_warning"] = efficiency_is_implausible(efficiency)
+    if summary["efficiency_warning"]:
+        print(
+            "WARNING: NF2FF efficiency > 1.05 (Prad > accepted port power). "
+            "The integration box is probably too close to the antenna or in "
+            "the reactive near field. Use 'Fit NF2FF to Geometry' with a "
+            "larger margin (λ/2) or enable antenna mode, then rerun.",
+            flush=True,
+        )
 
     # openEMS's raw Prad/Dmax attributes can be sign-flipped (Prad < 0 was
     # observed with an interior box bottom face); the spherical integral of
@@ -276,6 +285,28 @@ def calc_nf2ff_from_box(
 
 # Backwards-compatible alias
 calc_nf2ff = calc_nf2ff_from_box
+
+
+def efficiency_is_implausible(efficiency) -> bool:
+    """True when Prad exceeds the accepted port power by >5 %.
+
+    A passive antenna cannot radiate more than it accepts.  Values above 1
+    mean the NF2FF box is in the reactive near field (too close to the
+    antenna), touches the domain boundary, or the port power normalization
+    is wrong.  The caller logs a recovery hint instead of presenting a
+    physically impossible efficiency as a normal result.
+    """
+    if efficiency is None:
+        return False
+    values = []
+    for value in efficiency:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(number):
+            values.append(number)
+    return any(value > 1.05 for value in values)
 
 
 def _first_finite(arr: np.ndarray | None) -> float | None:
@@ -410,6 +441,7 @@ def export_nf2ff_json(
         "Prad": _to_lists(result.get("Prad")),
         "Dmax_dBi": _to_lists(result.get("Dmax")),
         "efficiency": result.get("efficiency"),
+        "efficiency_warning": bool(result.get("efficiency_warning")),
         "D_dBi": _to_lists(result.get("D_dBi")),
         "gain_dBi": _to_lists(result.get("gain_dBi")),
         "P_rad": _to_lists(result.get("P_rad")),

@@ -1,8 +1,9 @@
 """Pure tests for the NF2FF fit margin (app.meshing.bounds).
 
-Antenna mode must place the NF2FF far-field box at a configurable multiple of
-λ(f_start) (clamped inside the PML); PCB/generic runs keep the small
-λ/4-at-f_stop box.
+Antenna mode places the NF2FF far-field box at a configurable multiple of
+λ(f_start), clamped inside the PML.  Generic/PCB runs use λ/2 at f_stop,
+also clamped to 80 % of the air margin so the surface stays out of the
+reactive near field without crossing the PML.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import pytest
 from app.meshing.bounds import (
     domain_air_margin_units,
     nf2ff_box_center,
+    nf2ff_box_clearance_units,
     nf2ff_center_offset,
     nf2ff_fit_box,
     nf2ff_fit_margin_units,
@@ -41,11 +43,12 @@ def _boundary():
     return SimpleNamespace(air_margin=["auto"] * 6)
 
 
-def test_pcb_run_keeps_small_box():
+def test_pcb_run_uses_half_lambda_but_stays_inside_air_margin():
     sim = SimpleNamespace(antenna_mode=False)
     margin = nf2ff_fit_margin_units(_mesh(), sim, _boundary(), _targets())
-    # 0.7 * lambda(2.95 GHz)/4 / 1e-3 m  ~= 17.78 mm
-    assert margin == pytest.approx(17.78, abs=0.1)
+    # lambda(2.95 GHz)/2 = 50.8 mm, but the automatic air margin is
+    # lambda/4 = 25.4 mm -> the 0.8x air cap (20.3 mm) wins.
+    assert margin == pytest.approx(20.32, abs=0.1)
 
 
 def test_antenna_mode_scales_with_lambda_at_f_start():
@@ -78,6 +81,21 @@ def test_antenna_default_fraction_is_half_lambda():
     margin = nf2ff_fit_margin_units(mesh, sim, _boundary(), targets)
     # default 0.5 * lambda(f_start) == the default air margin, so the 0.8 cap wins
     assert margin == pytest.approx(0.8 * air)
+
+
+def test_box_clearance_reports_the_closest_face():
+    prim = {"kind": "box", "start": [-10.0, -10.0, -10.0], "stop": [10.0, 10.0, 10.0]}
+    clearance, face = nf2ff_box_clearance_units(
+        [prim], [-15.0, -15.0, -15.0], [15.0, 15.0, 9.0]
+    )
+    assert clearance == pytest.approx(-1.0)
+    assert face == "zmax"
+
+    clearance, face = nf2ff_box_clearance_units(
+        [prim], [-15.0, -15.0, -15.0], [15.0, 15.0, 14.0]
+    )
+    assert clearance == pytest.approx(4.0)
+    assert face == "zmax"
 
 
 def test_fit_box_has_equal_margin_on_all_faces():

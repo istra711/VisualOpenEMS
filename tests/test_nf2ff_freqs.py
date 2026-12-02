@@ -8,7 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.models.project import Project
-from app.postproc.nf2ff import parse_freq_list, resolve_eval_frequencies
+from app.postproc.nf2ff import (
+    efficiency_is_implausible,
+    parse_freq_list,
+    resolve_eval_frequencies,
+)
 
 
 def test_parse_freq_list_units() -> None:
@@ -70,6 +74,14 @@ def test_resolve_list_and_empty_fallback() -> None:
     p.nf2ff.frequencies = []
     p.mesh.target_frequency = 2.3e9
     assert resolve_eval_frequencies(p, None) == [2.3e9]
+
+
+def test_efficiency_is_implausible_flags_prad_above_accepted_power() -> None:
+    assert efficiency_is_implausible([0.7, 1.0]) is False
+    assert efficiency_is_implausible([0.7, 1.05]) is False
+    assert efficiency_is_implausible([0.7, 2.07]) is True
+    assert efficiency_is_implausible([None, float("nan")]) is False
+    assert efficiency_is_implausible(None) is False
 
 
 def test_roundtrip_new_fields_in_project_json() -> None:
