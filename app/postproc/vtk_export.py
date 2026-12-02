@@ -668,7 +668,9 @@ def export_dumps_to_vtk(
             )
             written.extend(series)
         except Exception as e:  # noqa: BLE001 — keep going over the other dumps
-            print(f"VTK export skipped {h5.name}: {e}")
+            from app.postproc.hdf5_check import describe_hdf5_error
+
+            print(f"VTK export skipped {h5.name}: {describe_hdf5_error(h5, e)}")
             continue
         if _stop():
             break

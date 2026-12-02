@@ -155,7 +155,9 @@ def plot_field_slices(sim_dir: Path | str, dumps: list[DumpDef], out_dir: Path |
         try:
             mesh, field, attrs = read_dump_plane(path)
         except Exception as e:  # noqa: BLE001
-            print(f"Could not read dump {dump.name}: {e}")
+            from app.postproc.hdf5_check import describe_hdf5_error
+
+            print(f"Could not read dump {dump.name}: {describe_hdf5_error(path, e)}")
             continue
         if field is None:
             continue

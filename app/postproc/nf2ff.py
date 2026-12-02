@@ -164,6 +164,19 @@ def calc_nf2ff_from_box(
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = out_dir / "nf2ff_result.h5"
 
+    # A run that filled the disk leaves truncated nf2ff_*.h5 files.  Fail with
+    # the recovery advice instead of a long HDF5 stack trace ("Unable to
+    # analyse files!") that looks like an openEMS/NF2FF bug.
+    from app.postproc.hdf5_check import first_broken_hdf5
+
+    broken = first_broken_hdf5(sorted(sim_dir.glob("nf2ff_*.h5")))
+    if broken is not None:
+        _path, problem = broken
+        raise RuntimeError(
+            "NF2FF near-field files are incomplete — no antenna pattern can "
+            f"be calculated. {problem}"
+        )
+
     freqs = [float(f) for f in frequencies if f]
     if not freqs:
         freqs = [1e9]
