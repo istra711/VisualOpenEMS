@@ -102,6 +102,12 @@ Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
   **New Scene (no mesh)** shows geometry + domain + NF2FF box on an empty grid so
   the mesh can be built by hand; **Rebuild from scratch** and **Delete Mesh**
   round it out.
+- **Feature-aware gap refine** — the Mesh Report flags metal/port gaps that the
+  current grid does not resolve yet (LumpedElement/Excitation/MSLPort boxes,
+  polygons, cylinders, polyhedra and curves included). **Refine metal gaps** in
+  the Mesh Viewer right-click menu or the Mesh Editor panel adds the suggested
+  lines as manual mesh lines and applies them to the current grid immediately;
+  already resolved gaps are not over-refined.
 - **Two status-bar progress bars** (side by side): timesteps and residual-energy
   convergence toward the end criterion (0 % = energy at start, 100 % = converged).
   New Project, Open and geometry imports clear the previous run's bars/labels.

@@ -53,6 +53,15 @@ from matplotlib.collections import LineCollection, PolyCollection
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
 from matplotlib.patches import Polygon as MplPolygon
 
+from app.meshing.gap_refine import (
+    DEFAULT_LINES_PER_GAP,
+    DEFAULT_MAX_GAP_M,
+    DEFAULT_MIN_SPACING_M,
+    GapSuggestion,
+    apply_gap_suggestions,
+    audit_metal_gaps,
+    unit_label,
+)
 from app.meshing.polygon_geometry import polygon_bbox as _polygon_bbox
 from app.meshing.polygon_geometry import polygon_cut_paths as _polygon_cut_paths
 from app.meshing.preview import (
@@ -801,6 +810,16 @@ class MeshGeometryViewer(QWidget):
         )
         v.addWidget(self.btn_edit_rebuild)
 
+        self.btn_gap_refine = QPushButton("Refine metal gaps…")
+        self.btn_gap_refine.setToolTip(
+            "Find metal/port gaps that the current mesh does not resolve yet\n"
+            "and add the suggested lines as manual mesh lines.\n"
+            "Includes LumpedElement/Excitation/MSLPort boxes and polygons,\n"
+            "cylinders and polyhedra - not just axis-aligned boxes."
+        )
+        self.btn_gap_refine.clicked.connect(lambda: self._refine_metal_gaps())
+        v.addWidget(self.btn_gap_refine)
+
         lbl = QLabel(
             "Edit lines here (add / select / remove) — or click in the slice:\n"
             "a click in free space adds a line, a click on a line selects it\n"
@@ -823,6 +842,7 @@ class MeshGeometryViewer(QWidget):
             self._split.setSizes([1000, 330])
         if checked:
             self._refresh_editor()
+            self._refresh_gap_button()
         else:
             # leaving the editor also drops the line selection/highlight
             self.clear_line_selection()
@@ -898,7 +918,102 @@ class MeshGeometryViewer(QWidget):
             self._redraw()
         except Exception:  # noqa: BLE001
             pass
+        self._refresh_gap_button()
         self.mesh_edited.emit()
+
+    # ------------------------------------------------ feature-aware gaps
+    def gap_suggestions(self) -> list[GapSuggestion]:
+        """Unresolved metal/port gaps and the lines that would resolve them."""
+        if self._csx is None or self._coord_system() != "cartesian":
+            return []
+        mesh = self._mesh_spec()
+        try:
+            unit_m = float(mesh.unit_to_meters()) if mesh is not None else 1e-3
+        except Exception:  # noqa: BLE001
+            unit_m = 1e-3
+        try:
+            return audit_metal_gaps(
+                self._csx,
+                max_gap_units=DEFAULT_MAX_GAP_M / unit_m,
+                lines_per_gap=DEFAULT_LINES_PER_GAP,
+                min_spacing_units=DEFAULT_MIN_SPACING_M / unit_m,
+            )
+        except Exception as exc:  # noqa: BLE001 — never break the viewer
+            print(f"mesh gap audit failed: {exc}")
+            return []
+
+    def _refresh_gap_button(self) -> None:
+        button = getattr(self, "btn_gap_refine", None)
+        if button is None:
+            return
+        gaps = self.gap_suggestions()
+        n_lines = sum(len(item.suggested_lines) for item in gaps)
+        button.setEnabled(bool(gaps))
+        if gaps:
+            button.setText(f"Refine metal gaps ({n_lines})…")
+            button.setToolTip(
+                f"{len(gaps)} critical metal/port gap(s), {n_lines} line(s) suggested.\n"
+                "Click to add them as manual mesh lines."
+            )
+        else:
+            button.setText("Refine metal gaps…")
+            button.setToolTip("No unresolved metal/port gaps found.")
+
+    def _gap_unit(self) -> tuple[float, str]:
+        mesh = self._mesh_spec()
+        try:
+            unit_m = float(mesh.unit_to_meters()) if mesh is not None else 1e-3
+        except Exception:  # noqa: BLE001
+            unit_m = 1e-3
+        return unit_m, unit_label(unit_m)
+
+    def _refine_metal_gaps(
+        self, suggestions: list[GapSuggestion] | None = None
+    ) -> int:
+        """Add the suggested gap lines as manual mesh lines."""
+        mesh = self._mesh_spec()
+        if mesh is None or self._csx is None:
+            return 0
+        gaps = list(suggestions if suggestions is not None else self.gap_suggestions())
+        if not gaps:
+            return 0
+        unit_m, label = self._gap_unit()
+        n_lines = sum(len(item.suggested_lines) for item in gaps)
+        details = "\n".join(item.describe(label) for item in gaps[:8])
+        if len(gaps) > 8:
+            details += f"\n… and {len(gaps) - 8} more"
+        answer = QMessageBox.question(
+            self,
+            "Refine metal gaps",
+            f"Add {n_lines} mesh line(s) in {len(gaps)} critical metal/port gap(s)?\n\n"
+            f"{details}\n\n"
+            "The lines are stored as manual mesh lines and applied to the current mesh.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return 0
+        adds = self._lines_dict(mesh, "manual_mesh_lines")
+        removed = self._lines_dict(mesh, "manual_mesh_lines_removed")
+        min_spacing = DEFAULT_MIN_SPACING_M / unit_m
+        for item in gaps:
+            axis = item.axis_name
+            removed[axis] = [
+                float(value)
+                for value in removed.get(axis, [])
+                if not any(
+                    abs(float(value) - wanted) < min_spacing
+                    for wanted in item.suggested_lines
+                )
+            ]
+        added = apply_gap_suggestions(
+            adds, gaps, min_spacing_units=min_spacing
+        )
+        if added:
+            self._apply_editor_change()
+            print(f"mesh gap refine: +{added} manual line(s)")
+        self._refresh_gap_button()
+        return added
 
     def _refresh_editor(self, *_args) -> None:
         if not hasattr(self, "lst_edit_lines"):
@@ -1697,6 +1812,21 @@ class MeshGeometryViewer(QWidget):
             "is anything to look at before you switch the overlay on."
         )
         crit_actions = self._critical_menu(menu, event)
+        gap_items = self.gap_suggestions()
+        n_gap_lines = sum(len(item.suggested_lines) for item in gap_items)
+        gap_label = (
+            f"Refine metal gaps ({n_gap_lines})…"
+            if gap_items
+            else "Refine metal gaps…"
+        )
+        act_gaps = menu.addAction(gap_label)
+        act_gaps.setEnabled(bool(gap_items))
+        act_gaps.setToolTip(
+            "Find metal/port gaps that the current mesh does not resolve yet and\n"
+            "add the suggested lines as manual mesh lines.\n"
+            "Includes LumpedElement/Excitation/MSLPort boxes and polygons,\n"
+            "cylinders and polyhedra - not just axis-aligned boxes."
+        )
         act_pop = menu.addAction("Pop-out viewer…")
         menu.addSeparator()
         n_sel = len(getattr(self, "_selected_lines", []) or [])
@@ -1755,6 +1885,8 @@ class MeshGeometryViewer(QWidget):
                     pass
             else:
                 self._on_critical_action(action, self._critical_near(event))
+        elif chosen is act_gaps:
+            self._refine_metal_gaps(gap_items)
         elif chosen is act_pop:
             self._on_popout()
         elif chosen is act_del:
@@ -1899,6 +2031,7 @@ class MeshGeometryViewer(QWidget):
                 self._refresh()
             self._update_controls_enabled()
             self._refresh_editor()
+            self._refresh_gap_button()
         except Exception as e:  # noqa: BLE001 — never crash the GUI on redraw
             print(f"mesh viewer set_csx refresh error: {e}")
 

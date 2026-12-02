@@ -6,6 +6,12 @@ from app.meshing.bounds import (
     nf2ff_fit_box,
     nf2ff_fit_margin_units,
 )
+from app.meshing.gap_refine import (
+    GapSuggestion,
+    apply_gap_suggestions,
+    audit_metal_gaps,
+    find_gap_suggestions,
+)
 from app.meshing.manual_mesh import apply_manual_mesh_lines
 from app.meshing.easy_wrapper import (
     apply_boundary,
@@ -50,5 +56,9 @@ __all__ = [
     "apply_manual_mesh_lines",
     "validate_mesh",
     "MeshReport",
+    "GapSuggestion",
+    "find_gap_suggestions",
+    "audit_metal_gaps",
+    "apply_gap_suggestions",
     "save_mesh_preview",
 ]

@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from app.meshing.gap_refine import GapSuggestion, audit_metal_gaps, unit_label
 from app.meshing.preview import get_sim_area, is_diagnostic_kind, iter_primitive_infos, primitives_outside_domain
 from app.meshing.polar import axis_labels
 from app.meshing.rules import MeshTargets
@@ -29,6 +30,9 @@ class Issue:
 class MeshReport:
     issues: list[Issue] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
+    #: Feature-aware metal/port gaps with the lines that would resolve them.
+    #: The Mesh Viewer turns these into manual mesh lines on demand.
+    gap_suggestions: list[GapSuggestion] = field(default_factory=list)
 
     @property
     def errors(self) -> list[Issue]:
@@ -101,6 +105,12 @@ def validate_mesh(
     ports: list[PortDef] | None = None,
     max_grading: float = 2.0,
     coord_system: str = "cartesian",
+    *,
+    check_metal_gaps: bool = True,
+    gap_max_mm: float = 2.0,
+    gap_lines: int = 3,
+    gap_min_spacing_um: float = 0.1,
+    include_ports: bool = True,
 ) -> MeshReport:
     report = MeshReport()
     lines = _get_lines(csx)
@@ -168,6 +178,44 @@ def validate_mesh(
         _check_port(report, lines, p, targets, polar=polar)
 
     _check_primitive_bounds(report, csx, coord_system=coord_system)
+
+    # Feature-aware metal/port gaps (P0): report only gaps that the current
+    # grid does not resolve yet, and carry the suggested lines so the Mesh
+    # Viewer can add them as manual mesh lines with one click.
+    if check_metal_gaps and not polar:
+        unit_m = float(getattr(targets, "unit_m", 1e-3) or 1e-3)
+        try:
+            suggestions = audit_metal_gaps(
+                csx,
+                lines=lines,
+                max_gap_units=float(gap_max_mm) * 1e-3 / unit_m,
+                lines_per_gap=int(gap_lines),
+                min_spacing_units=float(gap_min_spacing_um) * 1e-6 / unit_m,
+                include_ports=bool(include_ports),
+                coord_system=coord_system,
+            )
+        except Exception as exc:  # noqa: BLE001 — an audit must not block a run
+            suggestions = []
+            report.stats["metal_gap_error"] = str(exc)
+        report.gap_suggestions = suggestions
+        report.stats["metal_gaps"] = len(suggestions)
+        report.stats["metal_gap_lines"] = sum(
+            len(item.suggested_lines) for item in suggestions
+        )
+        label = unit_label(unit_m)
+        for item in suggestions[:12]:
+            report.issues.append(
+                Issue("warning", "metal_gap", item.audit_message(label))
+            )
+        if len(suggestions) > 12:
+            report.issues.append(
+                Issue(
+                    "info",
+                    "metal_gap_summary",
+                    f"{len(suggestions) - 12} further metal/port gaps need lines; "
+                    "open the Mesh Viewer and use 'Refine metal gaps'.",
+                )
+            )
 
     # drawing unit sanity: geometry should not be thousands of times larger than lambda
     # (cylindrical: alpha radians are a different unit — exclude them from the span)
