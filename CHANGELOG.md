@@ -3189,7 +3189,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.12.4...HEAD
+[0.12.4]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.4
 [0.12.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.0
 [0.11.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.11.0
 [0.10.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.10.0
