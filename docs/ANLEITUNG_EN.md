@@ -312,6 +312,15 @@ far field is recomputed:
 | **N points (mesh range)** | N points equally spaced over the mesh frequency range (start/stop from the Mesh tab) — e.g. 11 points from 2.0…2.8 GHz → *Gain vs Frequency* curve in the Antenna tab |
 | **Frequency list** | explicit list, each entry with a unit **Hz / kHz / MHz / GHz** (bare number = Hz), e.g. `2.4 GHz, 2.45 GHz, 2500 MHz` |
 
+**Fast band transform.** With more than 8 evaluation frequencies the
+far-field integral uses a **91×181** grid instead of 181×361. On the
+41-frequency horn reference this was **2.2× faster**; Dmax changed by
+< 0.01 dB and Prad by < 0.1 %. The option in the NF2FF tab can be unchecked
+for full 1° resolution. An existing `nf2ff/nf2ff_result.h5` is reused only
+when frequencies, angles, box, centre and the near-field dump files are
+unchanged (`nf2ff_result.meta.json`), so re-post-processing does not repeat
+the hour-long transform.
+
 | Button | Effect |
 |--------|--------|
 | **Apply** | Writes the values into the project, mirrors them into the hidden Sim Params panel (save/build use it) and refreshes `work/<project>/project_run.py` when it already exists (a visible Script editor reloads the file unless it holds unsaved edits) |

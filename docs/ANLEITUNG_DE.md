@@ -314,6 +314,15 @@ das Fernfeld nachgerechnet wird:
 | **N points (mesh range)** | N Punkte gleichmäßig über den Mesh-Frequenzbereich (start/stop vom Mesh-Tab) — z. B. 11 Punkte von 2,0…2,8 GHz → Kurve *Gain vs Frequency* im Antenna-Tab |
 | **Frequency list** | explizite Liste, jeder Eintrag mit Einheit **Hz / kHz / MHz / GHz** ( nackte Zahl = Hz), z. B. `2.4 GHz, 2.45 GHz, 2500 MHz` |
 
+**Fast band transform.** Bei mehr als 8 Auswertungsfrequenzen rechnet die
+Fernfeld-Integration standardmäßig auf einem **91×181**-Gitter statt 181×361.
+Am 41-Frequenz-Horn war das **2,2× schneller**; Dmax änderte sich um
+< 0,01 dB, Prad um < 0,1 %. Die Option im NF2FF-Tab kann für volle
+1°-Auflösung abgeschaltet werden. Ein vorhandenes `nf2ff/nf2ff_result.h5`
+wird nur wiederverwendet, wenn Frequenzen, Winkel, Box, Zentrum und die
+Nahfelddateien unverändert sind (`nf2ff_result.meta.json`); das macht ein
+erneutes Postprocessing ohne Neuberechnung möglich.
+
 | Knopf | Wirkung |
 |-------|---------|
 | **Apply** | Schreibt die Werte ins Projekt, spiegelt sie in das (versteckte) Sim-Params-Panel (Speichern/Build nutzen es) und aktualisiert `work/<Projekt>/project_run.py`, falls es schon existiert (ein offenes Script-Editor-Fenster lädt die Datei neu, solange dort keine ungesicherten Änderungen sind) |

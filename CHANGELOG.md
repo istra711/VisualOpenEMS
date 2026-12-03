@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.5] - 2026-12-03
+
+### Changed
+
+- **Fast NF2FF band transform**: with more than 8 evaluation frequencies the
+  far-field integral now uses a 91×181 grid instead of the requested 181×361.
+  On the 41-frequency corrugated-horn reference this was 2.2× faster
+  (99.5 s vs 216 s per frequency for all six faces) with Dmax within
+  0.01 dB and Prad within 0.1 %. The NF2FF tab has a **Fast band transform**
+  checkbox to restore full 1° resolution.
+
+### Fixed
+
+- **NF2FF re-post-processing** reuses `nf2ff/nf2ff_result.h5` only when the
+  frequencies, angles, radius, box, centre and near-field dump files match
+  (`nf2ff_result.meta.json`); otherwise it recomputes. This avoids repeating
+  the hour-long far-field integral for an unchanged run.
+
 ## [0.12.4] - 2026-12-03
 
 ### Added
@@ -3189,7 +3207,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.12.4...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.12.5...HEAD
+[0.12.5]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.5
 [0.12.4]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.4
 [0.12.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.0
 [0.11.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.11.0

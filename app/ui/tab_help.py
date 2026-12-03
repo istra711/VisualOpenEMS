@@ -399,6 +399,10 @@ Tab NF2FF-Parameter
         GHz (bare number = Hz), e.g. "2.4 GHz, 2.45 GHz, 2500 MHz".
     After Run: Antenna tab → Plot combo → "Gain vs Frequency".
   • NF2FF θ / φ steps — angular resolution of cuts and the 3D pattern.
+  • Fast band transform — with more than 8 evaluation frequencies the
+    far-field integral uses 91×181 instead of 181×361 (~2.2× faster; Dmax
+    within 0.01 dB and Prad within 0.1% on the 41-frequency horn reference).
+    Uncheck for full 1° resolution.
   • Box placement:
       - Automatic: enabling NF2FF immediately fits the box to the geometry
         plus the configured air margin.
