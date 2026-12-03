@@ -10,7 +10,10 @@ PyInstaller binary.
 
 ## 1. Prerequisites
 
-- Python 3.10–3.11 (3.11 recommended; the generated openEMS scripts use it)
+- Python 3.10–3.11 for the GUI (3.11 recommended; the bundled/preview openEMS
+  0.0.36 uses it). For openEMS 0.37 use a separate environment with the Python
+  version required by that build (the official Windows wheels are CPython 3.13;
+  native Linux builds may differ).
 - Qt 6 runtime libraries and OpenGL drivers for the desktop
 - `openEMS` and `CSXCAD` Python bindings, matching Python ABI
 - A Linux build of `third_party/easyMesh4openEMS`
@@ -25,6 +28,13 @@ python3.11 -c "import CSXCAD, openEMS; print(CSXCAD.__file__, openEMS.__file__)"
 `openEMS` is not a normal pip-only package; follow the
 [openEMS installation instructions](https://openems.de/) for your distribution
 or build it from source.  `pyems` is not required.
+
+**openEMS 0.37:** the GUI bundle and CSX builder use 0.0.36. To simulate with
+0.37, install it in its own environment and point **Settings → Paths →
+Simulation Python** and **openEMS root** at it (or set `SIMULATION_PYTHON` /
+`OPENEMS_ROOT`). The generated run scripts and the Field Viewer support both
+0.0.36 and 0.37. Setup, differences and validation:
+[docs/OPENEMS_037.md](OPENEMS_037.md).
 
 Install the Python GUI dependencies:
 

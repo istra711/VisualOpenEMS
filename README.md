@@ -34,6 +34,7 @@ Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
 - [Gallery](#gallery)
 - [Architecture](#architecture)
 - [Requirements](#requirements)
+  - [openEMS 0.37 side-by-side](#openems-037-side-by-side)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Workflow](#workflow)
@@ -414,8 +415,8 @@ VisualopenEMS/
 | Component | Version / Path | Source |
 |-----------|---------------|--------|
 | **Python** | 3.11.5 | [WinPython](https://www.winpython.org/) |
-| **openEMS** (Python) | 0.0.36 | [openems.de](https://openems.de/) |
-| **CSXCAD** (Python) | 0.6.3 | [openems.de](https://openems.de/) |
+| **openEMS** (Python) | 0.0.36 (GUI bundle/preview); **0.37.0 recommended for simulations** | [openems.de](https://openems.de/) |
+| **CSXCAD** (Python) | 0.6.3 (bundle); 0.7.0 with 0.37 | [openems.de](https://openems.de/) |
 | **FreeCAD** | 1.1.4 | [freecad.org](https://www.freecad.org/) |
 | **PySide6** | ≥ 6.5 | [pyside.org](https://doc.qt.io/qtforpython/) |
 | **NumPy** | ≥ 1.26 | [numpy.org](https://numpy.org/) |
@@ -426,12 +427,27 @@ VisualopenEMS/
 | **easyMesh4openEMS** | fork (this repo) | [github.com/istra711/easyMesh4openEMS](https://github.com/istra711/easyMesh4openEMS) |
 | **OpenCode CLI** (optional) | latest | [opencode.ai](https://opencode.ai) — only for AI explanations, template suggestions and project patches; offline diagnosis needs no provider |
 
-> **openEMS 0.37 side-by-side:** the GUI bundle itself uses openEMS 0.0.36
-> (Python 3.11). For simulations, **Settings → Paths** can point
-> `openems_root` to `C:\openEMS-0.37` and `simulation_python` to its Python
-> 3.13 venv (`C:\openEMS-0.37\venv313\Scripts\python.exe`). Generated run
-> scripts keep the engine's own CFL timestep on 0.37+ and force it only on
-> older builds; see `app/simulation/openems_compat.py`.
+### openEMS 0.37 side-by-side
+
+The GUI bundle itself stays on **openEMS 0.0.36 / CSXCAD 0.6.3** (Python 3.11):
+it builds the CSX and renders the embedded preview. The **generated
+`project_run.py`** is executed by the external **simulation Python**, so new
+runs can use **openEMS 0.37.0 / CSXCAD 0.7.0** in a separate Python 3.13
+environment:
+
+| Purpose | Version | Python |
+|---|---|---|
+| GUI bundle, CSX builder, preview | 0.0.36 / 0.6.3 | 3.11.5 (bundled) |
+| FDTD simulation, S-parameters, NF2FF | **0.37.0 / 0.7.0** | 3.13 (`C:\openEMS-0.37\venv313`) |
+
+In **Settings → Paths** set `openems_root = C:\openEMS-0.37` and
+`simulation_python = C:\openEMS-0.37\venv313\Scripts\python.exe`. Generated
+scripts keep the engine's own CFL timestep on 0.37+ and force it only on older
+builds (`app/simulation/openems_compat.py`); field dumps use the 0.37 complex
+`FieldData/FD/f0` layout, which the Field Viewer also accepts.
+
+Full setup, version differences, validation numbers and the switch-back
+instructions: **[docs/OPENEMS_037.md](docs/OPENEMS_037.md)**.
 
 **Linux:** the Python/Qt/VTK GUI is cross-platform. Native openEMS/CSXCAD, a
 Linux-built easyMesh and—for FCStd/STEP—FreeCAD must be installed separately.
@@ -455,7 +471,7 @@ cd VisualOpenEMS
 pip install -r requirements.txt
 ```
 
-### 3. Install openEMS / CSXCAD Python wheels
+### 3. Install openEMS / CSXCAD Python wheels (GUI preview: 0.0.36)
 
 Download from [openems.de](https://openems.de/index.php/Downloads.html) or use local wheels:
 
@@ -463,6 +479,12 @@ Download from [openems.de](https://openems.de/index.php/Downloads.html) or use l
 pip install C:\openEMS\python\CSXCAD-0.6.3-cp311-cp311-win_amd64.whl
 pip install C:\openEMS\python\openEMS-0.0.36-cp311-cp311-win_amd64.whl
 ```
+
+**For new simulations, use openEMS 0.37 side-by-side.** The official Windows
+0.37 wheels require Python 3.13/3.14, so install them into a separate venv and
+point **Settings → Paths → Simulation Python** at it. The GUI bundle stays on
+0.0.36. Exact commands and caveats:
+[docs/OPENEMS_037.md](docs/OPENEMS_037.md).
 
 ### 4. Install easyMesh4openEMS
 
@@ -1036,6 +1058,7 @@ python tests\yagi_mesh_ends.py    # Yagi cylinder-end densification
 | [docs/AI_IMPLEMENTATION_EN.md](docs/AI_IMPLEMENTATION_EN.md) | AI implementation: architecture, data flow, safety gates, backend, patches, preflight, tests, extension guide (EN) |
 | [docs/AI_IMPLEMENTATION_DE.md](docs/AI_IMPLEMENTATION_DE.md) | KI-Implementierung: Architektur, Datenfluss, Sicherheitsschranken, Backend, Patches, Preflight, Tests, Erweiterungen (DE) |
 | [docs/LINUX.md](docs/LINUX.md) | Linux prerequisites, path configuration and native build |
+| [docs/OPENEMS_037.md](docs/OPENEMS_037.md) | openEMS 0.37 side-by-side: setup, version differences, validation and switch-back |
 | [docs/FREECAD_WORKFLOW_EN.md](docs/FREECAD_WORKFLOW_EN.md) | Step-by-step workflow checklist (EN) |
 | [docs/FREECAD_PORTS_EN.md](docs/FREECAD_PORTS_EN.md) | Port marking in FreeCAD (EN) |
 | [docs/EASYMESH_CHANGES_EN.md](docs/EASYMESH_CHANGES_EN.md) | Local easyMesh modifications (EN) |

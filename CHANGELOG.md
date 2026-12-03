@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Documentation
+
+- **openEMS 0.37 side-by-side guide**: README requirements/installation, the
+  German and English user guides, the Linux guide and the new
+  `docs/OPENEMS_037.md` now explain the two supported environments (GUI
+  bundle/preview on 0.0.36, simulation on 0.37.0 in `venv313`), the exact
+  Settings → Paths values, the CFL/field-dump differences, validation numbers
+  and how to switch back.
+
 ## [0.12.5] - 2026-12-03
 
 ### Changed

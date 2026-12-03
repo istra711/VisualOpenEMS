@@ -122,6 +122,38 @@ messages disappear.
 | openEMS root | `c:\openEMS` |
 | Work dir | `C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work` |
 
+### 3.1 openEMS 0.0.36 and 0.37 (side-by-side)
+
+VisualopenEMS uses two openEMS environments:
+
+| Purpose | openEMS / CSXCAD | Python | Location |
+|---|---|---|---|
+| GUI bundle, CSX builder, preview | 0.0.36 / 0.6.3 | 3.11.5 (bundled) | inside the EXE / source tree |
+| FDTD simulation, S-parameters, NF2FF | **0.37.0 / 0.7.0** | 3.13 (`venv313`) | `C:\openEMS-0.37` |
+
+The GUI and CSX builder stay on 0.0.36 because the EXE is built with Python
+3.11. The generated `project_run.py` runs with the **external simulation
+Python**, so it can use 0.37.
+
+**Setup:** install openEMS 0.37.0 and CSXCAD 0.7.0 into a separate Python 3.13
+venv (Windows wheels: cp313), then **Tools → Settings… → Paths**:
+
+| Field | Value |
+|---|---|
+| openEMS root | `C:\openEMS-0.37` |
+| Simulation Python | `C:\openEMS-0.37\venv313\Scripts\python.exe` |
+
+The GUI bundle is unchanged. To switch back, point both fields at `C:\openEMS`
+and the WinPython 3.11 interpreter again.
+
+**What changes:** 0.37 calculates its own CFL timestep (the GUI forces it only
+for < 0.37); frequency dumps use one complex `FieldData/FD/f0` dataset instead
+of `f0_real`/`f0_imag` (the Field Viewer accepts both); the MPI engine was
+removed in 0.37. Validation: patch antenna 2.45 GHz 191.7 s instead of 317.5 s
+(1.66×), consistent S-parameters; MSL two-port and NF2FF verified on 0.37.
+
+Details, installation commands and limits: [OPENEMS_037.md](OPENEMS_037.md).
+
 ---
 
 ## 4. Bring the model into the GUI
@@ -973,7 +1005,8 @@ Under `Settings` → **Viewer settings…** are all Field Viewer defaults (auto-
 | Start GUI | `app\main.py` |
 | FreeCADCmd | `c:\FreeCAD_1.1.4-Windows-x86_64\bin\FreeCADCmd.exe` |
 | FreeCAD GUI | `c:\FreeCAD_1.1.4-Windows-x86_64\bin\FreeCAD.exe` |
-| openEMS | `c:\openEMS` |
+| openEMS (GUI preview) | `c:\openEMS` (0.0.36) |
+| openEMS (simulation, recommended) | `C:\openEMS-0.37` (0.37.0), Python `C:\openEMS-0.37\venv313\Scripts\python.exe` |
 | Work directory | `work\` |
 | Export script | `examples\freecad_export_for_openems.py` |
 | Port marker demo | `examples\freecad_add_port_marks.py` |
