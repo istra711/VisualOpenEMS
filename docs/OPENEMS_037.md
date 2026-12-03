@@ -1,102 +1,340 @@
 # openEMS 0.37 side-by-side with VisualopenEMS
 
-**Status:** VisualopenEMS 0.12.5 (2026-12-03)  
-**Scope:** Windows x64; the Python GUI is cross-platform, but the prebuilt EXE is Windows.
+**Status:** VisualopenEMS 0.12.5 (2026-12-03)
 
-VisualopenEMS uses **two openEMS environments** on purpose:
+**Scope:** Windows 10/11 x64 with the prebuilt `VisualopenEMS.exe`.
 
-| Purpose | openEMS / CSXCAD | Python | Location |
+**Result:** the GUI keeps its embedded openEMS 0.0.36 for the CSX builder and
+preview; simulations run with openEMS 0.37.0 from a separate Python 3.13
+environment. **No separate 0.0.36 installation is required for the GUI.**
+
+This page is the detailed installation guide. It is linked from the README,
+the German/English user guides and the v0.12.6 documentation release.
+
+---
+
+## 1. What "using the GUI with 0.37" means
+
+VisualopenEMS always uses **two environments**:
+
+| Purpose | openEMS / CSXCAD | Python | Where |
 |---|---|---|---|
-| GUI bundle, CSX builder, Mesh Viewer, built-in preview | **0.0.36 / 0.6.3** | 3.11.5 (WinPython, bundled) | inside `VisualopenEMS.exe` / the source checkout |
-| FDTD simulation, S-parameters, NF2FF (recommended for new runs) | **0.37.0 / 0.7.0** | 3.13 (`venv313`) | `C:\openEMS-0.37` |
+| GUI process, CSX builder, Mesh Viewer, embedded preview | **0.0.36 / 0.6.3** | 3.11.5 (bundled) | inside `VisualopenEMS.exe` |
+| Generated `project_run.py`: FDTD, S-parameters, NF2FF | **0.37.0 / 0.7.0** | 3.13 (`venv313`) | `C:\openEMS-0.37` (example) |
 
-The GUI itself stays on 0.0.36 because its one-file build is Python 3.11. The
-**generated `project_run.py` is executed by the external simulation Python**,
-so it can use openEMS 0.37. This keeps old projects and the embedded preview
-working while new simulations get the 0.37 solver.
+The GUI is built with Python 3.11 and carries its own openEMS 0.0.36. The
+**simulation script is a separate process** started with the interpreter chosen
+in **Settings → Paths → Simulation Python**. That interpreter can be the 0.37
+environment without touching the GUI's internal 0.36.
 
-## Why a separate Python 3.13 environment?
+**Consequence:** with the prebuilt EXE you do **not** need `C:\openEMS` or a
+0.0.36 Python installation at all. You only need the 0.37 environment described
+below. The GUI starts and builds the CSX with its embedded 0.36 either way.
 
-The official openEMS 0.37 Windows wheels are built for Python 3.13/3.14 and
-cannot be installed into the Python 3.11 runtime of the GUI bundle. Install
-0.37 into its own `venv313` and select that interpreter as the simulation
-Python. The GUI's own Python remains untouched.
+> If you run the GUI from source instead of the EXE, the GUI process itself
+> still needs the 0.0.36 Python 3.11 bindings. The EXE is the recommended path
+> for a 0.37-only machine.
 
-## Installation
+---
 
-1. Download the openEMS **0.37.0** and CSXCAD **0.7.0** wheels for Windows x64
-   / CPython 3.13 from [openems.de](https://openems.de/).
-2. Create the side-by-side environment (example paths):
+## 2. Prerequisites
 
-   ```powershell
-   C:\Python313\python.exe -m venv C:\openEMS-0.37\venv313
-   C:\openEMS-0.37\venv313\Scripts\python.exe -m pip install --upgrade pip
-   C:\openEMS-0.37\venv313\Scripts\python.exe -m pip install `
-     C:\openEMS-0.37\CSXCAD-0.7.0-cp313-cp313-win_amd64.whl `
-     C:\openEMS-0.37\openEMS-0.37.0-cp313-cp313-win_amd64.whl
+| Requirement | Notes |
+|---|---|
+| Windows 10/11 x64 | the prebuilt EXE is Windows x64 |
+| VisualopenEMS **0.12.5** | [release](https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.5); 0.12.6 is documentation-only |
+| Python **3.13 x64** | required by the official openEMS 0.37 Windows wheels (`cp313`) |
+| openEMS **0.37.0** + CSXCAD **0.7.0** | Windows x64, CPython 3.13 wheels, from [openems.de](https://openems.de/) |
+| Simulation dependencies | `numpy`, `scipy`, `h5py`, `matplotlib`, `scikit-rf` |
+| Writable folder | for the GUI, `work/`, and the 0.37 environment; avoid a read-only `Program Files` folder |
+
+The 0.37 package also contains native DLLs (`openEMS.dll`, `CSXCAD.dll`,
+`nf2ff.dll`, …). They stay in the 0.37 installation folder; the steps below make
+them visible only to the 0.37 venv.
+
+---
+
+## 3. Install the GUI
+
+1. Download `VisualopenEMS.exe` from the
+   [v0.12.5 release](https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.5).
+2. Verify the SHA-256:
+
+   ```text
+   343B31066BA65706AE9D9F327A56BC3D0EA40EAB976633CA33D2C947A65B379A
    ```
 
-3. Verify the bindings:
+   In PowerShell:
 
    ```powershell
-   C:\openEMS-0.37\venv313\Scripts\python.exe -c `
-     "import openEMS, CSXCAD; print(openEMS.__version__, CSXCAD.__version__)"
+   Get-FileHash .\VisualopenEMS.exe -Algorithm SHA256
    ```
 
-   The openEMS `0.37` build also needs its native DLLs (`openEMS.dll`,
-   `CSXCAD.dll`, `nf2ff.dll`, …). On this machine the `venv313` contains a
-   `sitecustomize.py` that sets `CSXCAD_INSTALL_PATH` and the DLL search path
-   **only for that venv**, leaving the GUI's global 0.0.36 environment
-   untouched. If you create a fresh venv, set these variables (or add the
-   0.37 root folder to `PATH`) for the simulation Python.
+3. Put the EXE in a writable folder, for example `C:\VisualopenEMS\`.
+4. Start it once. It creates `app_settings.json` and `work\` next to the EXE.
+   The embedded openEMS 0.0.36 is used for the GUI preview; no `C:\openEMS`
+   is needed.
 
-4. In VisualopenEMS: **Tools → Settings… → Paths**
+> No installer is required: the EXE is a one-file build. Windows SmartScreen may
+> ask for confirmation because the EXE is not code-signed; verify the SHA-256
+> above.
 
-   | Field | Value |
-   |---|---|
-   | openEMS root | `C:\openEMS-0.37` |
-   | Simulation Python | `C:\openEMS-0.37\venv313\Scripts\python.exe` |
+---
 
-   The GUI bundle and CSX building still use the embedded 0.0.36.
-5. Build the mesh and run the simulation as usual. The generated script starts
-   with the selected simulation Python and records its version in the log.
+## 4. Install Python 3.13
 
-To switch back, set **Simulation Python** to the WinPython interpreter and
-**openEMS root** to `C:\openEMS`; no project file changes are required.
+Install **Python 3.13 x64** from [python.org](https://www.python.org/downloads/)
+and enable the **py launcher** during setup. Verify it:
 
-## What 0.37 changes in the generated run
+```powershell
+py -3.13 --version
+```
 
-- **CFL timestep:** openEMS 0.37 calculates its own (smaller) CFL step. The
-  generator keeps the engine value on 0.37+ and only forces the conservative
-  step on older builds (`app/simulation/openems_compat.py`). This removes the
-  0.37 warning about an oversized explicit timestep.
-- **Field dumps:** 0.37 stores a frequency dump as one complex
-  `FieldData/FD/f0` dataset; 0.0.36 uses `f0_real`/`f0_imag`. The Field
-  Viewer, VTK export and Poynting helper accept both layouts.
-- **Package isolation:** generated scripts add the bundle root to `sys.path`
-  but read the openEMS/CSXCAD version from the selected environment's own
-  `dist-info`, so the bundle's 0.0.36 metadata cannot shadow 0.37.
-- **Ports:** openEMS 0.37 adds the cylindrical-aware CoaxialPort. VisualopenEMS
-  cylindrical meshes still use the restrictions documented in the user guide
-  (ports/NF2FF have their own checks).
-- **MPI:** the MPI engine was removed in openEMS 0.37.0; choose a supported
-  local engine (`basic`, `sse`, `multithreaded`, …).
+Expected: `Python 3.13.x`.
 
-## Validation on this machine (2026-12-01)
+If `py` is not available, use the full interpreter path, for example:
 
-| Project | 0.37.0 wall / solver | 0.0.36 wall / solver | Speed-up | S-parameters |
-|---|---:|---:|---:|---|
-| Patch antenna 2.45 GHz | 191.7 s / 188.2 s | 317.5 s / 314.4 s | **1.66×** | consistent |
-| Wilkinson divider | — | — | **1.8–2.1×** | consistent |
-| Hairpin band-pass | — | — | **1.8–2.1×** | consistent |
+```powershell
+C:\Users\<you>\AppData\Local\Programs\Python\Python313\python.exe --version
+```
 
-The gain comes mainly from the larger 0.37 timestep (`0.483 ps` vs the forced
-`0.279 ps` on the patch example), not from a faster per-cell kernel. A real
-MSL two-port and an NF2FF run on 0.37.0 were also verified.
+Do **not** replace the Python runtime inside the GUI bundle. The GUI remains on
+its own Python 3.11; Python 3.13 is only for the external 0.37 environment.
+
+---
+
+## 5. Install openEMS 0.37 into a separate venv
+
+The example uses `C:\openEMS-0.37\venv313`. You may choose another folder, but
+use the same folder consistently in the `sitecustomize.py` and in the GUI
+settings.
+
+### 5.1 Create the venv
+
+```powershell
+py -3.13 -m venv C:\openEMS-0.37\venv313
+C:\openEMS-0.37\venv313\Scripts\python.exe -m pip install --upgrade pip
+```
+
+The folder name `venv313` is only a convention: **venv** = virtual environment,
+**313** = Python 3.13. The GUI calls its `python.exe` directly; you do not need
+to activate the venv manually.
+
+### 5.2 Install the openEMS/CSXCAD wheels
+
+Download the **Windows x64 / CPython 3.13** wheels for openEMS 0.37.0 and
+CSXCAD 0.7.0 from [openems.de](https://openems.de/). The filenames contain
+`cp313` and `win_amd64`; for example:
+
+```powershell
+C:\openEMS-0.37\venv313\Scripts\python.exe -m pip install `
+  C:\openEMS-0.37\CSXCAD-0.7.0-cp313-cp313-win_amd64.whl `
+  C:\openEMS-0.37\openEMS-0.37.0-cp313-cp313-win_amd64.whl
+```
+
+`pip` resolves the matching `numpy`/`scipy`/`h5py` dependencies of the wheels.
+Do not install a Python 3.11 (`cp311`) wheel into this venv; it will be refused.
+
+### 5.3 Install the simulation dependencies
+
+The generated run script also needs these packages in the 0.37 venv:
+
+```powershell
+C:\openEMS-0.37\venv313\Scripts\python.exe -m pip install `
+  numpy scipy h5py matplotlib scikit-rf
+```
+
+Why:
+
+| Package | Used for |
+|---|---|
+| `numpy`, `scipy` | openEMS/CSXCAD arrays and numerics |
+| `h5py` | reading/writing field and NF2FF HDF5 data |
+| `matplotlib` | S-parameter/NF2FF PNGs in the headless post-processing |
+| `scikit-rf` | Touchstone export (`.s1p`, `.s2p`, …) |
+
+This is the **simulation** subset. Do not install the GUI's full
+`requirements.txt` into this venv; the GUI's PySide6/VTK stack belongs to the
+EXE, not to the FDTD process.
+
+### 5.4 Verify the installation
+
+```powershell
+C:\openEMS-0.37\venv313\Scripts\python.exe -c `
+  "import openEMS, CSXCAD, numpy, scipy, h5py, matplotlib, skrf; `
+   print(openEMS.__version__, CSXCAD.__version__); `
+   print(openEMS.__file__)"
+```
+
+Expected:
+
+```text
+0.37.0 0.7.0
+C:\openEMS-0.37\venv313\Lib\site-packages\openEMS\__init__.py
+```
+
+The `openEMS.__file__` must point into **`venv313`**, not into the GUI bundle.
+If it points to a `_MEI...` folder, the wrong interpreter or `PYTHONPATH` is in
+use.
+
+---
+
+## 6. Make the 0.37 DLLs visible to the venv
+
+The Python wheels need the native DLLs from the 0.37 installation. The GUI's
+runner already prepends **Settings → Paths → openEMS root** to `PATH` for the
+generated script. In addition, CSXCAD locates its installation through
+`CSXCAD_INSTALL_PATH`. The robust, per-venv solution is a `sitecustomize.py`
+that is imported automatically by this venv only:
+
+**File:** `C:\openEMS-0.37\venv313\Lib\site-packages\sitecustomize.py`
+
+```python
+import os
+from pathlib import Path
+
+ROOT = Path(r"C:\openEMS-0.37")
+if ROOT.is_dir():
+    os.environ["CSXCAD_INSTALL_PATH"] = str(ROOT)
+    os.environ["PATH"] = str(ROOT) + os.pathsep + os.environ.get("PATH", "")
+```
+
+Replace `C:\openEMS-0.37` with your actual folder if it differs. Because the
+file lives inside `venv313`, the GUI's embedded 0.36 environment is untouched.
+
+Verify from a different working directory:
+
+```powershell
+cd C:\
+C:\openEMS-0.37\venv313\Scripts\python.exe -c `
+  "import os, CSXCAD; print(CSXCAD.__file__); print(os.environ.get('CSXCAD_INSTALL_PATH'))"
+```
+
+Expected: the CSXCAD module and `C:\openEMS-0.37`.
+
+**Alternative:** if you prefer a global setup, add `C:\openEMS-0.37` to the
+user `PATH`. The venv-local `sitecustomize.py` is safer because it cannot
+affect an existing 0.0.36 installation used by another application.
+
+---
+
+## 7. Configure the GUI
+
+Start `VisualopenEMS.exe` and open **Tools → Settings… → Paths**.
+
+| Field | Value for this example | Meaning |
+|---|---|---|
+| **openEMS root** | `C:\openEMS-0.37` | folder with `openEMS.dll`, `CSXCAD.dll`, `nf2ff.dll`; **not** `openEMS.exe`, **not** `python.exe` |
+| **Simulation Python** | `C:\openEMS-0.37\venv313\Scripts\python.exe` | interpreter that runs `project_run.py` |
+| **Work dir** | a writable folder, e.g. `C:\VisualopenEMS\work` | simulation projects and results |
+
+Both paths must belong to the **same** 0.37 installation. A common mistake is
+to select the 0.37 Python but leave `openEMS root` at `C:\openEMS` (0.0.36).
+
+Click **Apply/Save**; the settings are stored in `app_settings.json` next to the
+EXE (or in the source tree). No project file needs to change.
+
+---
+
+## 8. First simulation with 0.37
+
+1. Open an existing project or load a small preset, e.g. **Presets → Patch
+   antenna 2.45 GHz**.
+2. **Mesh → Build CSX + Mesh + Validate**.
+3. **Simulation → Run Simulation**.
+4. Open the **Log** tab and check the version line:
+
+   ```text
+   | openEMS 64bit -- version v0.37.0
+   ```
+
+5. With 0.37 the log should no longer warn that an explicitly forced CFL step
+   is too large. openEMS 0.37 calculates its own step; the GUI forces the
+   conservative step only on older builds.
+6. After the run, check the S-Params and Antenna tabs. Field dumps from 0.37 use
+   the complex `FieldData/FD/f0` layout; the Field Viewer accepts both 0.36 and
+   0.37 files.
+
+A first check on a small project is enough; the GUI will then use 0.37 for every
+new run until you change the paths again.
+
+---
+
+## 9. Switching back to 0.36
+
+You do not have to uninstall anything. In **Settings → Paths** set:
+
+| Field | 0.36 value |
+|---|---|
+| openEMS root | `C:\openEMS` (your existing 0.0.36 installation) |
+| Simulation Python | the Python 3.11 interpreter that has openEMS 0.0.36, e.g. `C:\Python\WPy64-31150\python-3.11.5.amd64\python.exe` |
+
+Then rebuild/run. Existing projects are unchanged. If you only installed 0.37,
+you can still use the GUI's embedded 0.36 for the CSX builder and preview, but
+an **external 0.36 simulation** requires the 0.36 Python environment; the
+0.36 inside the EXE is not exposed as a simulation interpreter.
+
+---
+
+## 10. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `ModuleNotFoundError: No module named 'openEMS'` | wrong simulation Python | select `...\venv313\Scripts\python.exe` |
+| `ImportError: DLL load failed while importing CSXCAD` | DLLs not visible | create `sitecustomize.py` or add `C:\openEMS-0.37` to `PATH` |
+| `DLL load failed while importing _nf2ff` | same DLL issue | check `openEMS root` and `sitecustomize.py` |
+| `ModuleNotFoundError: No module named 'skrf'` | missing Touchstone dependency | `...\python.exe -m pip install scikit-rf` |
+| `ModuleNotFoundError: No module named 'matplotlib'` | missing post-processing dependency | `...\python.exe -m pip install matplotlib` |
+| `ERROR: ... is not a supported wheel on this platform` | wheel is not `cp313`/`win_amd64` | download the Python 3.13 x64 wheel |
+| Log still says `v0.0.36` | wrong interpreter or settings not saved | verify Settings → Paths, restart the GUI |
+| `Simulation python not found` | path typo or venv deleted | browse to the venv's `python.exe` |
+| GUI starts but no simulation | work dir not writable | choose a folder under your user profile |
+| S-parameters/NF2FF differ slightly from 0.36 | different timestep/mesh behaviour | expected; compare on the same mesh |
+| 0.37-only API feature missing | GUI's CSX builder is 0.36 | the GUI exposes its documented primitives/ports; 0.37-only APIs are not created by the GUI |
+
+If the GUI was started from source and uses the wrong environment, check that
+the 0.37 venv is not shadowed by a `PYTHONPATH`/`APP_ROOT` entry. The generated
+script appends the GUI's `APP_ROOT` (it does not prepend it) so the 0.37
+packages stay first.
+
+---
+
+## 11. Limits and scope
+
+- The GUI's **CSX builder, preview and Mesh Viewer** always use the embedded
+  openEMS 0.0.36. This is intentional and does not prevent 0.37 simulations.
+- 0.37-specific APIs that the GUI does not expose cannot be created through the
+  GUI's normal geometry/port editors. Standard boxes, cylinders, polygons,
+  materials, lumped/MSL ports and the documented NF2FF box work with 0.37.
+- openEMS 0.37 **removed the MPI engine**; choose a supported local engine in
+  the Solver Parameters.
+- Cylindrical meshes and ports keep their documented restrictions; see the
+  user guide.
+- **Linux:** the prebuilt EXE is Windows. Linux users run the GUI from source
+  (see `docs/LINUX.md`) and can point the simulation Python at a native 0.37
+  build; the Windows cp313 wheel limitation does not apply there, but the GUI
+  process still needs a compatible openEMS/CSXCAD binding for its own Python.
+
+---
+
+## 12. Installation checklist
+
+- [ ] `VisualopenEMS.exe` 0.12.5 downloaded and SHA-256 verified
+- [ ] Python 3.13 x64 installed (`py -3.13 --version`)
+- [ ] `C:\openEMS-0.37\venv313` created
+- [ ] openEMS 0.37.0 and CSXCAD 0.7.0 `cp313` wheels installed
+- [ ] `numpy scipy h5py matplotlib scikit-rf` installed in the venv
+- [ ] `sitecustomize.py` points at the 0.37 folder
+- [ ] `import openEMS, CSXCAD` prints `0.37.0 0.7.0`
+- [ ] GUI **Settings → Paths** set to the 0.37 root and venv Python
+- [ ] Build Mesh + Run shows `| openEMS 64bit -- version v0.37.0`
+
+---
 
 ## Related documents
 
 - [README — Requirements and installation](../README.md#requirements)
-- [German guide — openEMS 0.36/0.37](ANLEITUNG_DE.md#31-openems-0036-und-037-side-by-side)
-- [English guide — openEMS 0.36/0.37](ANLEITUNG_EN.md#31-openems-0036-and-037-side-by-side)
-- [Changelog — 0.37 compatibility](../CHANGELOG.md)
+- [German guide — section 3.1](ANLEITUNG_DE.md#31-openems-0036-und-037-side-by-side)
+- [English guide — section 3.1](ANLEITUNG_EN.md#31-openems-0036-and-037-side-by-side)
+- [Linux guide](LINUX.md)
+- [Changelog](../CHANGELOG.md)

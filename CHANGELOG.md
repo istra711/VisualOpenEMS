@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **openEMS 0.37 side-by-side guide**: README requirements/installation, the
   German and English user guides, the Linux guide and the new
   `docs/OPENEMS_037.md` now explain the two supported environments (GUI
-  bundle/preview on 0.0.36, simulation on 0.37.0 in `venv313`), the exact
-  Settings → Paths values, the CFL/field-dump differences, validation numbers
-  and how to switch back.
+  bundle/preview on 0.0.36, simulation on 0.37.0 in `venv313`). The dedicated
+  page is a full installation guide with Python 3.13 setup, exact wheel
+  commands, simulation dependencies, `sitecustomize.py`/DLL handling, GUI
+  Settings → Paths, first-run verification, troubleshooting, the 0.36
+  switch-back and a checklist.
 
 ## [0.12.5] - 2026-12-03
 

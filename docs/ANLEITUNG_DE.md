@@ -156,7 +156,9 @@ die MPI-Engine wurde in 0.37 entfernt. Validierung: Patch-Antenne 2,45 GHz
 191,7 s statt 317,5 s (1,66×), S-Parameter konsistent; MSL-Zweitor und NF2FF
 auf 0.37 geprüft.
 
-Details, Installationsbefehle und Grenzen: [OPENEMS_037.md](OPENEMS_037.md).
+Ausführliche Schritt-für-Schritt-Installation inklusive exakter Befehle,
+DLL-Setup (`sitecustomize.py`), Verifikation, Testlauf, Fehlerbehebung und
+Checkliste: [OPENEMS_037.md](OPENEMS_037.md).
 
 ---
 

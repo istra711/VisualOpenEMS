@@ -152,7 +152,9 @@ of `f0_real`/`f0_imag` (the Field Viewer accepts both); the MPI engine was
 removed in 0.37. Validation: patch antenna 2.45 GHz 191.7 s instead of 317.5 s
 (1.66×), consistent S-parameters; MSL two-port and NF2FF verified on 0.37.
 
-Details, installation commands and limits: [OPENEMS_037.md](OPENEMS_037.md).
+Detailed step-by-step installation with exact commands, DLL setup
+(`sitecustomize.py`), verification, first run, troubleshooting and a checklist:
+[OPENEMS_037.md](OPENEMS_037.md).
 
 ---
 
