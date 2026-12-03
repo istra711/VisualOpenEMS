@@ -462,6 +462,12 @@ The GUI's embedded 0.0.36 is used for the CSX builder/preview; the 0.37 venv
 is only the simulation interpreter. **No separate 0.0.36 installation is
 needed with the EXE.**
 
+**Python support:** GUI **3.11.5** (bundled) with openEMS 0.0.36; simulation
+**3.13** (validated) with openEMS 0.37.0. openEMS 0.37 also publishes 3.14
+wheels (not part of the validated matrix); Python 3.12 has no official Windows
+wheels for 0.36 or 0.37. Full matrix:
+[docs/OPENEMS_037.md](docs/OPENEMS_037.md#11-python-and-openems-support-matrix).
+
 **Linux:** the Python/Qt/VTK GUI is cross-platform. Native openEMS/CSXCAD, a
 Linux-built easyMesh and—for FCStd/STEP—FreeCAD must be installed separately.
 See [Running on Linux](docs/LINUX.md) for prerequisites, Settings paths,

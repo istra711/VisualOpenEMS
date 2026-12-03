@@ -35,6 +35,30 @@ below. The GUI starts and builds the CSX with its embedded 0.36 either way.
 > still needs the 0.0.36 Python 3.11 bindings. The EXE is the recommended path
 > for a 0.37-only machine.
 
+### 1.1 Python and openEMS support matrix
+
+| Component | Python | openEMS / CSXCAD | Status |
+|---|---|---|---|
+| GUI EXE 0.12.5 (current) | **3.11.5** (bundled) | **0.0.36 / 0.6.3** | current, self-contained |
+| GUI from source | **3.11** (Linux guide: 3.10–3.11, 3.11 recommended) | 0.0.36 / 0.6.3 | supported |
+| Simulation with 0.36 | **3.11** | 0.0.36 / 0.6.3 | supported, fallback |
+| Simulation with 0.37 | **3.13** (validated) | **0.37.0 / 0.7.0** | recommended |
+| P0 toolkit | 3.13 with 0.37; 3.11 with 0.36 | both | supported |
+| Generated `project_run.py` | 3.11 and 3.13 | both | validated |
+
+Notes:
+
+- **Python 3.12** has no official Windows wheels for either openEMS 0.0.36
+  (`cp311`) or 0.37 (`cp313`/`cp314`); it is not a supported simulation target.
+- **Python 3.14** wheels exist for openEMS 0.37, but the validated and
+  documented environment is 3.13.
+- **Python 3.9/3.10** are not the release target for the GUI; the Linux guide
+  mentions 3.10–3.11 as a source minimum, with 3.11 recommended.
+- Do **not** install openEMS 0.37 into the GUI's Python 3.11 runtime. The GUI's
+  0.36 and the external 0.37 environment stay separate.
+- The GUI's bundled 0.36 is enough for the GUI/CSX builder; an **external
+  0.36 simulation** still needs a separate 0.36 Python environment.
+
 ---
 
 ## 2. Prerequisites
