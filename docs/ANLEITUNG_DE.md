@@ -879,7 +879,7 @@ bzw. nachdem der Solver gelaufen ist:
    von Bild zu Bild vergleichbar.
    Der Export schreibt zusätzlich eine ParaView-Collection (`<dump>.pvd`) neben
    die Schritt-Dateien, damit die ganze Serie in ParaView aus einer Datei läuft
-   — siehe §12.4.
+   — siehe §12.5.
 
 ### 7.1 Antenna-Tab in Bildern
 
@@ -1064,14 +1064,40 @@ unterscheiden.
 }
 ```
 
-### 12.3 CSX XML
+### 12.3 Mesh-Edits-Roundtrip mit dem P0-Toolkit
+
+**Mesh → Export mesh edits (JSON)…** schreibt die manuellen ADD/REMOVE-Linien
+pro Achse (mm) für `mesh-refine --edits-in`. **Import mesh edits (JSON)…**
+übernimmt die P0-Empfehlungen (`mesh-refine --edits-out`) als manuelle Linien
+und wendet sie sofort an; vorhandene Linien werden nicht doppelt eingefügt.
+
+Das exakt gebaute Gitter lässt sich weiterhin mit **Export grid (JSON)…**
+schreiben und im P0-Lauf mit `--grid-in` als Startgitter verwenden:
+
+```powershell
+python -m p0workflow mesh-refine modell.xml --axes xz `
+  --edits-in gui_edits.json --edits-out p0_edits.json
+```
+
+Für den Studienlauf kombiniert P0 den CSX-Export und das Projekt-JSON zu
+einem vollständigen openEMS-XML:
+
+```powershell
+python -m p0workflow setup-xml csx.xml --project project_copy.json --out base.xml
+# project_copy.json oder die Projektdatei *.fcsim.json
+```
+
+Damit beginnt die Kette bei der GUI und läuft ohne GUI weiter:
+`setup-xml` → `mesh-refine` → `converge run`.
+
+### 12.4 CSX XML
 
 **Mesh → Export CSX XML…** bzw. **Open in AppCSXCAD (3D)…**
 
 Schreibt das komplette CSXCAD-Modell (Geometrie + Gitter, ohne Felddaten) für
 AppCSXCAD oder ParaView — nützlich zur Kontrolle und zur Übergabe des Modells.
 
-### 12.4 Felddaten — VTK, `.pvd`, MP4/GIF
+### 12.5 Felddaten — VTK, `.pvd`, MP4/GIF
 
 **Simulation → Export field dumps to VTK…**
 
@@ -1096,7 +1122,7 @@ AppCSXCAD oder ParaView — nützlich zur Kontrolle und zur Übergabe des Modell
 nur Pillow, MP4 imageio-ffmpeg. GIF ist 256-farbig und wird bei langen Serien
 groß.
 
-### 12.5 Netzwerkdaten - Touchstone, CSV, ASCII
+### 12.6 Netzwerkdaten - Touchstone, CSV, ASCII
 
 Der S-Params-Viewer schreibt **Touchstone** (`.s1p`, `.s2p`, …) - den Standard,
 den CST und openEMS beide lesen - sowie **CSV** und **ASCII-Tabellen** über
@@ -1110,11 +1136,11 @@ Touchstone-Datei entsteht erst, wenn die Matrix vollständig ist (Teilmatrizen
 stehen nur in `sparams.json`). Für ein 2-Tor sind also beide
 Erregungen nötig (`excite_port` umschalten, Ergebnisse werden zusammengeführt).
 
-### 12.6 Bilder
+### 12.7 Bilder
 
 Jeder Viewer (S-Params, Antenna, Field Viewer) exportiert **PNG**.
 
-### 12.7 Übersicht
+### 12.8 Übersicht
 
 | Daten | Format | Richtung | Empfänger |
 |---|---|---|---|
@@ -1125,7 +1151,7 @@ Jeder Viewer (S-Params, Antenna, Field Viewer) exportiert **PNG**.
 | E/H-Feldvolumen | VTK `.vtr` + `.pvd` | raus | ParaView |
 | Vollmodell (CSX) | CSX XML | raus | AppCSXCAD |
 
-### 12.8 Grenzen
+### 12.9 Grenzen
 
 - **STEP transportiert nur Geometrie** — keine Materialien, Ports oder
   Randbedingungen. Diese in CST über die erhaltenen Objektnamen zuweisen.

@@ -62,7 +62,9 @@ EXCLUDES = [
     "openpyxl", "odfpy", "xlsxwriter", "xlrd",
     # tkinter / stdlib dev modules
     "tkinter", "turtle", "idlelib", "pydoc_data",
-    "setuptools", "pkg_resources",
+    # NOTE: keep setuptools/pkg_resources — imageio_ffmpeg imports
+    # pkg_resources at module load; excluding it broke MP4 export in the EXE
+    # (the ffmpeg binary was bundled, but the import failed).
     # unused Qt modules (PySide6 ships the whole Qt gallery)
     "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtQmlModels",
     "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets",

@@ -1035,14 +1035,40 @@ exactly where the two solvers would otherwise disagree.
 }
 ```
 
-### 12.3 CSX XML
+### 12.3 Mesh-edit round-trip with the P0 toolkit
+
+**Mesh → Export mesh edits (JSON)…** writes the manual ADD/REMOVE lines per
+axis (mm) for `mesh-refine --edits-in`. **Import mesh edits (JSON)…** merges
+the P0 suggestions (`mesh-refine --edits-out`) as manual lines and applies
+them immediately; existing lines are not duplicated.
+
+The exact built grid can still be written with **Export grid (JSON)…** and
+used as the starting grid in the P0 run via `--grid-in`:
+
+```powershell
+python -m p0workflow mesh-refine modell.xml --axes xz `
+  --edits-in gui_edits.json --edits-out p0_edits.json
+```
+
+For a study run, P0 combines the CSX export and the project JSON into a
+full openEMS XML:
+
+```powershell
+python -m p0workflow setup-xml csx.xml --project project_copy.json --out base.xml
+# project_copy.json or the project file *.fcsim.json
+```
+
+This starts the chain in the GUI and continues without it:
+`setup-xml` → `mesh-refine` → `converge run`.
+
+### 12.4 CSX XML
 
 **Mesh → Export CSX XML…** / **Open in AppCSXCAD (3D)…**
 
 Writes the full CSXCAD model (geometry + grid, no field data) for AppCSXCAD or
 ParaView — useful for review and for handing the model over.
 
-### 12.4 Field data — VTK, `.pvd`, MP4/GIF
+### 12.5 Field data — VTK, `.pvd`, MP4/GIF
 
 **Simulation → Export field dumps to VTK…**
 
@@ -1066,7 +1092,7 @@ from *Settings*). The "Video…" dialog offers both formats; GIF only needs
 Pillow, MP4 needs imageio-ffmpeg. GIF is 256-colour and gets large for long
 series.
 
-### 12.5 Network data — Touchstone, CSV, ASCII
+### 12.6 Network data — Touchstone, CSV, ASCII
 
 The S-Params viewer writes **Touchstone** (`.s1p`, `.s2p`, …) — the standard both
 CST and openEMS read — plus **CSV** and **ASCII** tables via **Export…** or the
@@ -1081,11 +1107,11 @@ stay in `sparams.json`). A 2-port therefore needs both excitations (switch
 `excite_port`, results are merged). A manual export writes missing cells as 0
 and adds a warning comment to the file.
 
-### 12.6 Images
+### 12.7 Images
 
 Every viewer (S-Params, Antenna, Field Viewer) exports **PNG**.
 
-### 12.7 Overview
+### 12.8 Overview
 
 | Data | Format | Direction | Consumer |
 |---|---|---|---|
@@ -1096,7 +1122,7 @@ Every viewer (S-Params, Antenna, Field Viewer) exports **PNG**.
 | E/H field volumes | VTK `.vtr` + `.pvd` | out | ParaView |
 | Full model (CSX) | CSX XML | out | AppCSXCAD |
 
-### 12.8 Limits
+### 12.9 Limits
 
 - **STEP carries geometry only** — no materials, ports or boundaries. Assign
   them in CST using the preserved object names.

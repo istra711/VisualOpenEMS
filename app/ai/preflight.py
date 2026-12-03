@@ -20,7 +20,9 @@ from app.models.variables import (
     resolve_variable_defs,
 )
 
-_ALLOWED_PORT_TYPES = {"lumped", "msl", "rect_waveguide", "waveguide", "probe"}
+_ALLOWED_PORT_TYPES = {
+    "lumped", "msl", "rect_waveguide", "circ_waveguide", "waveguide", "probe"
+}
 _METAL_KINDS = {"pec", "conducting_sheet"}
 _MATERIAL_KINDS = {"pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"}
 

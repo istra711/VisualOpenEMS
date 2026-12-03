@@ -1849,6 +1849,14 @@ class VtkFieldViewer(QWidget):
                     return None
                 mapper = vtk.vtkPolyDataMapper()
                 mapper.SetInputData(pd)
+            elif kind == "rotpoly":
+                # RotPoly is simulated exactly by CSXCAD; the optional STL
+                # ``path`` only supplies a display mesh for the 3D viewers.
+                pd = self._stl_polydata(vtk, pr, scale)
+                if pd is None:
+                    return None
+                mapper = vtk.vtkPolyDataMapper()
+                mapper.SetInputData(pd)
             elif kind == "lumped":
                 # Lumped R/L/C component: a small tube along start->stop (or a
                 # sphere for a point element) so it is visible in the 3D views.
@@ -2916,6 +2924,11 @@ class VtkFieldViewer(QWidget):
         self._vec_ref_name = None
         if not self._read_into_grid(path, show_errors=True):
             return
+        # The hint label is added above the render widget and stays visible
+        # across setVisible(True) calls from clear(); hide it as soon as a
+        # valid grid is loaded, otherwise it overlays the field ("No VTK data"
+        # on top of a perfectly rendered slice).
+        self.lbl_hint.setVisible(False)
         self._current_path = path
         if path.parent.name.lower() == "vtk":
             # A dump opened directly may come from a different project than the
@@ -5013,19 +5026,22 @@ class VtkFieldViewer(QWidget):
                     )
                     return None
             else:
-                # The distributed EXE does not bundle ffmpeg (it would add ~60 MB
-                # to the download); the user installs imageio-ffmpeg once or points
-                # IMAGEIO_FFMPEG_EXE at an ffmpeg.exe.
+                # The EXE bundles imageio-ffmpeg; a source checkout may not
+                # have it (install it once or point IMAGEIO_FFMPEG_EXE at an
+                # ffmpeg.exe).  GIF export never needs ffmpeg.
+                from app.paths import configure_imageio_ffmpeg
+
+                configure_imageio_ffmpeg()
                 try:
                     import imageio_ffmpeg  # noqa: F401
                 except ImportError:
                     QMessageBox.warning(
                         self,
                         "Save video",
-                        "MP4 export needs ffmpeg, which this build does not bundle\n"
-                        "(it would add ~60 MB to the download).\n\n"
+                        "MP4 export needs imageio-ffmpeg, which is missing from "
+                        "this build.\n\n"
                         "Install it once with:  pip install imageio-ffmpeg\n"
-                        "or set IMAGEIO_FFMPEG_EXE to an ffmpeg.exe on this machine.",
+                        "or use 'Export GIF…' (no ffmpeg required).",
                     )
                     return None
                 try:

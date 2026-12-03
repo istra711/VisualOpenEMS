@@ -8,6 +8,32 @@ from app.meshing.rules import MeshTargets, air_margin_units
 from app.models.project import BoundarySpec, MeshSpec
 
 
+def _apply_manual_only_grid(CSX, mesh: MeshSpec) -> None:
+    """Set the CSX grid verbatim from ``mesh.manual_mesh_lines``.
+
+    The lists must contain the full domain, including the outer bounds; the
+    mesher does not add anything.  Duplicate/near-duplicate coordinates are
+    collapsed so no zero-size cell can enter the FDTD operator.
+    """
+    grid = CSX.GetGrid()
+    grid.SetDeltaUnit(mesh.unit_to_meters())
+    add = getattr(mesh, "manual_mesh_lines", None) or {}
+    for d, name in enumerate(("x", "y", "z")):
+        vals: list[float] = []
+        for v in add.get(name, []) or []:
+            try:
+                vals.append(float(v))
+            except (TypeError, ValueError):
+                continue
+        vals.sort()
+        cleaned: list[float] = []
+        for v in vals:
+            if not cleaned or abs(v - cleaned[-1]) > 1e-6:
+                cleaned.append(v)
+        if len(cleaned) >= 2:
+            grid.SetLines(d, [float(v) for v in cleaned])
+
+
 def enhance_csx(CSX, primitives_mesh_setup: dict | None = None):
     from easyMesh import enhance_csx_for_auto_mesh
 
@@ -95,6 +121,15 @@ def generate_mesh(
     the domain edges and the manual lines.
     """
     setup = easy_mesh_setup(mesh, boundary, targets)
+
+    if bool(getattr(mesh, "manual_only", False)):
+        # Reference meshes (e.g. the MATLAB corrugated-horn grid) are complete
+        # by construction.  Running easyMesh on top of them adds near-duplicate
+        # lines and turns sub-0.1 mm gaps into timestep-killing cells, so use
+        # the authored grid verbatim.
+        _apply_manual_only_grid(CSX, mesh)
+        setup["manual_only"] = True
+        return setup
 
     if getattr(mesh, "coord_system", "cartesian") == "cylindrical":
         # easyMesh is cartesian-only (AABB edge extraction on x/y/z); the polar

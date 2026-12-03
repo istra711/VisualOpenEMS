@@ -41,7 +41,7 @@ from app.ui.variable_field import (
 )
 
 MATERIAL_KINDS = ["pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"]
-PORT_TYPES = ["lumped", "msl", "rect_waveguide"]
+PORT_TYPES = ["lumped", "msl", "rect_waveguide", "circ_waveguide"]
 DUMP_QTY = [
     "E", "H", "J", "Jtot", "D", "B",
     "SAR", "SAR1g", "SAR10g", "SARraw", "custom",
@@ -270,12 +270,27 @@ class PortDialog(_NarrowDialog):
             minimum=0.0,
             maximum=1000.0,
         )
+        self.spn_wg_radius = VariableField(
+            float(getattr(p, "wg_radius", 0.0) or 0.0),
+            variables=self._variables,
+            label="Waveguide radius",
+            minimum=0.0,
+            maximum=1000.0,
+        )
+        self.spn_wg_pol = double_spin_box()
+        self.spn_wg_pol.setRange(-360.0, 360.0)
+        self.spn_wg_pol.setDecimals(2)
+        self.spn_wg_pol.setSuffix(" °")
+        self.spn_wg_pol.setValue(float(getattr(p, "wg_pol_ang", 0.0) or 0.0))
         expr_wg_a = _expression_for(self._expressions, "wg_a")
         expr_wg_b = _expression_for(self._expressions, "wg_b")
+        expr_wg_radius = _expression_for(self._expressions, "wg_radius")
         if expr_wg_a:
             self.spn_wg_a.setExpression(expr_wg_a)
         if expr_wg_b:
             self.spn_wg_b.setExpression(expr_wg_b)
+        if expr_wg_radius:
+            self.spn_wg_radius.setExpression(expr_wg_radius)
         self.cmb_wg_mode = QComboBox()
         self.cmb_wg_mode.addItems(["TE10", "TE20", "TE01", "TE11", "TE21"])
         _mode = str(getattr(p, "wg_mode", "") or "TE10").strip().upper()
@@ -292,9 +307,17 @@ class PortDialog(_NarrowDialog):
             "WR-90 (X band, 8.2-12.4 GHz): a 22.86, b 10.16 mm."
         )
         self.spn_wg_b.setToolTip("Rectangular waveguide only: narrow inner height (see a).")
+        self.spn_wg_radius.setToolTip(
+            "Circular waveguide only: inner radius (drawing units).\n"
+            "The mode profile is masked to rho < radius."
+        )
+        self.spn_wg_pol.setToolTip(
+            "Circular waveguide only: polarisation angle of the TE11 mode\n"
+            "(0° = horizontal, 90° = vertical)."
+        )
         self.cmb_wg_mode.setToolTip(
-            "Rectangular waveguide only: TE mode. TE10 is the single-mode\n"
-            "fundamental; the cutoff follows from a and b."
+            "Waveguide TE mode. Rectangular: TE10 is the single-mode\n"
+            "fundamental; circular: TE11 is the fundamental."
         )
         self.cmb_width = QComboBox()
         for label, value in (
@@ -365,6 +388,8 @@ class PortDialog(_NarrowDialog):
         form.addRow("Direction", self.cmb_dir)
         form.addRow("Waveguide a", self.spn_wg_a)
         form.addRow("Waveguide b", self.spn_wg_b)
+        form.addRow("Waveguide radius", self.spn_wg_radius)
+        form.addRow("Polarisation", self.spn_wg_pol)
         form.addRow("TE mode", self.cmb_wg_mode)
         form.addRow("Width (lumped)", self.cmb_width)
         form.addRow("Propagation dir (MSL)", self.cmb_prop)
@@ -436,12 +461,17 @@ class PortDialog(_NarrowDialog):
 
     def _on_type_changed(self, kind: str) -> None:
         """Only lumped ports have a (lumped) width - MSL uses its own axes."""
-        is_wg = str(kind) == "rect_waveguide"
+        is_rect = str(kind) == "rect_waveguide"
+        is_circ = str(kind) == "circ_waveguide"
+        is_wg = is_rect or is_circ
         self.cmb_width.setEnabled(str(kind) == "lumped")
         form = self.layout()
         if isinstance(form, QFormLayout):
-            for w in (self.spn_wg_a, self.spn_wg_b, self.cmb_wg_mode):
-                form.setRowVisible(w, is_wg)
+            for w in (self.spn_wg_a, self.spn_wg_b):
+                form.setRowVisible(w, is_rect)
+            for w in (self.spn_wg_radius, self.spn_wg_pol):
+                form.setRowVisible(w, is_circ)
+            form.setRowVisible(self.cmb_wg_mode, is_wg)
             # a waveguide port uses the analytic wave impedance, not R
             form.setRowVisible(self.spn_r, not is_wg)
         self.ensure_narrow_width()
@@ -455,11 +485,12 @@ class PortDialog(_NarrowDialog):
                 _vec3_read(self.spn_stop, self._coord_system),
                 float(self.spn_wg_a.value()),
                 float(self.spn_wg_b.value()),
+                float(self.spn_wg_radius.value()),
             ),
         )
         if vals is None:
             return
-        start, stop, wg_a, wg_b = vals
+        start, stop, wg_a, wg_b, wg_radius = vals
         name = self.ed_name.text().strip() or "in1"
         ptype = self.cmb_type.currentText()
         expressions = variable_field_expressions(
@@ -468,6 +499,7 @@ class PortDialog(_NarrowDialog):
                 **{f"stop.{i}": f for i, f in enumerate(self.spn_stop)},
                 "wg_a": self.spn_wg_a,
                 "wg_b": self.spn_wg_b,
+                "wg_radius": self.spn_wg_radius,
             }
         )
         self.result_port = PortDef(
@@ -492,7 +524,13 @@ class PortDialog(_NarrowDialog):
             metal=self._seed_metal,
             wg_a=wg_a,
             wg_b=wg_b,
-            wg_mode=self.cmb_wg_mode.currentText() if ptype == "rect_waveguide" else "TE10",
+            wg_radius=wg_radius,
+            wg_pol_ang=float(self.spn_wg_pol.value()),
+            wg_mode=(
+                self.cmb_wg_mode.currentText()
+                if ptype in ("rect_waveguide", "circ_waveguide")
+                else "TE10"
+            ),
             expressions=expressions,
         )
         self.accept()
@@ -1626,14 +1664,16 @@ class DumpDialog(_NarrowDialog):
         fit_box: tuple[list[float], list[float]] | None = None,
         nf2ff_box: tuple[list[float], list[float]] | None = None,
         variables: dict[str, float] | None = None,
+        size_estimate: Any = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Field dump")
-        self.resize(440, 620)
+        self.resize(440, 680)
         self._coord_system = coord_system
         self._fit_box = fit_box
         self._nf2ff_box = nf2ff_box
         self._variables = _variables_for(parent, variables)
+        self._size_estimate = size_estimate
         d = dump or DumpDef(name="Et", quantity="E", frequency=2.45e9)
         self._expressions = dict(getattr(d, "expressions", {}) or {})
         self.result: DumpDef | None = None
@@ -1739,6 +1779,15 @@ class DumpDialog(_NarrowDialog):
             opt_row.addWidget(sp)
         opt_row.addStretch(1)
         form.addRow("Opt. resolution", opt_row)
+        self.lbl_size = QLabel("—")
+        self.lbl_size.setWordWrap(True)
+        self.lbl_size.setStyleSheet("color:#555;")
+        self.lbl_size.setToolTip(
+            "Estimated HDF5 output for this dump on the current mesh and\n"
+            "timestep budget. The Run preflight also compares the total of\n"
+            "all dumps + NF2FF against the free disk space."
+        )
+        form.addRow("Estimated size", self.lbl_size)
         form.addRow(self.chk_fd)
         form.addRow(self.chk_en)
         self.spn_start = _vec3_row(
@@ -1823,6 +1872,53 @@ class DumpDialog(_NarrowDialog):
 
         self.cmb_qty.currentTextChanged.connect(lambda *_: _sync_qty())
         _sync_qty()
+
+        for widget in (self.chk_fd, self.chk_en):
+            widget.toggled.connect(self._refresh_size)
+        for widget in (self.spn_freq, *self.spn_start, *self.spn_stop):
+            widget.valueChanged.connect(self._refresh_size)
+        for widget in (*self.spn_sub, *self.spn_opt):
+            widget.valueChanged.connect(self._refresh_size)
+        self.ed_freqs.textChanged.connect(self._refresh_size)
+        self._refresh_size()
+
+    def _current_dump(self) -> DumpDef:
+        """DumpDef from the current (possibly unsaved) dialog widgets."""
+        from app.postproc.nf2ff import parse_freq_list
+        from app.ui.freq_units import spin_hz
+
+        unit = getattr(self, "_freq_unit_prev", "GHz") or "GHz"
+        opt = [float(sp.value()) for sp in self.spn_opt]
+        opt_res = opt if all(value > 0.0 for value in opt) else None
+        return DumpDef(
+            name=self.ed_name.text().strip() or "dump",
+            quantity=self.cmb_qty.currentText(),  # type: ignore[arg-type]
+            start=[float(sp.value()) for sp in self.spn_start],
+            stop=[float(sp.value()) for sp in self.spn_stop],
+            frequency_domain=self.chk_fd.isChecked(),
+            frequency=spin_hz(self.spn_freq, unit),
+            enabled=self.chk_en.isChecked(),
+            file_type=int(self.cmb_file_type.currentData()),
+            dump_mode=int(self.cmb_mode.currentData()),
+            sub_sampling=[int(sp.value()) for sp in self.spn_sub],
+            frequencies=parse_freq_list(self.ed_freqs.text()) or None,
+            custom_dump_type=int(self.spn_custom_type.value()),
+            opt_resolution=opt_res,
+        )
+
+    def _refresh_size(self, *_args) -> None:
+        if self._size_estimate is None:
+            self.lbl_size.setText("—")
+            return
+        try:
+            result = self._size_estimate(self._current_dump())
+            text, warn = result if isinstance(result, tuple) else (str(result), False)
+        except Exception as exc:  # noqa: BLE001
+            text, warn = f"estimate unavailable: {exc}", False
+        self.lbl_size.setText(text)
+        self.lbl_size.setStyleSheet(
+            "color:#b00020;" if warn else "color:#555;"
+        )
 
     def _accept(self) -> None:
         from app.postproc.nf2ff import parse_freq_list

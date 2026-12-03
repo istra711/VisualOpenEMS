@@ -1816,6 +1816,20 @@ class MainWindow(QMainWindow):
             tip="Write the current mesh lines (x/y/z, in mm) as JSON so another "
             "solver (e.g. CST) can use identical cell boundaries",
         )
+        add_action(
+            mmenu,
+            "Export mesh edits (JSON)\u2026",
+            slot=self._on_export_mesh_edits,
+            tip="Write the Mesh Editor's manual add/remove lines (mm) for the "
+            "P0 mesh-refine workflow (--edits-in)",
+        )
+        add_action(
+            mmenu,
+            "Import mesh edits (JSON)\u2026",
+            slot=self._on_import_mesh_edits,
+            tip="Apply a P0 mesh-refine result (visualopenems-mesh-edits) as "
+            "manual lines in the Mesh Editor",
+        )
         add_action(mmenu, "Open in AppCSXCAD (3D)\u2026", btn=self.mesh_viewer.btn_appcsxcad)
         mmenu.addSeparator()
         add_action(
@@ -3229,10 +3243,11 @@ class MainWindow(QMainWindow):
         self.sparam_viewer.set_work_dir(self._result_data_root())
         recorded = self._existing_path((self.project.results or {}).get("sparams"))
         if recorded is not None and self.sparam_viewer.network is None:
-            try:
-                self.sparam_viewer.load_path(recorded)
-            except Exception as e:  # noqa: BLE001
-                self._log(f"Could not load recorded S-params: {e}")
+            if not self.sparam_viewer.load_path(recorded, show_error=False):
+                self._log(
+                    "Could not load recorded S-params: "
+                    f"{self.sparam_viewer.last_load_error}"
+                )
         else:
             self._auto_load_sparams_if_empty()
         if (
@@ -3266,19 +3281,20 @@ class MainWindow(QMainWindow):
             files = []
         if not files:
             return
-        try:
-            self.sparam_viewer.load_path(files[0])
-        except Exception as e:  # noqa: BLE001
-            self._log(f"Could not auto-load S-params: {e}")
+        if not self.sparam_viewer.load_path(files[0], show_error=False):
+            self._log(
+                f"Could not auto-load S-params: {self.sparam_viewer.last_load_error}"
+            )
 
     def _on_popout_sparams(self) -> None:
         self.sparam_viewer.set_work_dir(self._result_data_root())
         recorded = self._existing_path((self.project.results or {}).get("sparams"))
         if recorded is not None and self.sparam_viewer.network is None:
-            try:
-                self.sparam_viewer.load_path(recorded)
-            except Exception as e:  # noqa: BLE001
-                self._log(f"Could not load recorded S-params: {e}")
+            if not self.sparam_viewer.load_path(recorded, show_error=False):
+                self._log(
+                    "Could not load recorded S-params: "
+                    f"{self.sparam_viewer.last_load_error}"
+                )
         else:
             self._auto_load_sparams_if_empty()
         self.sparam_viewer.popout_graph()
@@ -3371,6 +3387,54 @@ class MainWindow(QMainWindow):
             return mesh_lines_from_csx(csx)
         except Exception:  # noqa: BLE001 — the mesh plane is optional
             return None
+
+    def _estimate_mesh_lines(self):
+        """Built grid (or manual grid) for dump-size estimates, or None."""
+        try:
+            mesh_lines = self._design_mesh_lines()
+        except Exception:  # noqa: BLE001
+            mesh_lines = None
+        if mesh_lines is None:
+            manual = getattr(self.project.mesh, "manual_mesh_lines", None) or {}
+            if manual:
+                import numpy as np
+
+                mesh_lines = {
+                    key: np.asarray(manual.get(key, []), dtype=float)
+                    for key in "xyz"
+                    if manual.get(key)
+                }
+        if not mesh_lines or any(
+            len(mesh_lines.get(key, [])) < 2 for key in "xyz"
+        ):
+            return None
+        return mesh_lines
+
+    def _dump_size_estimate_text(self, dump, mesh_lines=None) -> tuple[str, bool]:
+        """Live size label for the Field Dump dialog: ``(text, warning)``."""
+        from app.simulation.dump_size import estimate_dump, format_bytes
+
+        if mesh_lines is None:
+            mesh_lines = self._estimate_mesh_lines()
+        if mesh_lines is None:
+            return ("Build the mesh to see a size estimate", False)
+        try:
+            item = estimate_dump(self.project, mesh_lines, dump)
+        except Exception as exc:  # noqa: BLE001
+            return (f"estimate failed: {exc}", False)
+        if item is None:
+            return ("Dump disabled — no output", False)
+        text = f"≈ {format_bytes(item.bytes)} ({item.detail})"
+        try:
+            import shutil
+
+            free = int(shutil.disk_usage(self._project_work_dir()).free)
+        except OSError:
+            free = 0
+        warn = free > 0 and item.bytes > 0.8 * free
+        if warn:
+            text += f" — larger than 80 % of free space ({format_bytes(free)})"
+        return (text, warn)
 
     def _ensure_design_mesh(self) -> None:
         """Make a recorded/current mesh available for the 3D Design overlay.
@@ -3484,6 +3548,27 @@ class MainWindow(QMainWindow):
 
     def _on_export_vtk(self) -> None:
         """Convert the project's field dumps to VTK and show them."""
+        try:
+            from app.postproc.hdf5_check import first_broken_hdf5
+
+            sim_dir = self._result_data_root() / "simulation"
+            broken = first_broken_hdf5(sorted(sim_dir.glob("*.h5")))
+            if broken is not None:
+                _path, problem = broken
+                self._log(f"VTK export: {problem}")
+                answer = QMessageBox.warning(
+                    self,
+                    "Field data incomplete",
+                    f"{problem}\n\n"
+                    "The valid dumps can still be converted; the truncated one "
+                    "will be skipped.\n\nContinue?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.Yes,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+        except Exception as e:  # noqa: BLE001 — the pre-check must not block
+            self._log(f"VTK pre-check failed: {e}")
         try:
             self.vtk_viewer.set_work_dir(self._result_data_root())
             self.vtk_viewer.set_geometry(
@@ -3650,7 +3735,7 @@ class MainWindow(QMainWindow):
             boxes,
             names,
             ", ".join(labels),
-            focus=not self._tree_rebuilding and len(items) == 1,
+            focus=False,
         )
 
     def _on_tree_item_clicked(self, item) -> None:
@@ -5783,12 +5868,14 @@ class MainWindow(QMainWindow):
             cands = [recorded] if recorded is not None else self._find_sparams_files(project_dir, sim_dir)
             ok = False
             if cands:
-                try:
-                    self.sparam_viewer.load_path(cands[-1])
+                if self.sparam_viewer.load_path(cands[-1], show_error=False):
                     loaded.append(f"S-params ({cands[-1]})")
                     ok = True
-                except Exception as e:  # noqa: BLE001
-                    self._log(f"Could not restore S-params {cands[-1].name}: {e}")
+                else:
+                    self._log(
+                        f"Could not restore S-params {cands[-1].name}: "
+                        f"{self.sparam_viewer.last_load_error}"
+                    )
             if not ok:
                 self.sparam_viewer.clear()
                 cleared.append("S-params")
@@ -6769,6 +6856,16 @@ class MainWindow(QMainWindow):
             return
         self._log(f"Mesh2FreeCAD failed: {result.message}")
         QMessageBox.warning(self, "Mesh2FreeCAD", result.message)
+
+    def _on_export_mesh_edits(self) -> None:
+        """Export the Mesh Editor's manual lines for the P0 study XML."""
+        default_dir = self._project_work_dir()
+        self.mesh_viewer.export_mesh_edits(default_dir=default_dir)
+
+    def _on_import_mesh_edits(self) -> None:
+        """Import P0 gap-refine suggestions as manual Mesh Editor lines."""
+        default_dir = self._project_work_dir()
+        self.mesh_viewer.import_mesh_edits(default_dir=default_dir)
 
     def _on_export_grid(self) -> None:
         """Write the current FDTD grid lines as JSON (mm) for another solver.
@@ -8713,12 +8810,18 @@ class MainWindow(QMainWindow):
             seed = DumpDef(
                 name="Et", quantity="E", start=fit[0], stop=fit[1], frequency=f0
             )
+        mesh_lines = self._estimate_mesh_lines()
+
+        def _size(dump, _lines=mesh_lines):
+            return self._dump_size_estimate_text(dump, _lines)
+
         dlg = DumpDialog(
             self,
             dump=seed,
             coord_system=self.project.mesh.coord_system,
             fit_box=fit,
             nf2ff_box=nf_box,
+            size_estimate=_size,
         )
         if dlg.exec() and dlg.result:
             d = dlg.result
@@ -9364,12 +9467,18 @@ class MainWindow(QMainWindow):
 
             d = self.project.dumps[idx]
             fit, nf_box = self._dump_fit_boxes()
+            mesh_lines = self._estimate_mesh_lines()
+
+            def _size(dump, _lines=mesh_lines):
+                return self._dump_size_estimate_text(dump, _lines)
+
             dlg = DumpDialog(
                 self,
                 dump=d,
                 coord_system=self.project.mesh.coord_system,
                 fit_box=fit,
                 nf2ff_box=nf_box,
+                size_estimate=_size,
             )
             if dlg.exec() and dlg.result:
                 self.project.dumps[idx] = dlg.result
@@ -9699,24 +9808,8 @@ class MainWindow(QMainWindow):
         """
         from app.simulation.dump_size import estimate_run_disk_usage, format_bytes
 
-        mesh_lines = None
-        try:
-            mesh_lines = self._design_mesh_lines()
-        except Exception:  # noqa: BLE001
-            mesh_lines = None
+        mesh_lines = self._estimate_mesh_lines()
         if mesh_lines is None:
-            manual = getattr(self.project.mesh, "manual_mesh_lines", None) or {}
-            if manual:
-                import numpy as np
-
-                mesh_lines = {
-                    key: np.asarray(manual.get(key, []), dtype=float)
-                    for key in "xyz"
-                    if manual.get(key)
-                }
-        if not mesh_lines or any(
-            len(mesh_lines.get(key, [])) < 2 for key in "xyz"
-        ):
             self._log(
                 "Disk preflight: no built mesh/manual grid — dump sizes not estimated"
             )
@@ -10022,8 +10115,7 @@ class MainWindow(QMainWindow):
                     # even when the solver crashed, but mark it clearly as
                     # untrusted instead of claiming that no S-params exist.
                     self.sparam_viewer.set_work_dir(work)
-                    try:
-                        self.sparam_viewer.load_path(found)
+                    if self.sparam_viewer.load_path(found, show_error=False):
                         self._allow_auto_results = True
                         if self.sparam_tab_index >= 0:
                             self.sparam_tabs.setCurrentIndex(self.sparam_tab_index)
@@ -10039,10 +10131,13 @@ class MainWindow(QMainWindow):
                             )
                         else:
                             self._log(f"S-param results ready (staged): {found}")
-                    except Exception as e:  # noqa: BLE001
+                    else:
                         self.sparam_viewer.clear()
                         self._allow_auto_results = False
-                        self._log(f"Could not load generated S-params: {e}")
+                        self._log(
+                            "Could not load generated S-params: "
+                            f"{self.sparam_viewer.last_load_error}"
+                        )
                         found = None
                 # Publish before the failure message boxes so their "Explain
                 # with AI" action sees this run's report, not the previous one.
@@ -10082,12 +10177,40 @@ class MainWindow(QMainWindow):
                         "successfully. See the simulation status/report for details.\n\n"
                         f"Log: {log_path}",
                     )
+                h5_broken = None
+                try:
+                    from app.postproc.hdf5_check import first_broken_hdf5
+
+                    h5_broken = first_broken_hdf5(
+                        sorted((work / "simulation").glob("*.h5"))
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    self._log(f"HDF5 integrity check skipped: {exc}")
+                if h5_broken is not None:
+                    _h5_path, _h5_problem = h5_broken
+                    self._log(
+                        f"WARNING: incomplete field/NF2FF output — {_h5_problem}"
+                    )
+                    self._log(
+                        "S-parameters are still valid; NF2FF and VTK conversion "
+                        "will skip the truncated dump(s)."
+                    )
                 if run_ok and found:
-                    self._staged_run_status = "complete"
+                    self._staged_run_status = "partial" if h5_broken else "complete"
                 elif found:
                     self._staged_run_status = "failed"
                 else:
                     self._staged_run_status = "failed"
+                if h5_broken is not None:
+                    self._ai_problem_box(
+                        "Run output incomplete",
+                        "The solver finished, but at least one HDF5 dump is "
+                        "truncated:\n\n"
+                        f"{_h5_problem}\n\n"
+                        "S-parameters are available. NF2FF and VTK field "
+                        "conversion cannot use the affected dump. Free space, "
+                        "reduce or disable the large dump, and rerun.",
+                    )
                 self._update_run_actions()
                 if self._staged_run_dir is not None:
                     self._log(
@@ -10281,11 +10404,17 @@ class MainWindow(QMainWindow):
             found = self._find_sparams_files(work)
             if found:
                 self.sparam_viewer.set_work_dir(work)
-                self.sparam_viewer.load_path(found[-1])
-                self._allow_auto_results = True
-                if self.sparam_tab_index >= 0:
-                    self.sparam_tabs.setCurrentIndex(self.sparam_tab_index)
-                self._log(f"S-param results ready (staged): {found[-1]}")
+                if self.sparam_viewer.load_path(found[-1], show_error=False):
+                    self._allow_auto_results = True
+                    if self.sparam_tab_index >= 0:
+                        self.sparam_tabs.setCurrentIndex(self.sparam_tab_index)
+                    self._log(f"S-param results ready (staged): {found[-1]}")
+                else:
+                    self._allow_auto_results = False
+                    self._log(
+                        "S-param viewer update failed: "
+                        f"{self.sparam_viewer.last_load_error}"
+                    )
             else:
                 self.sparam_viewer.clear()
                 self._allow_auto_results = False
@@ -10345,14 +10474,20 @@ class MainWindow(QMainWindow):
         if primary:
             try:
                 self.sparam_viewer.set_work_dir(work)
-                self.sparam_viewer.load_path(primary)
-                self._allow_auto_results = True
-                if self.sparam_tab_index >= 0:
-                    self.sparam_tabs.setCurrentIndex(self.sparam_tab_index)
-                self._log(
-                    f"Sweep point 1 loaded in S-Params; all points via "
-                    f"Simulation → Sweep Results…: {result.get('path')}"
-                )
+                if self.sparam_viewer.load_path(primary, show_error=False):
+                    self._allow_auto_results = True
+                    if self.sparam_tab_index >= 0:
+                        self.sparam_tabs.setCurrentIndex(self.sparam_tab_index)
+                    self._log(
+                        f"Sweep point 1 loaded in S-Params; all points via "
+                        f"Simulation → Sweep Results…: {result.get('path')}"
+                    )
+                else:
+                    self._allow_auto_results = False
+                    self._log(
+                        "Sweep point viewer update failed: "
+                        f"{self.sparam_viewer.last_load_error}"
+                    )
             except Exception as e:  # noqa: BLE001
                 self._log(f"Sweep point viewer update failed: {e}")
         else:
@@ -11862,7 +11997,7 @@ class MainWindow(QMainWindow):
         grp = QGroupBox("Port defaults")
         pform = QFL(grp)
         cmb_ptype = QComboBox()
-        cmb_ptype.addItems(["lumped", "msl", "rect_waveguide"])
+        cmb_ptype.addItems(["lumped", "msl", "rect_waveguide", "circ_waveguide"])
         cmb_ptype.setCurrentText(
             str(getattr(self.settings, "default_port_type", "lumped") or "lumped")
         )

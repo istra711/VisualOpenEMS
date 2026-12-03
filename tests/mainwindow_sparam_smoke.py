@@ -21,12 +21,28 @@ def main() -> int:
     print("tabs:", tabs)
     assert "S-Params" in tabs
     assert isinstance(w.sparam_viewer, SParamViewer)
-    # load prod results without show()
-    touch = APP_ROOT / "work" / "patch_prod" / "simulation" / "sparams.s1p"
-    w.sparam_viewer.load_path(touch)
-    print("viewer info:", w.sparam_viewer.lbl_info.text())
-    w.sparam_viewer._goto_min()
-    print("markers:", w.sparam_viewer.markers, "rows", w.sparam_viewer.marker_list.count())
+    # Load a small result without show() (the old work/patch_prod fixture is
+    # not guaranteed to exist in a fresh checkout).
+    import shutil
+    import tempfile
+
+    touch_dir = Path(tempfile.mkdtemp(prefix="sparam_smoke_"))
+    touch = touch_dir / "sparams.s1p"
+    touch.write_text(
+        "# Hz S RI R 50\n1e9 0.5 0.1\n2e9 0.4 0.2\n", encoding="utf-8"
+    )
+    try:
+        assert w.sparam_viewer.load_path(touch), w.sparam_viewer.last_load_error
+        print("viewer info:", w.sparam_viewer.lbl_info.text())
+        w.sparam_viewer._goto_min()
+        print(
+            "markers:",
+            w.sparam_viewer.markers,
+            "rows",
+            w.sparam_viewer.marker_list.count(),
+        )
+    finally:
+        shutil.rmtree(touch_dir, ignore_errors=True)
 
     # "Scan work dir" searches the GLOBAL work dir, not just the project scope
     import shutil

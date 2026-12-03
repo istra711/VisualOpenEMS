@@ -596,6 +596,44 @@ def main() -> int:
         viewer.clear_highlight()
         print("  highlight repaints on every click (same plane): OK")
 
+        # --- selection must not resize the slice; legend grouped per material
+        # Several CSX primitives share the base name "copper". One legend row
+        # per primitive covered the plot, and the old focus=True call also
+        # moved the slice plane on every tree click.
+        viewer.cmb_view.setCurrentText("XY slice")
+        viewer.spn_plane.setValue(0.0)
+        viewer.chk_geom.setChecked(True)
+        viewer.chk_ports.setChecked(False)
+        viewer._redraw()
+        _ax = viewer.fig_slice.axes[0]
+        _ax.set_xlim(-12.0, 12.0)
+        _ax.set_ylim(-8.0, 8.0)
+        viewer.canvas_slice.draw()
+
+        def _view_state() -> tuple:
+            _a = viewer.fig_slice.axes[0]
+            return (
+                tuple(round(v, 9) for v in _a.get_xlim()),
+                tuple(round(v, 9) for v in _a.get_ylim()),
+                tuple(round(v, 9) for v in _a.get_position().bounds),
+            )
+
+        _zoom = _view_state()
+        for _p in primitives:
+            viewer.set_highlight(
+                boxes=[(_p["start"], _p["stop"])],
+                names=[str(_p.get("name", ""))],
+                label=f"Prim: {_p.get('name', '')}",
+                focus=False,
+            )
+            _now = _view_state()
+            assert _now == _zoom, f"selection changed the view: {_now} != {_zoom}"
+        _leg = [t.get_text() for t in viewer.fig_slice.axes[0].get_legend().get_texts()]
+        assert _leg.count("copper") == 1, f"copper duplicated in legend: {_leg}"
+        assert not any("#" in l for l in _leg), f"ungrouped legend: {_leg}"
+        print("  selection keeps zoom/axes; legend grouped by material: OK")
+        viewer.clear_highlight()
+
         # --- port perpendicular to the slice (dipole style) -------------------
         # x-directed port sitting in the z=0 plane: in the XY view its extent
         # along the normal is zero, so belonging to the local cell it must

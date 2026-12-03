@@ -238,26 +238,31 @@ def calc_nf2ff_from_box(
 
     # Directivity + gain over the sphere.
     d_dbi, gain_dbi, efficiency, prad_corr = _compute_directivity_gain(result, freqs, pin)
+    masked_eff, masked_gain, invalid_eff = mask_implausible_efficiency(
+        efficiency, gain_dbi
+    )
     summary["D_dBi"] = d_dbi
-    summary["gain_dBi"] = gain_dbi
-    summary["efficiency"] = efficiency
-    summary["efficiency_warning"] = efficiency_is_implausible(efficiency)
-    if summary["efficiency_warning"]:
+    summary["gain_dBi"] = masked_gain
+    summary["efficiency"] = masked_eff
+    summary["efficiency_warning"] = bool(invalid_eff)
+    if invalid_eff:
         print(
-            "WARNING: NF2FF efficiency > 1.05 (Prad > accepted port power). "
-            "Absolute gain/efficiency are hidden; directivity and the pattern "
-            "are kept. Check the NF2FF box clearance and the waveguide-port "
-            "absolute power normalization.",
+            "WARNING: NF2FF efficiency > 1.05 at %d of %d frequencies "
+            "(Prad > accepted port power). Those frequency points are hidden "
+            "individually; directivity, the pattern and the remaining gain "
+            "points are kept. Check the NF2FF box clearance and the "
+            "waveguide-port absolute power normalization."
+            % (len(invalid_eff), len(masked_eff)),
             flush=True,
         )
-        summary["gain_dBi_raw"] = summary.get("gain_dBi")
-        summary["efficiency_raw"] = summary.get("efficiency")
+        summary["gain_dBi_raw"] = gain_dbi
+        summary["efficiency_raw"] = efficiency
         summary["normalization_warning"] = (
-            "NF2FF Prad exceeds the accepted port power; absolute gain and "
-            "efficiency are hidden. Directivity and the pattern are unaffected."
+            "NF2FF Prad exceeds the accepted port power at %d of %d "
+            "frequencies; those points are hidden individually. Directivity "
+            "and the pattern are unaffected."
+            % (len(invalid_eff), len(masked_eff))
         )
-        summary["gain_dBi"] = None
-        summary["efficiency"] = [None] * len(freqs)
 
     # openEMS's raw Prad/Dmax attributes can be sign-flipped (Prad < 0 was
     # observed with an interior box bottom face); the spherical integral of
@@ -293,6 +298,40 @@ def calc_nf2ff_from_box(
 
 # Backwards-compatible alias
 calc_nf2ff = calc_nf2ff_from_box
+
+
+def mask_implausible_efficiency(
+    efficiency,
+    gain_dbi,
+    threshold: float = 1.05,
+) -> tuple[list[float | None], Any, list[int]]:
+    """Mask only the frequency points whose efficiency exceeds ``threshold``.
+
+    A single outlier used to hide the whole band.  The physically suspicious
+    points are now blanked individually; the rest of the gain/efficiency data
+    stays visible.  ``gain_dbi`` is indexed by frequency on its first axis and
+    gets NaN slices for the invalid points.
+    """
+    values = list(efficiency) if efficiency is not None else []
+    invalid = []
+    for index, value in enumerate(values):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(number) and number > threshold:
+            invalid.append(index)
+    if not invalid:
+        return values, gain_dbi, []
+    masked_eff = [
+        None if index in invalid else value for index, value in enumerate(values)
+    ]
+    if gain_dbi is None:
+        masked_gain = None
+    else:
+        masked_gain = np.array(gain_dbi, copy=True)
+        masked_gain[invalid] = np.nan
+    return masked_eff, masked_gain, invalid
 
 
 def efficiency_is_implausible(efficiency) -> bool:

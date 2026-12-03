@@ -1002,3 +1002,135 @@ def plot_sparams(sparams: dict[str, np.ndarray], out_path: Path | str) -> Path:
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
     return out_path
+
+
+def _sparam_candidates(path: Path | str) -> list[Path]:
+    """The requested file first, then sibling formats of the same result.
+
+    A run writes ``sparams.json`` *before* the Touchstone file.  If the
+    Touchstone is still being written (or was truncated), the JSON next to it
+    is the reliable fallback and the S-Params tab stays usable.  A leftover
+    ``sparams.s2p`` from an older multi-port run is never preferred over the
+    requested file.
+    """
+    path = Path(path)
+    out: list[Path] = [path]
+    if not path.parent.is_dir():
+        return out
+    stem = path.stem
+    for suffix in (".json", ".s1p", ".s2p", ".s3p", ".s4p"):
+        cand = path.parent / f"{stem}{suffix}"
+        if cand != path and cand.is_file() and cand not in out:
+            out.append(cand)
+    cand = path.parent / "sparams.json"
+    if cand != path and cand.is_file() and cand not in out:
+        out.append(cand)
+    return out
+
+
+def _looks_like_sparams(path: Path) -> bool:
+    """Cheap signature check so a PNG/HDF5/ZIP never reaches skrf/PIL.
+
+    ``skrf`` tries a pickle first and then a Touchstone parser; on binary
+    files the resulting error is cryptic (or comes from a library further
+    down).  Rejecting foreign files here keeps the error message useful.
+    """
+    try:
+        head = path.open("rb").read(512)
+    except OSError:
+        return False
+    if not head:
+        return False
+    if head.startswith(b"\x89PNG") or head.startswith(b"PK\x03\x04"):
+        return False
+    if head.startswith(b"\x1f\x8b") or head.startswith(b"\x78\x9c"):
+        return False
+    if path.suffix.lower() == ".json":
+        return head.lstrip().startswith(b"{")
+    try:
+        text = head.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    stripped = text.lstrip("\ufeff \t\r\n")
+    if not stripped:
+        return False
+    first = stripped[0]
+    return first in "!#+-.0123456789"
+
+
+def _load_sparam_single(path: Path):
+    """Load exactly one Touchstone or sparams.json file into a Network."""
+    import skrf as rf
+
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    if not _looks_like_sparams(path):
+        raise ValueError(f"not a Touchstone/JSON S-parameter file: {path}")
+    if path.suffix.lower() == ".json":
+        import json
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+        freqs = np.asarray(data.get("freq", []), dtype=float)
+        if freqs.size == 0:
+            raise ValueError(f"No freq data in {path}")
+        keys = [
+            k
+            for k in data
+            if k.startswith("S") and len(k) == 3 and k[1].isdigit() and k[2].isdigit()
+        ]
+        if not keys and "S11" in data:
+            keys = ["S11"]
+        n = 1
+        for k in keys:
+            n = max(n, int(k[1]), int(k[2]))
+        s = np.zeros((freqs.size, n, n), dtype=complex)
+        for k in keys:
+            i, j = int(k[1]) - 1, int(k[2]) - 1
+            block = data[k]
+            if isinstance(block, dict) and "real" in block:
+                s[:, i, j] = np.asarray(block["real"]) + 1j * np.asarray(block["imag"])
+            else:
+                s[:, i, j] = np.asarray(block, dtype=complex)
+        try:
+            z0 = float(data.get("z0", 50.0))
+        except (TypeError, ValueError):
+            z0 = 50.0
+        if not np.isfinite(z0) or z0 <= 0:
+            z0 = 50.0
+        return rf.Network(f=freqs, s=s, z0=z0)
+    return rf.Network(str(path))
+
+
+def load_network_with_source(path: Path | str):
+    """Load the first readable candidate; return ``(network, actual_path)``.
+
+    The requested file wins.  If it is unreadable (still being written,
+    truncated, or a foreign file picked by a stale result pointer), the
+    sibling ``sparams.json`` / ``sparams.sNp`` of the same result is used.
+    This is what keeps the S-Params tab from turning into a modal error after
+    a run whose Touchstone file is momentarily incomplete.
+    """
+    path = Path(path)
+    candidates = _sparam_candidates(path)
+    errors: list[str] = []
+    for cand in candidates:
+        try:
+            return _load_sparam_single(cand), cand
+        except Exception as e:  # noqa: BLE001 - report all candidates below
+            errors.append(f"{cand.name}: {e}")
+    if len(candidates) == 1:
+        # Re-raise the original exception type/message for a single file so
+        # callers that distinguish FileNotFoundError still see it.
+        return _load_sparam_single(path), path
+    raise ValueError(
+        "Could not read S-parameters from "
+        + ", ".join(str(c) for c in candidates)
+        + ":\n"
+        + "\n".join(errors)
+    )
+
+
+def load_network_from_path(path: Path | str):
+    """Load skrf Network from Touchstone or sparams.json (app export format)."""
+    return load_network_with_source(path)[0]

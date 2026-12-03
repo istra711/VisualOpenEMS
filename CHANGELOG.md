@@ -5,10 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.12.4] - 2026-12-03
 
 ### Added
 
+- **Mesh Editor JSON round-trip with the P0 toolkit**: **Mesh → Export/Import
+  mesh edits (JSON)…** writes and reads the manual ADD/REMOVE grid lines per
+  axis, so the GUI grid can feed `p0workflow mesh-refine --edits-in` /
+  `--edits-out` and the P0 suggestions return into the viewer. The exact built
+  grid stays available via **Export grid (JSON)…** / `--grid-in`.
+- **Circular waveguide ports and rotated-polygon primitives** (`circ_waveguide`,
+  `rotpoly`) are accepted by the AI preflight/patch validation and the meshing
+  bounds.
+- **Hidden post-build self-tests**: `--check-ffmpeg` verifies the bundled
+  ffmpeg binary and `--check-sparams` verifies the lazy-loaded
+  `skrf`/Touchstone stack in the one-file EXE.
 - **User project templates**: **Presets → Save current project as template…**
   stores the current geometry, materials, variables, ports, dumps, display
   options and mesh/solver settings as a reusable `.fcsim.json` file in a
@@ -22,6 +33,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Mesh Viewer selection**: clicking a geometry element no longer moves the
+  slice plane or changes the zoom/axes box. Legend rows are grouped per
+  material (`copper` instead of `copper#1…N`) and placed outside the axes, so
+  nothing covers the geometry.
+- **NF2FF gain display**: only frequency points with efficiency > 1.05 are
+  masked individually; the rest of the band stays visible. The reference
+  back-short follows the PDF's PEC cylinder
+  (`a_offset(1) = a(1) + λc/2 + 2`).
+- **MP4 export in the EXE** keeps `setuptools`/`pkg_resources` in the bundle
+  and points `IMAGEIO_FFMPEG_EXE` at the bundled ffmpeg binary.
+- **S-parameter loading** tries the requested file first and falls back to the
+  sibling `sparams.json`/`sparams.sNp` of the same run, rejects foreign
+  binaries before `skrf`, and logs auto-load failures instead of blocking the
+  GUI with a modal dialog.
 - **Save vs. staged simulation results**: **File → Save** now explicitly asks
   whether to commit a staged run after saving the project definition. A
   successful run defaults to **Commit**, a failed/aborted run defaults to
@@ -36,6 +61,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **S-Parameters “Load failed — incorrect header check”**: a corrupt/partial
+  or foreign candidate no longer reaches `skrf`/zlib; the loader falls back to
+  the valid JSON/Touchstone and names the path if both are unreadable.
+- **Mesh Viewer zoom jump**: selection used to focus the slice plane on every
+  tree click and rebuild one legend row per primitive, changing the visible
+  area; selection now only highlights, with stable limits and axes.
+- **MP4 export**: the frozen EXE failed because `imageio_ffmpeg` imports
+  `pkg_resources`, which the build excluded; the ffmpeg binary was present but
+  the import failed. Bundled again and verified with `--check-ffmpeg`.
+- **NF2FF gain masking**: a single efficiency outlier no longer hides the
+  whole band.
 - **openEMS 0.37 compatibility**: generated run scripts now keep the engine's
   own CFL timestep on openEMS 0.37 and newer. 0.37 calculates a smaller step
   than 0.0.36 and warned that the explicitly forced step was too large; 0.0.36

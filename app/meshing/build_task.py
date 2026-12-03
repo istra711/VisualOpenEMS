@@ -240,6 +240,25 @@ def build_mesh_and_validate(
                 float(pr.get("radius", 0.5)),
                 priority=pri,
             )
+        elif kind == "rotpoly":
+            pts = pr.get("points") or []
+            if len(pts) < 3:
+                raise ValueError(f"RotPoly primitive '{name}' needs >= 3 points")
+            # points are 2-D [u, v] pairs in the plane defined by norm_dir;
+            # CSXCAD expects columnar [us, vs].
+            us = [_f32(pt[0]) for pt in pts]
+            vs = [_f32(pt[1]) for pt in pts]
+            angle = pr.get("angle") or [0.0, 6.283185307179586]
+            if len(angle) != 2:
+                angle = [0.0, float(angle)]
+            prop.AddRotPoly(
+                [us, vs],
+                pr.get("norm_dir", "x"),
+                _f32(pr.get("elevation", 0.0)),
+                pr.get("rot_axis", "z"),
+                [float(angle[0]), float(angle[1])],
+                priority=pri,
+            )
         elif kind in ("wire", "curve"):
             pts = [pt for pt in (pr.get("points") or []) if len(pt) >= 3]
             if len(pts) < 2:
@@ -350,6 +369,34 @@ def build_mesh_and_validate(
                 )
             except Exception as e:  # noqa: BLE001
                 _log(f"rect_waveguide port preview failed: {e}")
+        elif port.type == "circ_waveguide":
+            try:
+                radius = float(getattr(port, "wg_radius", 0.0) or 0.0)
+                if radius <= 0.0:
+                    raise ValueError(
+                        "circular waveguide radius is not set (Port dialog)"
+                    )
+                unit = float(project.mesh.unit_to_meters())
+                from app.simulation.script_gen import _circ_wg_mode_funcs
+
+                e_func, h_func, kc = _circ_wg_mode_funcs(
+                    radius,
+                    str(getattr(port, "wg_mode", "") or "TE11").strip().upper(),
+                    float(getattr(port, "wg_pol_ang", 0.0) or 0.0),
+                    unit,
+                )
+                FDTD.AddWaveGuidePort(
+                    idx,
+                    start,
+                    stop,
+                    port.direction,
+                    e_func,
+                    h_func,
+                    kc,
+                    excite=excite,
+                )
+            except Exception as e:  # noqa: BLE001
+                _log(f"circ_waveguide port preview failed: {e}")
         else:
             FDTD.AddLumpedPort(
                 idx,

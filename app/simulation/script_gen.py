@@ -10,6 +10,62 @@ from app.models.project import Project
 from app.platform_tools import default_freecad_cmd
 
 
+#: Bessel zeros p'_nm (zeros of J_n') for the supported circular TE modes.
+_CIRC_TE_PNM = {
+    (0, 1): 3.832, (1, 1): 1.841, (2, 1): 3.054,
+    (0, 2): 7.016, (1, 2): 5.331, (2, 2): 6.706,
+    (0, 3): 10.174, (1, 3): 8.536, (2, 3): 9.970,
+}
+
+
+def _circ_wg_mode_funcs(
+    radius_draw: float,
+    mode: str = "TE11",
+    pol_ang_deg: float = 0.0,
+    unit_m: float = 1e-3,
+) -> tuple[list[str], list[str], float]:
+    """Analytic TE_nm mode functions for a circular waveguide port.
+
+    Mirrors openEMS' AddCircWaveGuidePort.m (Pozar 3rd ed.) but calls the
+    generic ``AddWaveGuidePort`` binding, which older openEMS builds (0.0.36)
+    also provide.  Returns ``(E_func, H_func, kc_1_per_m)``.
+    """
+    import math
+
+    name = str(mode or "TE11").strip().upper()
+    if len(name) != 4 or not name.startswith("TE"):
+        raise ValueError(f"circ_waveguide: invalid TE mode {mode!r}")
+    n, m = int(name[2]), int(name[3])
+    pnm = _CIRC_TE_PNM.get((n, m))
+    if pnm is None:
+        raise ValueError(f"circ_waveguide: unsupported TE mode {mode!r}")
+    if radius_draw <= 0.0:
+        raise ValueError("circ_waveguide: radius must be > 0")
+
+    kc_draw = pnm / float(radius_draw)  # 1 / drawing unit
+    ang = "a-{}".format(float(pol_ang_deg) * math.pi / 180.0)
+    r = float(radius_draw)
+    k = kc_draw
+
+    er = f"{-1.0 / k**2:.15g}/rho*cos({ang})*j1({k:.15g}*rho)"
+    ea = (
+        f"{1.0 / k:.15g}*sin({ang})*0.5*"
+        f"(j0({k:.15g}*rho)-jn(2,{k:.15g}*rho))"
+    )
+    hr = (
+        f"{-1.0 / k:.15g}*sin({ang})*0.5*"
+        f"(j0({k:.15g}*rho)-jn(2,{k:.15g}*rho))"
+    )
+    ha = f"{-1.0 / k**2:.15g}/rho*cos({ang})*j1({k:.15g}*rho)"
+
+    ex = f"({er}*cos(a) - {ea}*sin(a))*(rho<{r:.15g})"
+    ey = f"({er}*sin(a) + {ea}*cos(a))*(rho<{r:.15g})"
+    hx = f"({hr}*cos(a) - {ha}*sin(a))*(rho<{r:.15g})"
+    hy = f"({hr}*sin(a) + {ha}*cos(a))*(rho<{r:.15g})"
+    # kc in 1/m for WaveguidePort.CalcPort (start/stop are drawing units)
+    return [ex, ey, "0"], [hx, hy, "0"], kc_draw / float(unit_m)
+
+
 def _stl_primitive_from(
     project: Project,
     name: str,
@@ -73,6 +129,20 @@ def generate_run_script(
                 f"rect_waveguide port '{port.name}': the waveguide width a and "
                 "height b must be > 0 - set them in the Port dialog "
                 "('Waveguide a' / 'Waveguide b')"
+            )
+    for port in project.ports:
+        if port.type != "circ_waveguide" or not bool(getattr(port, "active", True)):
+            continue
+        if float(getattr(port, "wg_radius", 0.0) or 0.0) <= 0.0:
+            raise ValueError(
+                f"circ_waveguide port '{port.name}': the waveguide radius must "
+                "be > 0 - set it in the Port dialog ('Waveguide radius')"
+            )
+        _mode = str(getattr(port, "wg_mode", "") or "TE11").strip().upper()
+        if len(_mode) != 4 or not _mode.startswith("TE"):
+            raise ValueError(
+                f"circ_waveguide port '{port.name}': mode {_mode!r} is not a "
+                "four-character TE mode (e.g. TE11)"
             )
     # Keep paths absolute (no symlink resolution): openEMS asserts
     # os.getcwd() == os.path.realpath(sim_path) after chdir().
@@ -195,6 +265,7 @@ if _EASY.is_dir() and str(_EASY) not in sys.path:
     sys.path.insert(0, str(_EASY))
 
 from app.models.project import Project
+from app.simulation.script_gen import _circ_wg_mode_funcs
 from app.meshing.easy_wrapper import enhance_csx, enhance_fdtd, apply_boundary, generate_mesh
 from app.meshing.coord_diag import source_coordinates
 from app.meshing.repair import protected_coordinates
@@ -592,6 +663,25 @@ def main() -> int:
                 float(pr.get("radius", 0.5)),
                 priority=pri,
             )
+        elif kind == "rotpoly":
+            pts = pr.get("points") or []
+            if len(pts) < 3:
+                raise ValueError(
+                    f"RotPoly primitive '{name}' needs >= 3 points"
+                )
+            us = [f32(pt[0]) for pt in pts]
+            vs = [f32(pt[1]) for pt in pts]
+            angle = pr.get("angle") or [0.0, 6.283185307179586]
+            if len(angle) != 2:
+                angle = [0.0, float(angle)]
+            prop.AddRotPoly(
+                [us, vs],
+                pr.get("norm_dir", "x"),
+                f32(pr.get("elevation", 0.0)),
+                pr.get("rot_axis", "z"),
+                [float(angle[0]), float(angle[1])],
+                priority=pri,
+            )
         elif kind == "stl":
             path = pr.get("path") or pr.get("mesh_path")
             stl_path = pr.get("stl_path") or ""
@@ -713,6 +803,38 @@ def main() -> int:
             if bool(getattr(port, "reverse", False)):
                 print(
                     f"rect_waveguide port '{port.name}': 'reverse' is ignored "
+                    "(its mode direction comes from the Direction field)"
+                )
+        elif port.type == "circ_waveguide":
+            radius = float(getattr(port, "wg_radius", 0.0) or 0.0)
+            if radius <= 0.0:
+                raise ValueError(
+                    f"circ_waveguide port '{port.name}': the waveguide radius "
+                    "must be > 0"
+                )
+            mode = str(getattr(port, "wg_mode", "") or "TE11").strip().upper()
+            unit = float(project.mesh.unit_to_meters())
+            e_func, h_func, kc = _circ_wg_mode_funcs(
+                radius,
+                mode,
+                float(getattr(port, "wg_pol_ang", 0.0) or 0.0),
+                unit,
+            )
+            pobj = FDTD.AddWaveGuidePort(
+                idx,
+                start,
+                stop,
+                port.direction,
+                e_func,
+                h_func,
+                kc,
+                excite=1.0 if port.excite_port else 0.0,
+                **_excitation_kwargs(port),
+            )
+            port_objects.append((port, pobj))
+            if bool(getattr(port, "reverse", False)):
+                print(
+                    f"circ_waveguide port '{port.name}': 'reverse' is ignored "
                     "(its mode direction comes from the Direction field)"
                 )
         else:
@@ -936,6 +1058,34 @@ def main() -> int:
             nf_stop[_ny] = _e
         if _snapped:
             print(f"NF2FF box snapped to grid lines: {nf_start} -> {nf_stop}")
+        # A box only a few mm from an electrically large antenna sits in the
+        # reactive near field and overestimates Prad (efficiency > 1).  Warn
+        # before the run; the Fit button now uses at least lambda/2.
+        try:
+            from app.meshing.bounds import nf2ff_box_clearance_units
+
+            _clearance, _clear_face = nf2ff_box_clearance_units(
+                primitives, nf_start, nf_stop
+            )
+            _lambda = float(targets.lambda_min_units)
+            if np.isfinite(_clearance) and _clearance < 0.25 * _lambda:
+                print(
+                    f"WARNING: NF2FF box is only {_clearance:.4g} from the "
+                    f"geometry on {_clear_face} (< lambda/4 = "
+                    f"{0.25 * _lambda:.4g}). The reactive near field can "
+                    "overestimate Prad/efficiency — use 'Fit NF2FF to "
+                    "Geometry' with a larger margin or antenna mode.",
+                    flush=True,
+                )
+            elif np.isfinite(_clearance) and _clearance < 0.5 * _lambda:
+                print(
+                    f"NOTE: NF2FF box clearance {_clearance:.4g} on "
+                    f"{_clear_face} is below lambda/2 = {0.5 * _lambda:.4g}; "
+                    "a larger box is safer for absolute Prad/efficiency.",
+                    flush=True,
+                )
+        except Exception as _e:  # noqa: BLE001 — a warning must not block
+            print(f"NF2FF clearance check skipped: {_e}", flush=True)
         # The far-field sphere is centred on project.nf2ff.center; the box must be
         # centred on that same point, otherwise the surface integral is evaluated
         # off-centre and the pattern comes out distorted (a dipole went from
@@ -1158,8 +1308,19 @@ def main() -> int:
         try:
             # auto: S11 minimum; count: N points over the mesh range; list: explicit
             f_eval = nf.resolve_eval_frequencies(project, s_table)
+            # P_acc is the authoritative accepted power (incoming - reflected)
+            # from openEMS' CalcPort.  It avoids the waveguide/lumped U-I
+            # normalization mismatch of the raw probe DFT fallback.
+            pin_ports = nf.accepted_power_from_ports(port_objects, freqs, f_eval)
+            if pin_ports is not None:
+                print("NF2FF accepted power P_acc from CalcPort:", pin_ports, flush=True)
             result = nf.compute_and_export(
-                out_dir, nf2ff_box, f_eval, project.nf2ff, WORK_DIR / "nf2ff"
+                out_dir,
+                nf2ff_box,
+                f_eval,
+                project.nf2ff,
+                WORK_DIR / "nf2ff",
+                pin=pin_ports,
             )
             print("NF2FF summary:", result.get("summary"), flush=True)
         except Exception as e:

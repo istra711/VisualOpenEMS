@@ -50,7 +50,9 @@ _PRIMITIVE_KINDS = {
     "lumped",
 }
 _MATERIAL_KINDS = {"pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"}
-_PORT_TYPES = {"lumped", "msl", "rect_waveguide", "waveguide", "probe"}
+_PORT_TYPES = {
+    "lumped", "msl", "rect_waveguide", "circ_waveguide", "waveguide", "probe"
+}
 
 
 @dataclass(frozen=True)

@@ -14,7 +14,9 @@ from app import PROJECT_EXT
 from app.models.sweep import SweepSpec
 
 MaterialKind = Literal["pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"]
-PortType = Literal["lumped", "msl", "rect_waveguide", "waveguide", "probe"]
+PortType = Literal[
+    "lumped", "msl", "rect_waveguide", "circ_waveguide", "waveguide", "probe"
+]
 DumpType = Literal[
     "E", "H", "J", "Jtot", "D", "B", "SAR", "SAR1g", "SAR10g", "SARraw", "custom"
 ]
@@ -137,7 +139,12 @@ class PortDef:
     wg_a: float = 0.0
     wg_b: float = 0.0
     #: rect_waveguide only: four-character TE mode name ("TE10").
+    #: circ_waveguide only: four-character TE mode name ("TE11").
     wg_mode: str = "TE10"
+    #: circ_waveguide only: inner radius in drawing units.
+    wg_radius: float = 0.0
+    #: circ_waveguide only: polarisation angle in degrees (0 = horizontal).
+    wg_pol_ang: float = 0.0
     #: Reverse the port: Start and Stop are swapped when the run script is
     #: generated. openEMS derives the port polarity from the sign of
     #: (stop - start) (`LumpedPort.direction` -> excitation and current probe,
@@ -280,6 +287,11 @@ class MeshSpec:
     # x/y/z. Cartesian only; None/empty = plain automatic mesh.
     manual_mesh_lines: dict[str, list[float]] | None = None
     manual_mesh_lines_removed: dict[str, list[float]] | None = None
+    #: Use ``manual_mesh_lines`` as the COMPLETE grid (no easyMesh pass).
+    #: Intended for imported reference meshes of structures easyMesh cannot
+    #: infer from a single primitive (e.g. a CSXCAD RotPoly horn).  The lists
+    #: must include the domain bounds; ``manual_mesh_lines_removed`` is ignored.
+    manual_only: bool = False
     # Mesh repairs (app/meshing/repair.py): deterministic re-spacing rules for
     # regions whose cells only cost runtime. Each entry is
     # {"axis": "z", "lo": <coord>, "hi": <coord>, "floor": <min cell>,

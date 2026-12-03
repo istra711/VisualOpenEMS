@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
+    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -376,6 +377,14 @@ class ResponsiveCanvas(FigureCanvas):
             h = self.height() / dpi
             if w > 0.5 and h > 0.5:
                 self.figure.set_size_inches(w, h, forward=False)
+                # The figures are created without tight_layout=True so the
+                # slice can reserve a strip for the legend; re-run it here so
+                # labels stay visible while the dock is resized.
+                rect = getattr(self, "_tight_rect", None)
+                if rect is None:
+                    self.figure.tight_layout()
+                else:
+                    self.figure.tight_layout(rect=rect)
         except Exception:  # noqa: BLE001
             pass
 
@@ -820,11 +829,29 @@ class MeshGeometryViewer(QWidget):
         self.btn_gap_refine.clicked.connect(lambda: self._refine_metal_gaps())
         v.addWidget(self.btn_gap_refine)
 
+        row6 = QHBoxLayout()
+        self.btn_export_edits = QPushButton("Export edits…")
+        self.btn_export_edits.setToolTip(
+            "Write the manual mesh additions/removals as JSON (mm) for the P0\n"
+            "mesh-refine workflow (--edits-in)."
+        )
+        self.btn_export_edits.clicked.connect(lambda: self.export_mesh_edits())
+        self.btn_import_edits = QPushButton("Import edits…")
+        self.btn_import_edits.setToolTip(
+            "Apply a P0 mesh-refine result (visualopenems-mesh-edits JSON) as\n"
+            "manual lines. Existing manual edits are kept; duplicates are skipped."
+        )
+        self.btn_import_edits.clicked.connect(lambda: self.import_mesh_edits())
+        row6.addWidget(self.btn_export_edits)
+        row6.addWidget(self.btn_import_edits)
+        v.addLayout(row6)
+
         lbl = QLabel(
             "Edit lines here (add / select / remove) — or click in the slice:\n"
             "a click in free space adds a line, a click on a line selects it\n"
             "(Shift+click always adds). Edits are saved in the project and\n"
-            "applied after automatic meshing; Build Mesh applies them to the grid."
+            "applied after automatic meshing; Build Mesh applies them to the grid.\n"
+            "Export/Import edits exchanges them with the P0 mesh-refine workflow."
         )
         lbl.setWordWrap(True)
         lbl.setStyleSheet("color:#666;")
@@ -1014,6 +1041,136 @@ class MeshGeometryViewer(QWidget):
             print(f"mesh gap refine: +{added} manual line(s)")
         self._refresh_gap_button()
         return added
+
+    # ------------------------------------------- P0 mesh-edit round-trip
+    def _edits_default_dir(self) -> Path:
+        base = Path(self.work_dir) if self.work_dir else Path.cwd()
+        return base / f"{self.project_name or 'project'}_mesh_edits.json"
+
+    def export_mesh_edits(
+        self,
+        path: str | Path | None = None,
+        *,
+        default_dir: str | Path | None = None,
+    ) -> Path | None:
+        """Write the manual add/remove lines as P0 mesh-edit JSON (mm)."""
+        from app.meshing.mesh_edits import export_edits_json
+
+        mesh = self._mesh_spec()
+        if mesh is None:
+            return None
+        if getattr(mesh, "is_cylindrical", False):
+            QMessageBox.information(
+                self,
+                "Export mesh edits",
+                "Mesh edits are only available for cartesian meshes.",
+            )
+            return None
+        adds = self._lines_dict(mesh, "manual_mesh_lines", create=False)
+        rems = self._lines_dict(
+            mesh, "manual_mesh_lines_removed", create=False
+        )
+        n_add = sum(len(values or []) for values in adds.values())
+        n_rem = sum(len(values or []) for values in rems.values())
+        if not n_add and not n_rem:
+            QMessageBox.information(
+                self,
+                "Export mesh edits",
+                "There are no manual mesh edits to export.\n"
+                "Add or remove lines in the Mesh Editor first.",
+            )
+            return None
+        target = Path(path) if path is not None else None
+        if target is None:
+            if default_dir is not None:
+                default = Path(default_dir) / f"{self.project_name or 'project'}_mesh_edits.json"
+            else:
+                default = self._edits_default_dir()
+            selected, _ = QFileDialog.getSaveFileName(
+                self,
+                "Export mesh edits (JSON)",
+                str(default),
+                "JSON (*.json)",
+            )
+            if not selected:
+                return None
+            target = Path(selected)
+        if target.suffix.lower() != ".json":
+            target = target.with_suffix(".json")
+        try:
+            written = export_edits_json(
+                adds,
+                rems,
+                target,
+                unit=mesh.drawing_unit,
+                coord_system=mesh.coord_system,
+                source=self.project_name,
+            )
+        except Exception as exc:  # noqa: BLE001 — export must never kill the GUI
+            QMessageBox.warning(
+                self, "Export mesh edits", f"Export failed:\n{exc}"
+            )
+            return None
+        print(f"mesh edits written: {written} (+{n_add}/-{n_rem})")
+        return written
+
+    def import_mesh_edits(
+        self,
+        path: str | Path | None = None,
+        *,
+        default_dir: str | Path | None = None,
+    ) -> dict | None:
+        """Merge a P0 mesh-edit JSON into the manual lines and apply it."""
+        from app.meshing.mesh_edits import merge_edits, read_edits_json
+
+        mesh = self._mesh_spec()
+        if mesh is None:
+            return None
+        if getattr(mesh, "is_cylindrical", False):
+            QMessageBox.information(
+                self,
+                "Import mesh edits",
+                "Mesh edits are only available for cartesian meshes.",
+            )
+            return None
+        source = Path(path) if path is not None else None
+        if source is None:
+            initial = (
+                Path(default_dir)
+                if default_dir is not None
+                else self._edits_default_dir().parent
+            )
+            selected, _ = QFileDialog.getOpenFileName(
+                self,
+                "Import mesh edits (JSON)",
+                str(initial),
+                "JSON (*.json)",
+            )
+            if not selected:
+                return None
+            source = Path(selected)
+        try:
+            parsed = read_edits_json(source)
+        except Exception as exc:  # noqa: BLE001 — bad files get a dialog
+            QMessageBox.warning(
+                self, "Import mesh edits", f"Import failed:\n{exc}"
+            )
+            return None
+        adds = self._lines_dict(mesh, "manual_mesh_lines")
+        rems = self._lines_dict(mesh, "manual_mesh_lines_removed")
+        stats = merge_edits(
+            adds, rems, parsed, unit=mesh.drawing_unit
+        )
+        if stats["total_changes"]:
+            self._apply_editor_change()
+        else:
+            self._refresh_editor()
+        print(
+            f"mesh edits import: +{stats['added']} -{stats['removed']} "
+            f"(restored {stats['restored']}, dropped {stats['dropped_adds']}, "
+            f"duplicates {stats['duplicates']}) from {source.name}"
+        )
+        return stats
 
     def _refresh_editor(self, *_args) -> None:
         if not hasattr(self, "lst_edit_lines"):
@@ -1976,7 +2133,9 @@ class MeshGeometryViewer(QWidget):
                 self.canvas_slice.deleteLater()
             except Exception:  # noqa: BLE001
                 pass
-        self.fig_slice = Figure(figsize=(10, 7), tight_layout=True)
+        # tight_layout is applied explicitly at the end of each draw so the
+        # slice can reserve a fixed strip for the legend (outside the axes).
+        self.fig_slice = Figure(figsize=(10, 7))
         self.canvas_slice = ResponsiveCanvas(self.fig_slice, self.slice_host)
         self.toolbar_slice = MeshNavigationToolbar(
             self.canvas_slice, self, home_cb=self.home_view
@@ -2001,7 +2160,7 @@ class MeshGeometryViewer(QWidget):
                 self.canvas_cells.deleteLater()
             except Exception:  # noqa: BLE001
                 pass
-        self.fig_cells = Figure(figsize=(10, 5), tight_layout=True)
+        self.fig_cells = Figure(figsize=(10, 5))
         self.canvas_cells = ResponsiveCanvas(self.fig_cells, self.cells_host)
         self.toolbar_cells = MeshNavigationToolbar(
             self.canvas_cells, self, home_cb=self.home_view
@@ -2981,7 +3140,7 @@ class MeshGeometryViewer(QWidget):
         eps = 1e-9
         style = dict(
             fill=False, edgecolor="#ffd400", linewidth=3.0, zorder=8,
-            label="selected",
+            label="_nolegend_",
         )
         mesh = self._grid_mesh()
         drawn = False
@@ -3029,7 +3188,7 @@ class MeshGeometryViewer(QWidget):
                         facecolor="none",
                         edgecolor="#ffd400",
                         linewidth=3.0,
-                        label="selected",
+                        label="_nolegend_",
                         zorder=8,
                     )
                     drawn = True
@@ -4048,6 +4207,19 @@ class MeshGeometryViewer(QWidget):
             return True
         return "lumped" in k and n.startswith("port_")
 
+    @staticmethod
+    def _legend_group(label) -> str:
+        """Legend text grouped by material/object base name.
+
+        CSX primitives are named ``copper#1``, ``copper#2``, …; one legend row
+        per primitive made the legend huge and covered the plot.  The artist
+        labels keep the full CSX name (used for hit-testing and the per-object
+        display settings); only the legend groups them.  The selected object's
+        full name is already in the title.
+        """
+        name = str(label or "")
+        return name.split("#", 1)[0] or name
+
     def _draw_slice(self, view: str) -> None:
         ax_a, ax_b, normal = _SLICE_AXES[view]
         ia, ib, inorm = _AXIS[ax_a], _AXIS[ax_b], _AXIS[normal]
@@ -4494,11 +4666,31 @@ class MeshGeometryViewer(QWidget):
         handles, labels = ax.get_legend_handles_labels()
         seen: dict[str, object] = {}
         for h, l in zip(handles, labels):
-            if l not in seen:
-                seen[l] = h
+            key = self._legend_group(l)
+            if key and key not in seen:
+                seen[key] = h
         if seen:
-            ax.legend(seen.values(), seen.keys(), loc="upper right", fontsize=8)
-        self.fig_slice.tight_layout()
+            # Legend outside the axes: grouped entries stay readable without
+            # covering any geometry.  The reserved strip is derived from the
+            # longest label so the plot keeps as much area as possible.
+            longest = max(len(str(name)) for name in seen)
+            fig_w = max(4.0, float(self.fig_slice.get_size_inches()[0]))
+            reserve_in = 0.85 + 0.065 * longest
+            right = min(0.92, max(0.60, 1.0 - reserve_in / fig_w))
+            self.canvas_slice._tight_rect = (0.0, 0.0, right, 1.0)
+            self.fig_slice.tight_layout(rect=self.canvas_slice._tight_rect)
+            ax.legend(
+                seen.values(),
+                seen.keys(),
+                loc="upper left",
+                bbox_to_anchor=(1.01, 1.0),
+                fontsize=8,
+                borderaxespad=0.0,
+                framealpha=0.95,
+            )
+        else:
+            self.canvas_slice._tight_rect = None
+            self.fig_slice.tight_layout()
         self.canvas_slice.draw_idle()
 
     def _draw_overview(self) -> None:
@@ -4662,6 +4854,7 @@ class MeshGeometryViewer(QWidget):
         ax.text(0.05, 0.95, "\n".join(txt), transform=ax.transAxes,
                 va="top", ha="left", family="monospace", fontsize=9,
                 color="red" if outside else "black")
+        self.canvas_slice._tight_rect = None
         self.fig_slice.tight_layout()
         self.canvas_slice.draw_idle()
 

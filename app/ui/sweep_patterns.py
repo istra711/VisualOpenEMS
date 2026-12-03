@@ -632,6 +632,9 @@ class SweepPatternsDialog(QDialog):
                 loop=0,
             )
         else:
+            from app.paths import configure_imageio_ffmpeg
+
+            configure_imageio_ffmpeg()
             try:
                 import imageio_ffmpeg  # noqa: F401
             except ImportError:

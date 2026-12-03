@@ -23,6 +23,7 @@ _ALLOWED_KINDS = (
     "cylinder",
     "sphere",
     "polygon",
+    "rotpoly",
     "wire",
     "curve",
     "lumped",

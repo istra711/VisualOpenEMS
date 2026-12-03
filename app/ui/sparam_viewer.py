@@ -38,6 +38,8 @@ from matplotlib.figure import Figure
 
 from app.postproc.sparams import (
     align_network_to_frequencies,
+    load_network_from_path,
+    load_network_with_source,
     export_network_touchstone,
     mapped_reference_key,
     network_z0,
@@ -48,46 +50,6 @@ from app.postproc.sparams import (
     write_sparam_csv,
 )
 from app.ui.port_map_dialog import SParamPortMapDialog
-
-
-def load_network_from_path(path: Path | str):
-    """Load skrf Network from Touchstone or sparams.json (app export format)."""
-    import skrf as rf
-
-    path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(path)
-    if path.suffix.lower() == ".json":
-        data = json.loads(path.read_text(encoding="utf-8"))
-        freqs = np.asarray(data.get("freq", []), dtype=float)
-        if freqs.size == 0:
-            raise ValueError(f"No freq data in {path}")
-        keys = [
-            k
-            for k in data
-            if k.startswith("S") and len(k) == 3 and k[1].isdigit() and k[2].isdigit()
-        ]
-        if not keys and "S11" in data:
-            keys = ["S11"]
-        n = 1
-        for k in keys:
-            n = max(n, int(k[1]), int(k[2]))
-        s = np.zeros((freqs.size, n, n), dtype=complex)
-        for k in keys:
-            i, j = int(k[1]) - 1, int(k[2]) - 1
-            block = data[k]
-            if isinstance(block, dict) and "real" in block:
-                s[:, i, j] = np.asarray(block["real"]) + 1j * np.asarray(block["imag"])
-            else:
-                s[:, i, j] = np.asarray(block, dtype=complex)
-        try:
-            z0 = float(data.get("z0", 50.0))
-        except (TypeError, ValueError):
-            z0 = 50.0
-        if not np.isfinite(z0) or z0 <= 0:
-            z0 = 50.0
-        return rf.Network(f=freqs, s=s, z0=z0)
-    return rf.Network(str(path))
 
 
 _SPARAM_NAMES = ("sparams.s1p", "sparams.s2p", "sparams.s3p", "sparams.s4p", "sparams.json")
@@ -1034,15 +996,33 @@ class SParamViewer(QWidget):
         if gw is not None and hasattr(gw, "lbl_info"):
             gw.lbl_info.setText("")
 
-    def load_path(self, path: Path | str) -> None:
+    def load_path(self, path: Path | str, *, show_error: bool = True) -> bool:
+        """Load ``path``; return False (and show/relay the error) on failure.
+
+        ``show_error=False`` is for automatic post-run/project restores: a
+        modal box there blocks the user at the end of a long simulation or
+        while closing the GUI.  The tab still shows the reason in ``lbl_info``.
+        """
         path = Path(path)
+        self.last_load_error = ""
         try:
-            ntwk = load_network_from_path(path)
+            ntwk, actual = load_network_with_source(path)
         except Exception as e:  # noqa: BLE001
-            QMessageBox.warning(self, "Load failed", str(e))
-            return
+            import traceback
+
+            traceback.print_exc()
+            message = f"{type(e).__name__}: {e}"
+            self.last_load_error = message
+            self.lbl_info.setText(f"Load failed: {path.name} — {message}")
+            if show_error:
+                QMessageBox.warning(
+                    self,
+                    "Load failed",
+                    f"{path}\n\n{message}",
+                )
+            return False
         self.network = ntwk
-        self.network_path = path
+        self.network_path = actual
         self._reference_aligned = None
         self._reference_aligned_key = None
         if self.reference_network is not None:
@@ -1069,6 +1049,7 @@ class SParamViewer(QWidget):
             info += "  · no data: " + ", ".join(missing)
         self.lbl_info.setText(info)
         self._redraw()
+        return True
 
     @staticmethod
     def _trace_has_data(s) -> bool:
