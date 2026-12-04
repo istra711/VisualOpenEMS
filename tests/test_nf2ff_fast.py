@@ -28,36 +28,47 @@ def _box():
 def test_many_frequencies_use_the_fast_two_degree_grid():
     nf = NF2FFDef(theta_steps=181, phi_steps=361, fast_mode=True)
 
-    theta, phi, fast = nf2ff_angular_grid(nf, 41)
+    theta, phi, mode = nf2ff_angular_grid(nf, 41)
 
-    assert fast is True
+    assert mode == "fast"
     assert (theta, phi) == (91, 181)
 
 
 def test_single_frequency_keeps_full_resolution():
     nf = NF2FFDef(theta_steps=181, phi_steps=361, fast_mode=True)
 
-    theta, phi, fast = nf2ff_angular_grid(nf, 1)
+    theta, phi, mode = nf2ff_angular_grid(nf, 1)
 
-    assert fast is False
+    assert mode == "off"
     assert (theta, phi) == (181, 361)
 
 
 def test_fast_mode_can_be_disabled():
     nf = NF2FFDef(theta_steps=181, phi_steps=361, fast_mode=False)
 
-    theta, phi, fast = nf2ff_angular_grid(nf, 41)
+    theta, phi, mode = nf2ff_angular_grid(nf, 41)
 
-    assert fast is False
+    assert mode == "off"
     assert (theta, phi) == (181, 361)
+
+
+def test_very_fast_uses_the_four_degree_grid():
+    nf = NF2FFDef(
+        theta_steps=181, phi_steps=361, fast_mode=True, fast_grid="very_fast"
+    )
+
+    theta, phi, mode = nf2ff_angular_grid(nf, 41)
+
+    assert mode == "very_fast"
+    assert (theta, phi) == (46, 91)
 
 
 def test_explicit_coarse_grid_is_not_upgraded():
     nf = NF2FFDef(theta_steps=91, phi_steps=181, fast_mode=True)
 
-    theta, phi, fast = nf2ff_angular_grid(nf, 41)
+    theta, phi, mode = nf2ff_angular_grid(nf, 41)
 
-    assert fast is False
+    assert mode == "off"
     assert (theta, phi) == (91, 181)
 
 

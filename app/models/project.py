@@ -219,12 +219,13 @@ class NF2FFDef:
     freq_count: int = 11
     theta_steps: int = 181
     phi_steps: int = 361
-    #: Use 91x181 instead of 181x361 for multi-frequency band transforms.
-    #: The openEMS far-field integral is O(n_theta*n_phi) per frequency; the
-    #: 2-degree grid is ~2.2x faster and changed Dmax by <0.01 dB / Prad by
-    #: <0.1% on the 41-frequency corrugated-horn reference.  Single-frequency
-    #: runs and explicitly coarser grids keep the requested resolution.
+    #: Multi-frequency far-field grid: "off" = requested grid,
+    #: "fast" = 91x181 (~2.2x faster; Dmax <0.01 dB / Prad <0.1% on the
+    #: 41-frequency horn), "very_fast" = 46x91 (~3.3x faster; Prad ~1% lower).
+    #: Single-frequency runs and explicitly coarser grids keep the requested
+    #: resolution.  ``fast_mode`` is kept for old project files.
     fast_mode: bool = True
+    fast_grid: str = "fast"
     #: Named-variable expressions for ``start``/``stop`` (keys ``start.0`` etc.).
     expressions: dict[str, Any] = field(default_factory=dict)
 

@@ -88,25 +88,25 @@ def main() -> int:
     nf_json = sim_dir / "nf2ff" / "nf2ff.json"
     print("NF2FF json:", nf_json.exists(), nf_json)
     if nf_json.exists():
-        import json
+        from app.postproc.nf2ff import load_nf2ff_json
 
-        data = json.loads(nf_json.read_text(encoding="utf-8"))
-        th = data.get("theta_deg") or []
-        ph = data.get("phi_deg") or []
+        data = load_nf2ff_json(nf_json)
+        th = data.get("theta_deg")
+        ph = data.get("phi_deg")
         print(
-            f"NF2FF grid: theta {min(th, default=None)}..{max(th, default=None)} deg, "
-            f"phi {min(ph, default=None)}..{max(ph, default=None)} deg"
+            f"NF2FF grid: theta {None if th is None else (th.min(), th.max())} deg, "
+            f"phi {None if ph is None else (ph.min(), ph.max())} deg"
         )
         print(
             "NF2FF scalars: Prad", data.get("Prad"),
             "Dmax_dBi", data.get("Dmax_dBi"),
             "efficiency", data.get("efficiency"),
         )
-        if not th or not ph or max(th) < 179.0 or max(ph) < 359.0:
+        if th is None or ph is None or th.max() < 179.0 or ph.max() < 359.0:
             print("FAIL: NF2FF angular grid does not span the full sphere")
             return 5
         if data.get("D_dBi") is None or data.get("gain_dBi") is None:
-            print("FAIL: NF2FF json missing D_dBi / gain_dBi")
+            print("FAIL: NF2FF result missing D_dBi / gain_dBi")
             return 6
 
     if code == 0 and sparams_png.exists() and touch and touch.exists():

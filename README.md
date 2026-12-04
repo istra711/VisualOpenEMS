@@ -457,6 +457,8 @@ troubleshooting: **[docs/OPENEMS_037.md](docs/OPENEMS_037.md)**):
    0.37 DLL path (or put `C:\openEMS-0.37` on `PATH`).
 4. Set **Settings → Paths** to `C:\openEMS-0.37` and
    `C:\openEMS-0.37\venv313\Scripts\python.exe`, then build and run.
+   **Check simulation environment…** (same dialog) prints the actual
+   Python/openEMS/CSXCAD versions and module paths before the first run.
 
 The GUI's embedded 0.0.36 is used for the CSX builder/preview; the 0.37 venv
 is only the simulation interpreter. **No separate 0.0.36 installation is

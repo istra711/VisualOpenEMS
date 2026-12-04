@@ -79,6 +79,33 @@ def main() -> int:
     assert calls and calls[-1] is w.project.nf2ff, "Fit NF2FF did not update the viewer"
     print("fit nf2ff -> viewer:", calls[-1].start, "->", calls[-1].stop)
     w.mesh_viewer._csx = None
+
+    # NF2FF band-grid combo round-trip through the hidden Sim Params panel.
+    idx = w.sim_params.cmb_nf2ff_fast.findData("very_fast")
+    assert idx >= 0, "very-fast NF2FF grid option missing"
+    w.sim_params.cmb_nf2ff_fast.setCurrentIndex(idx)
+    w.sim_params.write_to_project(w.project)
+    assert w.project.nf2ff.fast_grid == "very_fast"
+    assert w.project.nf2ff.fast_mode is True
+    print("NF2FF band grid:", w.project.nf2ff.fast_grid)
+    w.sim_params.cmb_nf2ff_fast.setCurrentIndex(
+        w.sim_params.cmb_nf2ff_fast.findData("fast")
+    )
+    w.sim_params.write_to_project(w.project)
+
+    # Settings → Check simulation environment: real WPy64/0.36 probe.
+    from unittest.mock import patch
+
+    messages: list[str] = []
+    with patch(
+        "app.ui.main_window.QMessageBox.information",
+        side_effect=lambda *a, **k: messages.append(str(a[2])),
+    ):
+        w._check_simulation_environment(
+            w.settings.simulation_python, w.settings.openems_root
+        )
+    assert messages and "openEMS" in messages[-1], messages
+    print("settings environment check:", messages[-1].splitlines()[:3])
     print("MAINWINDOW SPARAM OK")
     return 0
 

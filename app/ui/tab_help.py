@@ -399,10 +399,12 @@ Tab NF2FF-Parameter
         GHz (bare number = Hz), e.g. "2.4 GHz, 2.45 GHz, 2500 MHz".
     After Run: Antenna tab → Plot combo → "Gain vs Frequency".
   • NF2FF θ / φ steps — angular resolution of cuts and the 3D pattern.
-  • Fast band transform — with more than 8 evaluation frequencies the
-    far-field integral uses 91×181 instead of 181×361 (~2.2× faster; Dmax
-    within 0.01 dB and Prad within 0.1% on the 41-frequency horn reference).
-    Uncheck for full 1° resolution.
+  • Band grid — for more than 8 evaluation frequencies:
+      - Fast (91×181): ~2.2× faster; Dmax within 0.01 dB and Prad within
+        0.1% on the 41-frequency horn reference.
+      - Very fast (46×91): ~3.3× faster, but Prad about 1% lower.
+      - Off: the requested θ/φ grid (full 1° if 181×361).
+    Single-frequency runs always keep the requested grid.
   • Box placement:
       - Automatic: enabling NF2FF immediately fits the box to the geometry
         plus the configured air margin.
@@ -987,7 +989,9 @@ Tips
 
 After a successful Run (with NF2FF enabled)
   • Loads the project folder's nf2ff/nf2ff.json written by the NF2FF
-    post-processing (<work>/<project>/nf2ff/nf2ff.json).
+    post-processing (<work>/<project>/nf2ff/nf2ff.json). Large pattern
+    arrays live next to it in nf2ff/nf2ff_data.npz; both are copied/archived
+    together. Legacy self-contained JSONs still load.
   • A run with NF2FF disabled, a failed run, or a New Project does not
     auto-load an older nf2ff.json from the reused work folder.
   • Loaded files — starts EMPTY; "Scan work dir" fills it with every
@@ -1731,8 +1735,9 @@ Limits and notes
 What it is
   openEMS does not report axial ratio (AR) or phase center directly. The
   Antenna tab derives both from the complex far field E_theta/E_phi that the
-  NF2FF post-processing stores in nf2ff.json — no solver run and no change to
-  the result. Open the dialog with "Polarization…" in the Antenna tab.
+  NF2FF post-processing stores in nf2ff.json (large arrays in
+  nf2ff_data.npz) — no solver run and no change to the result. Open the
+  dialog with "Polarization…" in the Antenna tab.
 
 Axial ratio (AR)
   From the Stokes parameters per direction and frequency:
@@ -1770,8 +1775,9 @@ Limits
   * Phase center needs phase unwrapping and one dominant main beam; multi-lobe
     or broadband patterns give a frequency-dependent estimate.
   * Everything is per frequency (f column; Freq combo in the Antenna tab).
-  * Old nf2ff.json files without E_theta/E_phi cannot be evaluated — re-run
-    the NF2FF post-processing.
+  * Old nf2ff.json files without E_theta/E_phi (and without the
+    nf2ff_data.npz sidecar) cannot be evaluated — re-run the NF2FF
+    post-processing.
   * Copy puts the table on the clipboard as tab-separated text.
 """,
     "Field Viewer": """FIELD VIEWER — field dumps as a 3D VTK file (.vtr)

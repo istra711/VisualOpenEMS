@@ -7,6 +7,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -51,6 +53,21 @@ def test_runner_streams_before_exit():
     # the first line must arrive well before the script finishes (i.e. streamed,
     # not flushed as one block at exit)
     assert first_line_at and first_line_at[0] < total - 0.2, (first_line_at, total)
+
+
+def test_missing_simulation_python_points_to_the_037_guide(tmp_path):
+    script = tmp_path / "s.py"
+    script.write_text("print('never')\n", encoding="utf-8")
+    settings = AppSettings()
+    settings.simulation_python = str(tmp_path / "missing-python.exe")
+    runner = SimulationRunner(settings, app_root=tmp_path)
+
+    with pytest.raises(FileNotFoundError) as info:
+        runner.start(script)
+
+    message = str(info.value)
+    assert "Settings" in message
+    assert "OPENEMS_037" in message
 
 
 def test_runner_does_not_add_the_bundle_to_pythonpath(tmp_path, monkeypatch):

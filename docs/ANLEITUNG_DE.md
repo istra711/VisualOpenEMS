@@ -146,6 +146,8 @@ Python-3.13-venv installieren (Windows-Wheels: cp313), dann
 | openEMS root | `C:\openEMS-0.37` |
 | Simulation Python | `C:\openEMS-0.37\venv313\Scripts\python.exe` |
 
+Mit **Check simulation environment…** im selben Dialog prüfst du vor dem ersten
+Lauf die tatsächlichen Python-/openEMS-/CSXCAD-Versionen und Modulpfade.
 Der GUI-Bundle bleibt unverändert. Zum Zurückschalten die beiden Pfade wieder
 auf `C:\openEMS` und den WinPython-3.11-Interpreter setzen.
 
@@ -350,12 +352,14 @@ das Fernfeld nachgerechnet wird:
 | **N points (mesh range)** | N Punkte gleichmäßig über den Mesh-Frequenzbereich (start/stop vom Mesh-Tab) — z. B. 11 Punkte von 2,0…2,8 GHz → Kurve *Gain vs Frequency* im Antenna-Tab |
 | **Frequency list** | explizite Liste, jeder Eintrag mit Einheit **Hz / kHz / MHz / GHz** ( nackte Zahl = Hz), z. B. `2.4 GHz, 2.45 GHz, 2500 MHz` |
 
-**Fast band transform.** Bei mehr als 8 Auswertungsfrequenzen rechnet die
-Fernfeld-Integration standardmäßig auf einem **91×181**-Gitter statt 181×361.
-Am 41-Frequenz-Horn war das **2,2× schneller**; Dmax änderte sich um
-< 0,01 dB, Prad um < 0,1 %. Die Option im NF2FF-Tab kann für volle
-1°-Auflösung abgeschaltet werden. Ein vorhandenes `nf2ff/nf2ff_result.h5`
-wird nur wiederverwendet, wenn Frequenzen, Winkel, Box, Zentrum und die
+**Band grid (Fast/Very fast).** Bei mehr als 8 Auswertungsfrequenzen rechnet
+die Fernfeld-Integration standardmäßig auf einem **91×181**-Gitter statt
+181×361 (**Fast**). Am 41-Frequenz-Horn war das **2,2× schneller**; Dmax
+änderte sich um < 0,01 dB, Prad um < 0,1 %. **Very fast (46×91)** ist
+**3,3× schneller**, aber Prad ca. **1 %** niedriger; **Off** behält die
+gewünschte 1°-Auflösung. Einzel-Frequenz-Läufe bleiben immer auf dem
+gewünschten Gitter. Ein vorhandenes `nf2ff/nf2ff_result.h5` wird nur
+wiederverwendet, wenn Frequenzen, Winkel, Box, Zentrum und die
 Nahfelddateien unverändert sind (`nf2ff_result.meta.json`); das macht ein
 erneutes Postprocessing ohne Neuberechnung möglich.
 
@@ -488,9 +492,14 @@ Reparatur-Dialog und Help → „Mesh repair (critical cells)…").
 4. **Evaluation frequencies** wählen (Sim Params → NF2FF-Tab, siehe §5.0):
    *Auto* (eine Frequenz am S11-Minimum), *N points* (Kurve Gain vs Frequency)
    oder eine explizite Liste mit Einheiten (z. B. `2.4 GHz, 2.45 GHz`).
-5. Der **Mesh Viewer** zeigt die neue Box sofort an (violette strich-punkt Linie) —
+5. Der **Mesh Viewer** zeigt die neue Box sofort an (violett strich-punkt Linie) —
    vorausgesetzt, das Mesh wurde bereits gebaut; die schwarze gestrichelte Linie ist
    die Simulationsdomain und ändert sich erst beim nächsten **Build Mesh**.
+
+Das Ergebnis liegt als `nf2ff/nf2ff.json` (Frequenzen, Winkel, Dmax, Efficiency,
+Verweise) plus `nf2ff/nf2ff_data.npz` (große D/Gain/Prad- und E-Feld-Arrays)
+vor. Beide Dateien gehören zusammen; der Antenna-Tab lädt sie transparent.
+Ältere, vollständig in JSON gespeicherte Ergebnisse bleiben lesbar.
 
 ### 5.5 Projekt speichern
 
@@ -562,7 +571,7 @@ eingegeben (maximal 200 Punkte). Der Dialog zeigt:
 **Simulation → Run Sweep** legt einen gestagten Run mit einem Unterordner pro
 Punkt an (`sweep/point-000`, `sweep/point-001`, …). Jeder Punkt enthält einen
 eigenen Projekt-Snapshot, ein eigenes Skript und – wenn aktiviert – ein eigenes
-`nf2ff/nf2ff.json`; das geöffnete Projekt selbst wird nicht verändert. Bei
+`nf2ff/nf2ff.json` + `nf2ff/nf2ff_data.npz`; das geöffnete Projekt selbst wird nicht verändert. Bei
 mehreren Ports kann pro Punkt die vollständige S-Matrix über alle Erregungen
 berechnet werden. Für Geometriepunkte wird das Mesh pro Punkt/Port-Lauf neu
 gebaut; der Dialog warnt vor Laufzeit und Plattenplatz. Feld-Dumps sind
@@ -577,7 +586,7 @@ jeder andere Lauf committed oder verworfen; `sweep.json` bleibt Teil des Runs.
 
 Wenn pro Punkt NF2FF gesammelt wurde, öffnet **Sweep Results… → Antenna
 patterns…** oder **Simulation → Sweep Antenna Patterns…** einen eigenen
-Muster-Browser. Er benötigt `nf2ff/nf2ff.json` pro Punkt.
+Muster-Browser. Er benötigt `nf2ff/nf2ff.json` plus `nf2ff_data.npz` pro Punkt.
 
 * **2D-Schnitte** (E-Plane, H-Plane, Azimuth) werden für alle angehakten Punkte
   in **einem Diagramm** überlagert und nach Sweep-Wert eingefärbt. Bei einer

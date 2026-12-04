@@ -52,7 +52,9 @@ def complex_field(payload: dict, key: str, freq_index: int = 0):
     complex array.
     """
     val = payload.get(key)
-    if not val:
+    if val is None:
+        return None
+    if isinstance(val, (list, tuple)) and not val:
         return None
     try:
         items = [val] if isinstance(val, dict) else list(val)

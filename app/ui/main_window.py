@@ -11959,6 +11959,142 @@ class MainWindow(QMainWindow):
             f"3D mesh={options['design_mesh_color']})"
         )
 
+    def _check_simulation_environment(
+        self, python_path: str, openems_root: str
+    ) -> None:
+        """Probe the selected external Python and report its openEMS stack.
+
+        This is the quick diagnostic for the 0.0.36/0.37 switch: it shows the
+        interpreter version, the openEMS/CSXCAD versions and the module paths,
+        and catches missing DLLs before a long simulation run.
+        """
+        import os
+        import subprocess
+
+        python = Path(str(python_path or "").strip())
+        if not python.is_file():
+            QMessageBox.warning(
+                self,
+                "Simulation environment",
+                "Simulation Python not found:\n"
+                f"{python_path or '(empty)'}\n\n"
+                "Set Tools → Settings… → Paths → Simulation Python. For openEMS "
+                "0.37 use …\\venv313\\Scripts\\python.exe; see docs/OPENEMS_037.md.",
+            )
+            return
+
+        env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
+        root = Path(str(openems_root or "").strip())
+        if root.is_dir():
+            env["PATH"] = str(root) + os.pathsep + env.get("PATH", "")
+
+        probe = (
+            "import json, sys\n"
+            "def _ver(mod, name):\n"
+            "    v = getattr(mod, '__version__', '')\n"
+            "    if v:\n"
+            "        return str(v)\n"
+            "    try:\n"
+            "        from importlib.metadata import version\n"
+            "        return version(name)\n"
+            "    except Exception:\n"
+            "        return ''\n"
+            "try:\n"
+            "    import openEMS, CSXCAD\n"
+            "    print(json.dumps({'ok': True, 'python': sys.version.split()[0],"
+            " 'openems': _ver(openEMS, 'openEMS'),"
+            " 'csxcad': _ver(CSXCAD, 'CSXCAD'),"
+            " 'openems_file': getattr(openEMS, '__file__', ''),"
+            " 'csxcad_file': getattr(CSXCAD, '__file__', '')}))\n"
+            "except Exception as e:\n"
+            "    print(json.dumps({'ok': False, 'python': sys.version.split()[0],"
+            " 'error': repr(e)}))\n"
+        )
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        error: Exception | None = None
+        try:
+            from app.winproc import hidden_console_kwargs
+
+            kwargs = dict(
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+                env=env,
+            )
+            try:
+                proc = subprocess.run(
+                    [str(python), "-c", probe],
+                    **kwargs,
+                    **hidden_console_kwargs(),
+                )
+            except OSError:
+                proc = subprocess.run([str(python), "-c", probe], **kwargs)
+            output = (proc.stdout or "").strip().splitlines()
+            info = {}
+            for line in reversed(output):
+                try:
+                    info = json.loads(line)
+                    break
+                except ValueError:
+                    continue
+            if not info:
+                raise RuntimeError(
+                    f"no probe result (exit {proc.returncode})\n"
+                    f"{(proc.stderr or proc.stdout or '').strip()[:1200]}"
+                )
+        except Exception as e:  # noqa: BLE001 - diagnostic only
+            error = e
+        finally:
+            QApplication.restoreOverrideCursor()
+
+        if error is not None:
+            QMessageBox.warning(
+                self,
+                "Simulation environment",
+                f"Check failed for:\n{python}\n\n{error}\n\n"
+                "Check openEMS root, the venv's sitecustomize.py/DLL path and "
+                "that 0.37 wheels match Python 3.13. See docs/OPENEMS_037.md.",
+            )
+            return
+
+        if not info.get("ok"):
+            QMessageBox.warning(
+                self,
+                "Simulation environment",
+                f"Python: {info.get('python', '?')}\n"
+                f"Path: {python}\n\n"
+                f"openEMS/CSXCAD import failed:\n{info.get('error', '?')}\n\n"
+                "Check the openEMS root/DLL path and the venv. See "
+                "docs/OPENEMS_037.md.",
+            )
+            return
+
+        msg = (
+            f"Python: {info.get('python', '?')}\n"
+            f"openEMS: {info.get('openems') or '?'}\n"
+            f"CSXCAD: {info.get('csxcad') or '?'}\n\n"
+            f"openEMS file: {info.get('openems_file') or '?'}\n"
+            f"CSXCAD file: {info.get('csxcad_file') or '?'}"
+        )
+        ver = str(info.get("openems") or "")
+        root_name = root.name.lower()
+        mismatch = False
+        if "0.37" in root_name and not ver.startswith("0.37"):
+            mismatch = True
+        elif "0.37" not in root_name and ver.startswith("0.37"):
+            mismatch = True
+        if mismatch:
+            msg += (
+                "\n\nWARNING: openEMS root and the imported openEMS version do "
+                "not look like the same environment. Both paths in Settings → "
+                "Paths must belong to the same installation."
+            )
+        QMessageBox.information(self, "Simulation environment", msg)
+
     def _on_settings(self) -> None:
         # Settings dialog: paths + port defaults
         from PySide6.QtWidgets import (
@@ -11991,6 +12127,19 @@ class MainWindow(QMainWindow):
         form.addRow("Simulation Python", e_py)
         form.addRow("openEMS root", e_oe)
         form.addRow("Work dir", e_wd)
+        btn_check_env = QPushButton("Check simulation environment…")
+        btn_check_env.setToolTip(
+            "Import openEMS and CSXCAD with the selected Simulation Python and "
+            "report Python/openEMS/CSXCAD versions and module paths.\n"
+            "Use this after switching between openEMS 0.0.36 and 0.37; see "
+            "docs/OPENEMS_037.md."
+        )
+        btn_check_env.clicked.connect(
+            lambda: self._check_simulation_environment(
+                e_py.text(), e_oe.text()
+            )
+        )
+        form.addRow("", btn_check_env)
         root.addLayout(form)
 
         # --- Port defaults (FreeCAD import + Add Port seed) ---

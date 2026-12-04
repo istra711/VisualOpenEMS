@@ -5,7 +5,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.13.0] - 2026-12-04
+
+### Added
+
+- **Compact NF2FF results**: new runs write the small metadata/JSON file
+  (`nf2ff.json`) plus a compressed `nf2ff_data.npz` for the large D/gain/Prad
+  and complex E-field arrays. The Antenna tab loads both transparently; legacy
+  self-contained JSONs still work. The 41-frequency horn result drops from
+  503 MB / ~14 s / ~1 GB RAM to 0.014 MB JSON + 73 MB NPZ / ~0.5 s, with
+  identical Dmax.
+- **NF2FF band-grid choice**: **Off** (requested 1° grid), **Fast** (91×181,
+  the previous default; ~2.2× faster) or **Very fast** (46×91, ~3.3× faster,
+  Prad ~1% lower). Single-frequency runs keep the requested grid.
+- **Settings → Check simulation environment…**: imports openEMS/CSXCAD with
+  the selected simulation Python and reports Python/openEMS/CSXCAD versions and
+  module paths, catching wrong venvs and missing DLLs before a long run.
+
+### Changed
+
+- The simulation runner's missing-Python error now names Settings → Paths and
+  the openEMS 0.37 guide.
+- NF2FF post-processing cache remains unchanged; the compact result is written
+  after a successful transform.
+- Frequency-domain NF2FF recording and parallel frequency splitting were
+  measured/assessed but are not enabled: the per-frequency angular integration
+  dominates the runtime, while frequency-domain dumps add simulation memory and
+  parallel processes multiply the 15 GB near-field reads. The practical lever
+  is the Fast/Very-fast band grid.
 
 ### Documentation
 
@@ -3220,7 +3247,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.12.5...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.0
 [0.12.5]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.5
 [0.12.4]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.4
 [0.12.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.0

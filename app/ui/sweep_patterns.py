@@ -38,7 +38,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 
 from app.postproc.video_timing import gif_frame_duration_ms
-from app.ui.antenna_viewer import load_nf2ff_json
+from app.postproc.nf2ff import load_nf2ff_json
 from app.ui.tab_help import show_tab_help
 
 

@@ -143,6 +143,8 @@ venv (Windows wheels: cp313), then **Tools → Settings… → Paths**:
 | openEMS root | `C:\openEMS-0.37` |
 | Simulation Python | `C:\openEMS-0.37\venv313\Scripts\python.exe` |
 
+Use **Check simulation environment…** in the same dialog to print the actual
+Python/openEMS/CSXCAD versions and module paths before the first run.
 The GUI bundle is unchanged. To switch back, point both fields at `C:\openEMS`
 and the WinPython 3.11 interpreter again.
 
@@ -346,14 +348,15 @@ far field is recomputed:
 | **N points (mesh range)** | N points equally spaced over the mesh frequency range (start/stop from the Mesh tab) — e.g. 11 points from 2.0…2.8 GHz → *Gain vs Frequency* curve in the Antenna tab |
 | **Frequency list** | explicit list, each entry with a unit **Hz / kHz / MHz / GHz** (bare number = Hz), e.g. `2.4 GHz, 2.45 GHz, 2500 MHz` |
 
-**Fast band transform.** With more than 8 evaluation frequencies the
-far-field integral uses a **91×181** grid instead of 181×361. On the
-41-frequency horn reference this was **2.2× faster**; Dmax changed by
-< 0.01 dB and Prad by < 0.1 %. The option in the NF2FF tab can be unchecked
-for full 1° resolution. An existing `nf2ff/nf2ff_result.h5` is reused only
-when frequencies, angles, box, centre and the near-field dump files are
-unchanged (`nf2ff_result.meta.json`), so re-post-processing does not repeat
-the hour-long transform.
+**Band grid (Fast/Very fast).** With more than 8 evaluation frequencies the
+far-field integral uses a **91×181** grid instead of 181×361 (**Fast**). On
+the 41-frequency horn reference this was **2.2× faster**; Dmax changed by
+< 0.01 dB and Prad by < 0.1 %. **Very fast (46×91)** is **3.3× faster** but
+Prad is about **1 %** lower; **Off** keeps the requested 1° resolution.
+Single-frequency runs always keep the requested grid. An existing
+`nf2ff/nf2ff_result.h5` is reused only when frequencies, angles, box, centre
+and the near-field dump files are unchanged (`nf2ff_result.meta.json`), so
+re-post-processing does not repeat the hour-long transform.
 
 | Button | Effect |
 |--------|--------|
@@ -484,6 +487,11 @@ preview and Help → "Mesh repair (critical cells)…").
    provided the mesh has already been built; the black dashed line is the
    simulation domain and only changes on the next **Build Mesh**.
 
+The result is stored as `nf2ff/nf2ff.json` (frequencies, angles, Dmax,
+efficiency, pointers) plus `nf2ff/nf2ff_data.npz` (large D/gain/Prad and
+E-field arrays). Keep both files together; the Antenna tab loads them
+transparently. Legacy self-contained JSON results remain readable.
+
 ### 5.5 Save the project
 
 **Save…** → e.g. `work\my_antenna\antenna.fcsim.json`
@@ -548,7 +556,7 @@ point, and whether a phase port actually has `excite_port` set.
 
 **Simulation → Run Sweep** creates one staged run with a folder per point
 (`sweep/point-000`, `sweep/point-001`, …). Every point gets its own project
-snapshot, script and — if enabled — its own `nf2ff/nf2ff.json`; the open project
+snapshot, script and - if enabled - its own `nf2ff/nf2ff.json` + `nf2ff/nf2ff_data.npz`; the open project
 itself is not modified. With multiple ports, a full S-matrix over all
 excitations can be calculated per point. Geometry points rebuild the mesh per
 point/port run; the dialog warns about runtime and disk use. Field dumps are
@@ -563,7 +571,7 @@ network or as a reference. The run is committed or discarded like any other run;
 
 If NF2FF was collected per point, **Sweep Results… → Antenna patterns…** (or
 **Simulation → Sweep Antenna Patterns…**) opens a dedicated pattern browser. It
-requires `nf2ff/nf2ff.json` for each point.
+requires `nf2ff/nf2ff.json` plus `nf2ff_data.npz` for each point.
 
 * **2D cuts** (E-plane, H-plane, azimuth) overlay all checked points in **one
   diagram**, colour-coded by sweep value. A phase sweep uses a cyclic hsv scale

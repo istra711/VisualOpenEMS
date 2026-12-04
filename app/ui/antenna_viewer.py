@@ -47,6 +47,8 @@ from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as Navigation
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter, MultipleLocator
 
+from app.postproc.nf2ff import load_nf2ff_json  # noqa: E402
+
 
 def half_power_beamwidth(
     ang_deg: np.ndarray,
@@ -181,45 +183,6 @@ def find_latest_nf2ff_files(work_dir: Path) -> list[Path]:
             out.append(p)
     out.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     return out
-
-
-def load_nf2ff_json(path: Path | str) -> dict:
-    """Load an nf2ff.json into numpy arrays. Returns a dict with keys:
-
-    ``frequencies`` (Hz), ``theta_deg``, ``phi_deg`` (degrees),
-    ``D_dBi``/``gain_dBi`` (``[n_freq, n_theta, n_phi]`` or ``None``),
-    ``Prad``, ``Dmax_dBi``, ``efficiency``, and the loaded ``raw`` payload.
-    """
-    path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(path)
-    data = json.loads(path.read_text(encoding="utf-8"))
-
-    def _arr(key):
-        val = data.get(key)
-        if val is None:
-            return None
-        try:
-            return np.asarray(val, dtype=float)
-        except Exception:  # noqa: BLE001
-            return None
-
-    return {
-        "frequencies": np.asarray(data.get("frequencies", []), dtype=float),
-        "theta_deg": _arr("theta_deg"),
-        "phi_deg": _arr("phi_deg"),
-        "D_dBi": _arr("D_dBi"),
-        "gain_dBi": _arr("gain_dBi"),
-        "Prad": _arr("Prad"),
-        "Dmax_dBi": _arr("Dmax_dBi"),
-        "efficiency": np.asarray(
-            [x if x is not None else np.nan for x in (data.get("efficiency") or [])],
-            dtype=float,
-        )
-        if data.get("efficiency") is not None
-        else None,
-        "raw": data,
-    }
 
 
 class AntennaGraphWindow(QMainWindow):

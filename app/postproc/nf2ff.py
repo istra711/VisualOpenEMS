@@ -142,30 +142,35 @@ def _as_float_array(val: Any, ndim: int | None = None) -> np.ndarray | None:
     return arr
 
 
-_FAST_ANGULAR = (91, 181)
+_FAST_GRIDS = {"fast": (91, 181), "very_fast": (46, 91)}
 _FAST_MIN_FREQS = 9
 _NF2FF_META = "nf2ff_result.meta.json"
 
 
 def nf2ff_angular_grid(
     nf2ff_def: NF2FFDef, n_freqs: int
-) -> tuple[int, int, bool]:
-    """Effective (theta, phi, fast) transform grid.
+) -> tuple[int, int, str]:
+    """Effective ``(theta, phi, mode)`` transform grid.
 
     The far-field integral costs O(n_theta*n_phi) per frequency.  For a band
     sweep the 2-degree grid is an order of magnitude more useful than waiting
     for 1-degree samples: on the 41-frequency corrugated-horn reference it was
-    2.2x faster with Dmax within 0.01 dB and Prad within 0.1%.  Single
+    2.2x faster with Dmax within 0.01 dB and Prad within 0.1%.  The optional
+    ``very_fast`` 46x91 grid is 3.3x faster, but Prad is ~1% lower.  Single
     frequency runs and grids already coarser than 181x361 keep the requested
-    resolution.
+    resolution.  ``mode`` is ``"off"``, ``"fast"``, or ``"very_fast"``.
     """
     theta = max(int(getattr(nf2ff_def, "theta_steps", 181) or 181), 8)
     phi = max(int(getattr(nf2ff_def, "phi_steps", 361) or 361), 8)
-    fast = bool(getattr(nf2ff_def, "fast_mode", True))
-    use_fast = fast and n_freqs >= _FAST_MIN_FREQS and theta >= 181 and phi >= 361
-    if use_fast:
-        return _FAST_ANGULAR[0], _FAST_ANGULAR[1], True
-    return theta, phi, False
+    mode = str(getattr(nf2ff_def, "fast_grid", "fast") or "fast").lower()
+    if not bool(getattr(nf2ff_def, "fast_mode", True)):
+        mode = "off"
+    if mode not in _FAST_GRIDS:
+        mode = "fast" if mode != "off" else "off"
+    if mode == "off" or n_freqs < _FAST_MIN_FREQS or theta < 181 or phi < 361:
+        return theta, phi, "off"
+    fast_theta, fast_phi = _FAST_GRIDS[mode]
+    return fast_theta, fast_phi, mode
 
 
 def _nf2ff_cache_meta(
@@ -292,15 +297,23 @@ def calc_nf2ff_from_box(
 
     # openEMS Python binding expects DEGREES for theta/phi (see
     # openEMS/nf2ff.py:130 np.deg2rad(theta); self-check uses rad2deg).
-    theta_steps, phi_steps, fast = nf2ff_angular_grid(nf2ff_def, len(freqs))
-    if fast:
+    theta_steps, phi_steps, fast_mode = nf2ff_angular_grid(
+        nf2ff_def, len(freqs)
+    )
+    if fast_mode != "off":
         print(
-            f"NF2FF fast mode: {theta_steps}x{phi_steps} for {len(freqs)} "
-            f"frequencies (requested {int(nf2ff_def.theta_steps)}x"
-            f"{int(nf2ff_def.phi_steps)}); disable 'Fast band transform' for "
-            "full angular resolution.",
+            f"NF2FF {fast_mode} mode: {theta_steps}x{phi_steps} for "
+            f"{len(freqs)} frequencies (requested "
+            f"{int(nf2ff_def.theta_steps)}x{int(nf2ff_def.phi_steps)}); "
+            "set the NF2FF band grid to 'Off' for full angular resolution.",
             flush=True,
         )
+        if fast_mode == "very_fast":
+            print(
+                "NF2FF very-fast grid: Prad/efficiency may differ by about "
+                "1% from the full grid.",
+                flush=True,
+            )
     theta = np.linspace(0.0, 180.0, theta_steps)
     phi = np.linspace(0.0, 360.0, phi_steps)
 
@@ -610,19 +623,139 @@ def _compute_directivity_gain(
     return d_dbi, gain_dbi, eff_list, prad_corr
 
 
+def load_nf2ff_json(path: Path | str) -> dict:
+    """Load an ``nf2ff.json`` (compact or legacy) into numpy arrays.
+
+    Compact results point at a compressed ``*_data.npz`` sidecar; legacy files
+    with inline arrays keep working unchanged.  Returns ``frequencies``,
+    ``theta_deg``, ``phi_deg``, ``D_dBi``/``gain_dBi`` (shape
+    ``[n_freq, n_theta, n_phi]`` or ``None``), ``Prad``, ``Dmax_dBi``,
+    ``efficiency`` and the ``raw`` payload used by the polarization tools.
+    """
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+
+    data_file = data.get("data_file")
+    data_path = path.parent / str(data_file) if data_file else None
+    if data_path is not None:
+        if not data_path.is_file():
+            raise FileNotFoundError(
+                f"Missing NF2FF data file: {data_path} "
+                f"(referenced by {path.name})"
+            )
+        try:
+            with np.load(data_path, allow_pickle=False) as npz:
+                for key in npz.files:
+                    data[key] = npz[key]
+            data["data_path"] = str(data_path)
+        except (OSError, ValueError) as e:  # noqa: BLE001 - show the reason
+            raise ValueError(f"Could not read {data_path.name}: {e}") from e
+
+    def _arr(key):
+        val = data.get(key)
+        if val is None:
+            return None
+        try:
+            return np.asarray(val, dtype=float)
+        except Exception:  # noqa: BLE001
+            return None
+
+    return {
+        "frequencies": np.asarray(data.get("frequencies", []), dtype=float),
+        "theta_deg": _arr("theta_deg"),
+        "phi_deg": _arr("phi_deg"),
+        "D_dBi": _arr("D_dBi"),
+        "gain_dBi": _arr("gain_dBi"),
+        "Prad": _arr("Prad"),
+        "P_rad": _arr("P_rad"),
+        "E_theta": data.get("E_theta"),
+        "E_phi": data.get("E_phi"),
+        "E_norm": data.get("E_norm"),
+        "Dmax_dBi": _arr("Dmax_dBi"),
+        "efficiency": np.asarray(
+            [x if x is not None else np.nan for x in (data.get("efficiency") or [])],
+            dtype=float,
+        )
+        if data.get("efficiency") is not None
+        else None,
+        "raw": data,
+    }
+
+
+def _complex_stack(val: Any) -> np.ndarray | None:
+    """Stack per-frequency complex fields into (n_freq, n_theta, n_phi)."""
+    if val is None:
+        return None
+    try:
+        if isinstance(val, dict):
+            items: list[Any] = [val]
+        elif isinstance(val, np.ndarray):
+            items = list(val) if val.ndim >= 3 else [val]
+        elif isinstance(val, (list, tuple)):
+            items = list(val)
+        else:
+            return None
+        out: list[np.ndarray] = []
+        for item in items:
+            if isinstance(item, dict):
+                real = np.asarray(item.get("real"), dtype=np.float32)
+                imag = np.asarray(item.get("imag"), dtype=np.float32)
+                out.append(real + 1j * imag)
+            else:
+                out.append(np.asarray(item, dtype=np.complex64))
+        if not out:
+            return None
+        return np.asarray(out, dtype=np.complex64)
+    except (TypeError, ValueError):
+        return None
+
+
+def _float_stack(name: str, result: dict[str, Any]) -> np.ndarray | None:
+    val = result.get(name)
+    if val is None:
+        return None
+    try:
+        return np.asarray(val, dtype=np.float32)
+    except (TypeError, ValueError):
+        return None
+
+
+def _compact_nf2ff_arrays(result: dict[str, Any]) -> dict[str, np.ndarray]:
+    """Large pattern arrays for the ``*_data.npz`` sidecar."""
+    arrays: dict[str, np.ndarray] = {}
+    for key in ("D_dBi", "gain_dBi", "gain_dBi_raw", "P_rad"):
+        arr = _float_stack(key, result)
+        if arr is not None:
+            arrays[key] = arr
+    for key in ("E_theta", "E_phi", "E_norm"):
+        arr = _complex_stack(result.get(key))
+        if arr is not None:
+            arrays[key] = arr
+    return arrays
+
+
 def export_nf2ff_json(
     result: dict[str, Any],
     out_dir: Path | str,
     basename: str = "nf2ff",
+    *,
+    compact: bool = True,
 ) -> Path:
     """Write the pattern data to ``<out_dir>/<basename>.json`` for the GUI viewer.
 
-    Arrays are stored as nested lists; angles are in degrees. Complex E-fields
-    are split into real/imag components per frequency.
+    By default the large arrays (D/gain/P_rad and the complex E fields) go to a
+    compressed ``<basename>_data.npz`` sidecar; the JSON keeps the metadata,
+    frequency list, summary scalars and a ``data_file`` pointer.  This keeps the
+    Antenna tab from parsing a 500 MB JSON text for a 41-frequency run.  Set
+    ``compact=False`` to write the old self-contained JSON format (still read by
+    the loader and useful for external consumers).
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = out_dir / f"{basename}.json"
+    data_path = out_dir / f"{basename}_data.npz"
 
     freqs = [float(f) for f in (result.get("frequencies") or [])]
     theta_deg = result.get("theta_deg")
@@ -638,32 +771,52 @@ def export_nf2ff_json(
         "efficiency_raw": result.get("efficiency_raw"),
         "efficiency_warning": bool(result.get("efficiency_warning")),
         "normalization_warning": result.get("normalization_warning"),
-        "D_dBi": _to_lists(result.get("D_dBi")),
-        "gain_dBi": _to_lists(result.get("gain_dBi")),
-        "gain_dBi_raw": _to_lists(result.get("gain_dBi_raw")),
-        "P_rad": _to_lists(result.get("P_rad")),
         "out_file": result.get("out_file"),
     }
 
-    # Complex E-fields -> {real, imag} lists per frequency.
-    for key in ("E_theta", "E_phi", "E_norm"):
-        val = result.get(key)
-        if val is None:
-            continue
+    arrays = _compact_nf2ff_arrays(result) if compact else {}
+    wrote_sidecar = False
+    if compact and arrays:
         try:
-            arrs = val if isinstance(val, (list, tuple)) else [val]
-            payload[key] = [
-                {
-                    "real": np.real(np.asarray(a)).tolist(),
-                    "imag": np.imag(np.asarray(a)).tolist(),
-                }
-                for a in arrs
-            ]
-        except Exception:  # noqa: BLE001
-            pass
+            np.savez_compressed(data_path, **arrays)
+            payload["data_file"] = data_path.name
+            payload["data_format"] = "visualopenems-nf2ff-npz-v1"
+            payload["data_arrays"] = sorted(arrays)
+            # Keep the "untrusted gain" marker visible to simple consumers.
+            if result.get("gain_dBi") is None:
+                payload["gain_dBi"] = None
+            wrote_sidecar = True
+        except Exception as e:  # noqa: BLE001 - fall back to the legacy JSON
+            print(f"NF2FF compact export failed ({e}); writing legacy JSON", flush=True)
+
+    if not wrote_sidecar:
+        payload["D_dBi"] = _to_lists(result.get("D_dBi"))
+        payload["gain_dBi"] = _to_lists(result.get("gain_dBi"))
+        payload["gain_dBi_raw"] = _to_lists(result.get("gain_dBi_raw"))
+        payload["P_rad"] = _to_lists(result.get("P_rad"))
+        for key in ("E_theta", "E_phi", "E_norm"):
+            val = result.get(key)
+            if val is None:
+                continue
+            try:
+                arrs = val if isinstance(val, (list, tuple)) else [val]
+                payload[key] = [
+                    {
+                        "real": np.real(np.asarray(a)).tolist(),
+                        "imag": np.imag(np.asarray(a)).tolist(),
+                    }
+                    for a in arrs
+                ]
+            except Exception:  # noqa: BLE001
+                pass
 
     json_path.write_text(json.dumps(payload), encoding="utf-8")
-    print("Wrote JSON:", json_path)
+    if compact and arrays and not wrote_sidecar:
+        print("Wrote JSON (legacy, large):", json_path)
+    elif wrote_sidecar:
+        print(f"Wrote JSON + NPZ: {json_path} ({data_path.name})")
+    else:
+        print("Wrote JSON:", json_path)
     return json_path
 
 

@@ -40,8 +40,12 @@ class SimulationRunner:
         python = Path(py_str) if py_str else None
         if python is None or not python.is_file():
             raise FileNotFoundError(
-                "Simulation python not found: "
-                f"{py_str or '(empty)'} — set it in Settings → Paths."
+                "Simulation python not found:\n"
+                f"{py_str or '(empty)'}\n\n"
+                "Set Tools → Settings… → Paths → Simulation Python. For "
+                "openEMS 0.37 use …\\venv313\\Scripts\\python.exe and set "
+                "openEMS root to the same 0.37 installation; see "
+                "docs/OPENEMS_037.md."
             )
         env = os.environ.copy()
         # Do NOT put APP_ROOT on PYTHONPATH: the onefile bundle contains
