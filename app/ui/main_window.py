@@ -2163,10 +2163,10 @@ class MainWindow(QMainWindow):
         hmenu.addSeparator()
         add_action(
             hmenu,
-            "Documentation && tutorials (download)…",
+            "Documentation && tutorials…",
             slot=self._open_docs_download,
-            tip="Documentation and tutorial videos are separate downloads next "
-            "to the EXE; the menu also opens the online copies.",
+            tip="Download the separate guides/tutorial videos into the EXE "
+            "folder (SHA-256 checked) or open the online copies.",
         )
         add_action(hmenu, "Open ANLEITUNG_DE.md", slot=lambda: self._open_doc("docs/ANLEITUNG_DE.md"))
         add_action(hmenu, "Open FreeCAD Workflow (Geometry → Import)", slot=lambda: self._open_doc("docs/FREECAD_WORKFLOW_DE.md"))
@@ -2500,15 +2500,10 @@ class MainWindow(QMainWindow):
             self._log(f"Open work folder failed: {e}")
 
     def _open_docs_download(self) -> None:
-        """Open the release page with the separate docs/tutorial downloads."""
-        from app.paths import RELEASES_URL
+        """Open the in-app docs/tutorial downloader."""
+        from app.ui.docs_download_dialog import DocsDownloadDialog
 
-        if not QDesktopServices.openUrl(QUrl(RELEASES_URL)):
-            QMessageBox.information(
-                self,
-                "Documentation",
-                f"Could not open the browser.\n\nDownload page:\n{RELEASES_URL}",
-            )
+        DocsDownloadDialog(self).exec()
 
     def _open_doc(self, rel: str) -> None:
         """Open a downloaded docs file, else its online GitHub copy.

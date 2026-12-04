@@ -98,7 +98,8 @@ python app\main.py
 S-Params Viewer, Antenna Pattern Viewer / Pop-out Antenna Graph),
 `View` (Tabs, Log Panel = **Ctrl+L**, Project / Geometry Panel = **Ctrl+B**),
 `Tools` (Settings…),
-`Help` (Help = **F1**, ANLEITUNG, README, About).
+`Help` (Help = **F1**, **Documentation & tutorials…** lädt die separaten
+Doku-/Tutorial-ZIPs SHA-256-geprüft neben die EXE, ANLEITUNG, README, About).
 
 Das **Projekt-/Geometrie-Panel** links (Tree) lässt sich per **Rechtsklick** auf
 die leere Fläche darunter oder über `View` → **Project / Geometry Panel**

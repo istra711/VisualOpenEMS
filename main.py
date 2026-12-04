@@ -84,6 +84,34 @@ if "--check-sparams" in sys.argv:
         out.write_text(traceback.format_exc(), encoding="utf-8")
         raise SystemExit(1)
 
+if "--check-docs-download" in sys.argv:
+    # Hidden post-build check for the in-app downloader (certifi/SSL, checksum,
+    # extraction).  Usage: --check-docs-download <version> <kind> <target> [out]
+    import traceback
+
+    from app.docs_download import docs_status, download_and_extract
+
+    args = [
+        a
+        for a in sys.argv[sys.argv.index("--check-docs-download") + 1 :]
+        if not a.startswith("-")
+    ]
+    if len(args) < 3:
+        raise SystemExit("usage: --check-docs-download VERSION KIND TARGET [OUT]")
+    version, kind, target = args[0], args[1], Path(args[2])
+    out = Path(args[3]) if len(args) >= 4 else Path(sys.executable).with_suffix(
+        ".docs.txt"
+    )
+    try:
+        download_and_extract(version, kind, target)
+        out.write_text(
+            f"OK {target}\nstatus={docs_status(target)}\n", encoding="utf-8"
+        )
+        raise SystemExit(0)
+    except Exception:
+        out.write_text(traceback.format_exc(), encoding="utf-8")
+        raise SystemExit(1)
+
 from app.main import main  # noqa: E402
 
 

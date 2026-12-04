@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.3] - 2026-12-04
+
+### Added
+
+- **In-app documentation/tutorial downloader**: `Help → Documentation &
+  tutorials…` downloads the help or tutorial ZIP for the running version with
+  a progress bar, verifies it against the release's `SHA256SUMS.txt`, and
+  extracts it next to `VisualopenEMS.exe` with a path-traversal guard. The Help
+  menu then opens the local files; the release page remains available for
+  manual downloads. No download happens automatically.
+- Hidden `--check-docs-download` post-build check for the frozen EXE
+  (certificate store, checksum verification and extraction).
+
+### Changed
+
+- The Help menu item is now **Documentation & tutorials…** and opens the
+  downloader instead of the browser. A source checkout keeps using its local
+  `docs/` tree and disables the downloader buttons.
+
 ## [0.13.2] - 2026-12-04
 
 ### Changed
@@ -3289,7 +3308,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.2...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.3...HEAD
+[0.13.3]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.3
 [0.13.2]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.2
 [0.13.1]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.1
 [0.13.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.0

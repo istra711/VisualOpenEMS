@@ -1075,11 +1075,14 @@ python tests\yagi_mesh_ends.py    # Yagi cylinder-end densification
 
 ## Documentation
 
-The EXE does **not** contain the guides or tutorial videos. Download
-`VisualopenEMS_Help_*.zip` and `VisualopenEMS_Tutorials_*.zip` from the
+The EXE does **not** contain the guides or tutorial videos. Use
+**Help → Documentation & tutorials…** to download the ZIP for the running
+version into the EXE folder (SHA-256 checked, with progress); the Help menu then
+opens the local files. You can also download
+`VisualopenEMS_Help_*.zip` and `VisualopenEMS_Tutorials_*.zip` manually from the
 [latest release](https://github.com/istra711/VisualOpenEMS/releases/latest) and
-extract them next to `VisualopenEMS.exe`. The Help menu then opens them
-locally; without the download it opens the online copy.
+extract them next to `VisualopenEMS.exe`. Without the download the Help menu
+opens the online copy.
 
 | Document | Description |
 |----------|-------------|
