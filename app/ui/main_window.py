@@ -888,7 +888,7 @@ class MainWindow(QMainWindow):
         self.mesh_viewer.snap_sensitivity_changed.connect(
             self._on_mesh_snap_sensitivity_changed
         )
-        viewer_layout.addWidget(self.mesh_viewer)
+        viewer_layout.addWidget(self.mesh_viewer, 1)
         self.mesh_viewer_tab_index = tabs.addTab(viewer_tab, "Mesh Viewer")
 
         # 3D Design tab: read-only VTK inspection of geometry, ports and NF2FF.
@@ -2556,10 +2556,20 @@ class MainWindow(QMainWindow):
             return "Tab"
 
     def _on_tab_changed_for_help(self, _index: int) -> None:
+        # Leaving the Mesh Viewer ends its temporary maximize mode.
+        if (
+            _index != getattr(self, "mesh_viewer_tab_index", -1)
+            and getattr(self, "_mesh_viewer_maximized", False)
+        ):
+            self.toggle_mesh_viewer_maximized()
         title = self._current_tab_title()
         # opening the Mesh Viewer shows the last mesh (recorded or generated)
         if _index == getattr(self, "mesh_viewer_tab_index", -1):
             self._ensure_mesh_viewer_content()
+            try:
+                self.mesh_viewer.fit_if_stale()
+            except Exception as e:  # noqa: BLE001 - viewer must not block tabs
+                print("mesh viewer auto-fit failed:", e)
         # opening the Antenna tab shows the current project's pattern; an
         # already loaded pattern keeps its dBi window, view, radius mode and
         # marker visibility untouched across tab switches
@@ -2905,6 +2915,51 @@ class MainWindow(QMainWindow):
             if sizes and len(sizes) >= 2 and any(s > 0 for s in sizes):
                 self._log_sizes = list(sizes)
             self.log_panel.hide()
+            # A hidden splitter child does not always give its space back until
+            # the next resize; force the tabs to take the full height now.
+            total = sum(sizes) if sizes else self.right_split.height()
+            if total > 0:
+                self.right_split.setSizes([total, 0])
+
+    def _set_log_visible_no_save(self, visible: bool) -> None:
+        """Hide/show the log for a temporary maximized viewer (no settings write)."""
+        visible = bool(visible)
+        if self.btn_log_toggle.isChecked() != visible:
+            self.btn_log_toggle.blockSignals(True)
+            self.btn_log_toggle.setChecked(visible)
+            self.btn_log_toggle.blockSignals(False)
+        self._apply_log_panel_visibility(visible)
+
+    def toggle_mesh_viewer_maximized(self) -> bool:
+        """Give the Mesh Viewer the full height by hiding the log panel.
+
+        Returns True while maximized.  The previous log visibility and splitter
+        sizes are restored on the next call (and when leaving the tab).
+        """
+        active = bool(getattr(self, "_mesh_viewer_maximized", False))
+        viewer = getattr(self, "mesh_viewer", None)
+        if not active:
+            self._mesh_viewer_restore_log = (
+                bool(self.btn_log_toggle.isChecked()),
+                list(self.right_split.sizes()),
+            )
+            self._mesh_viewer_maximized = True
+            if self.btn_log_toggle.isChecked():
+                self._set_log_visible_no_save(False)
+        else:
+            self._mesh_viewer_maximized = False
+            visible, sizes = getattr(
+                self, "_mesh_viewer_restore_log", (True, [520, 220])
+            )
+            if visible:
+                self._set_log_visible_no_save(True)
+                if len(sizes) >= 2:
+                    self.right_split.setSizes(sizes)
+        if viewer is not None:
+            viewer.btn_maximize.setText(
+                "Restore" if self._mesh_viewer_maximized else "Maximize"
+            )
+        return self._mesh_viewer_maximized
 
     def _toggle_autoscroll(self, checked: bool) -> None:
         self._log_autoscroll = checked

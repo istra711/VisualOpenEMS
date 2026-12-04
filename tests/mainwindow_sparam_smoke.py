@@ -93,6 +93,27 @@ def main() -> int:
     )
     w.sim_params.write_to_project(w.project)
 
+    # Mesh Viewer maximize: hides the log panel and gives the plot full height.
+    w.resize(1200, 800)
+    w.show()
+    app.processEvents()
+    w.tabs.setCurrentIndex(w.mesh_viewer_tab_index)
+    app.processEvents()
+    if not w.log_panel.isVisible():
+        w._set_log_panel_visible(True)
+        app.processEvents()
+    h_before = w.mesh_viewer.height()
+    w.mesh_viewer.btn_maximize.click()
+    app.processEvents()
+    assert w._mesh_viewer_maximized, "maximize state not set"
+    assert not w.log_panel.isVisible(), "log panel still visible while maximized"
+    h_max = w.mesh_viewer.height()
+    assert h_max > h_before, f"viewer did not grow: {h_before} -> {h_max}"
+    w.mesh_viewer.btn_maximize.click()
+    app.processEvents()
+    assert not w._mesh_viewer_maximized and w.log_panel.isVisible()
+    print(f"mesh viewer maximize: {h_before} px -> {h_max} px, restore OK")
+
     # Settings → Check simulation environment: real WPy64/0.36 probe.
     from unittest.mock import patch
 

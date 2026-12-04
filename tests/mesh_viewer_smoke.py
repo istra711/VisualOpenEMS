@@ -1000,7 +1000,8 @@ def main() -> int:
             assert _w.isHidden(), f"{_w} must not be in the viewer toolbar"
         assert not viewer.btn_popout.isHidden(), "Pop-out button must stay visible"
         assert not viewer.btn_fit.isHidden(), "Fit button must stay visible"
-        print("  view controls in the menu; visible Fit/Pop-out buttons: OK")
+        assert not viewer.btn_maximize.isHidden(), "Maximize button must stay visible"
+        print("  view controls in the menu; visible Fit/Maximize/Pop-out: OK")
 
         # no mesh lines outside the domain
         _dr = viewer._domain_range("z")

@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.5] - 2026-12-04
+
+### Fixed
+
+- **Mesh Viewer now fills its tab height.** The viewer was added to the tab
+  layout without a stretch factor, so it stayed at its size hint and left a
+  large empty strip below the plot. It now expands with the tab page (and the
+  pop-out fills its dialog too).
+- **New Maximize / Restore button.** It hides the log panel and gives the Mesh
+  Viewer the full window height (420 → 624 px in the 1200×800 offscreen check).
+  Restore — or leaving the Mesh Viewer tab — brings the previous layout back.
+- **Stale-zoom guard when opening the tab.** A view more than 3× larger than
+  the mesh domain is fitted automatically; normal zoom/pan is untouched.
+
+### Documentation
+
+- In-app Mesh Viewer help and both user guides describe Maximize/Restore and
+  the opening-time auto-fit.
+
 ## [0.13.4] - 2026-12-04
 
 ### Fixed
@@ -3331,7 +3350,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.4...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.5...HEAD
+[0.13.5]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.5
 [0.13.4]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.4
 [0.13.3]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.3
 [0.13.2]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.2

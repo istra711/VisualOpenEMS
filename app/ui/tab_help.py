@@ -186,8 +186,10 @@ Views (tabs inside the plot area)
 Navigation
   • Mouse wheel — zoom at cursor (works even without the toolbar zoom).
   • Double-click — reset / home view.
-  • Toolbar — matplotlib pan/zoom/home/save; **Fit** resets zoom/pan, and
-    **Pop-out…** opens the viewer in a large **maximized** window.
+  • Toolbar — matplotlib pan/zoom/home/save; **Fit** resets zoom/pan,
+    **Maximize** hides the log panel for the full window height (Restore or
+    leaving the tab brings it back), and **Pop-out…** opens a **maximized**
+    separate window.
   • Project change — the next mesh is fitted automatically. A deliberate
     zoom/pan survives a normal mesh rebuild; **Fit** resets it at any time.
   • Slice slider — move the cutting plane (normally snaps to the nearest mesh

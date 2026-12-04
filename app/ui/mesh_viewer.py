@@ -654,6 +654,11 @@ class MeshGeometryViewer(QWidget):
         self.btn_fit.setToolTip(
             "Fit the mesh and domain into the plot (reset zoom and pan)."
         )
+        self.btn_maximize = QPushButton("Maximize")
+        self.btn_maximize.setToolTip(
+            "Hide the log panel and give the Mesh Viewer the full window\n"
+            "height. Click Restore (or leave the tab) to bring it back."
+        )
         self.btn_popout = QPushButton("Pop-out…")
         self.btn_popout.setToolTip(
             "Show the mesh viewer in a large (maximized) window."
@@ -673,6 +678,7 @@ class MeshGeometryViewer(QWidget):
             bar.addWidget(w)
         bar.addStretch(1)
         bar.addWidget(self.btn_fit)
+        bar.addWidget(self.btn_maximize)
         bar.addWidget(self.btn_popout)
         self.lbl_project = QLabel("Project: Untitled")
         self.lbl_project.setToolTip("Currently open VisualopenEMS project")
@@ -749,6 +755,7 @@ class MeshGeometryViewer(QWidget):
         self.chk_ports.toggled.connect(self._redraw)
         self.chk_nf2ff.toggled.connect(self._redraw)
         self.btn_fit.clicked.connect(self.home_view)
+        self.btn_maximize.clicked.connect(self._on_toggle_maximize)
         self.btn_appcsxcad.clicked.connect(self._on_open_appcsxcad)
         self.btn_export_xml.clicked.connect(self._on_export_xml)
         self.btn_popout.clicked.connect(self._on_popout)
@@ -1738,6 +1745,19 @@ class MeshGeometryViewer(QWidget):
         except Exception as e:  # noqa: BLE001
             print(f"mesh viewer refresh error: {e}")
 
+    def fit_if_stale(self) -> bool:
+        """Fit only when the current view is far larger than the mesh domain.
+
+        Called when the Mesh Viewer tab is opened, so a zoom left over from a
+        much larger project does not hide the current mesh.  A normal zoom is
+        left untouched.
+        """
+        state = {"slice": self._figure_limits(self.fig_slice)}
+        if not self._view_is_stale(state, self._csx):
+            return False
+        self.home_view()
+        return True
+
     def home_view(self) -> None:
         """Reset zoom/pan of the current viewer (toolbar home, menu, dblclick)."""
         # _redraw() deliberately preserves the old axes limits for the same
@@ -2104,6 +2124,18 @@ class MeshGeometryViewer(QWidget):
                 self._update_plane_info()
         return super().eventFilter(obj, event)
 
+    def _on_toggle_maximize(self) -> None:
+        """Ask the main window to hide/show the log panel for a taller plot."""
+        handler = getattr(self.window(), "toggle_mesh_viewer_maximized", None)
+        if handler is None:
+            return
+        try:
+            maximized = bool(handler())
+        except Exception as e:  # noqa: BLE001 - never block the viewer
+            print(f"mesh viewer maximize failed: {e}")
+            return
+        self.btn_maximize.setText("Restore" if maximized else "Maximize")
+
     def _on_popout(self) -> None:
         """Open a large, maximized detached window with the current scene."""
         dlg = QDialog(self)
@@ -2127,7 +2159,7 @@ class MeshGeometryViewer(QWidget):
             ports=self._ports,
             nf2ff=self._nf2ff,
         )
-        lay.addWidget(host)
+        lay.addWidget(host, 1)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         bb.rejected.connect(dlg.reject)
         bb.accepted.connect(dlg.accept)
