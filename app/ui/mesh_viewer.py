@@ -758,6 +758,8 @@ class MeshGeometryViewer(QWidget):
         split.addWidget(left)
         # Editor panel: hidden until the "Mesh editor" box is ticked.
         self._editor_panel = self._build_editor_panel()
+        self._editor_panel.setMinimumWidth(0)
+        self._editor_panel.setMaximumWidth(0)
         self._editor_panel.setVisible(False)
         split.addWidget(self._editor_panel)
 
@@ -911,7 +913,14 @@ class MeshGeometryViewer(QWidget):
             # Mesh-line editing and port placement are mutually exclusive.
             self.set_port_mode(False)
         if self._editor_panel is not None:
-            self._editor_panel.setVisible(bool(checked))
+            if checked:
+                self._editor_panel.setMinimumWidth(280)
+                self._editor_panel.setMaximumWidth(16777215)
+                self._editor_panel.setVisible(True)
+            else:
+                self._editor_panel.setMinimumWidth(0)
+                self._editor_panel.setMaximumWidth(0)
+                self._editor_panel.setVisible(False)
         if self._split is not None:
             total = max(self._split.width(), 1)
             if checked:
@@ -1799,7 +1808,10 @@ class MeshGeometryViewer(QWidget):
         """Give a hidden Mesh-editor panel's space back to the plot."""
         if self._split is not None:
             total = max(self._split.width(), 1)
-            if self._editor_panel is None or not self._editor_panel.isVisible():
+            if self._editor_panel is None or self._editor_panel.isHidden():
+                if self._editor_panel is not None:
+                    self._editor_panel.setMinimumWidth(0)
+                    self._editor_panel.setMaximumWidth(0)
                 self._split.setSizes([total, 0])
         self.sync_canvas()
 

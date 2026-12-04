@@ -103,10 +103,12 @@ def main() -> int:
     assert w._mesh_viewer_auto_max_done, "first visit was not recorded"
     assert w._mesh_viewer_maximized, "first visit did not auto-maximize"
     assert not w.log_panel.isVisible(), "log panel visible after auto-maximize"
+    assert w.log_panel.maximumHeight() == 0, "hidden log still reserves height"
     h_auto = w.mesh_viewer.height()
     w.mesh_viewer.btn_maximize.click()  # Restore
     app.processEvents()
     assert not w._mesh_viewer_maximized and w.log_panel.isVisible()
+    assert w.log_panel.maximumHeight() > 1000, "shown log keeps a zero max height"
     h_normal = w.mesh_viewer.height()
     assert h_auto > h_normal, f"auto-max did not grow: {h_normal} -> {h_auto}"
     w.mesh_viewer.btn_maximize.click()  # manual Maximize

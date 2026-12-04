@@ -804,6 +804,8 @@ def main() -> int:
         viewer.chk_editor.setChecked(True)
         app.processEvents()
         assert viewer._editor_panel.isHidden() is False
+        assert viewer._editor_panel.maximumWidth() > 1000
+        assert viewer._split.sizes()[1] > 0
         viewer.cmb_edit_axis.setCurrentText("z")
         assert viewer._sel_line is None
         if viewer.lst_edit_lines.count():
@@ -814,6 +816,8 @@ def main() -> int:
         viewer.chk_editor.setChecked(False)
         app.processEvents()
         assert viewer._editor_panel.isHidden() is True
+        assert viewer._editor_panel.maximumWidth() == 0
+        assert viewer._split.sizes()[1] == 0
         print("  mesh editor panel visibility + selection highlight: OK")
 
         # set_csx(keep_view=True) keeps the slice plane (auto background rebuild)

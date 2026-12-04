@@ -366,8 +366,10 @@ class MainWindow(QMainWindow):
         """A hidden log panel must not keep its old height in the splitter."""
         if not hasattr(self, "right_split") or not hasattr(self, "log_panel"):
             return
-        if self.log_panel.isVisible():
+        if not self.log_panel.isHidden():
             return
+        self.log_panel.setMinimumHeight(0)
+        self.log_panel.setMaximumHeight(0)
         total = self.right_split.height()
         if total > 0:
             self.right_split.setSizes([total, 0])
@@ -2934,6 +2936,8 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "log_panel") or not hasattr(self, "right_split"):
             return
         if visible:
+            self.log_panel.setMinimumHeight(0)
+            self.log_panel.setMaximumHeight(16777215)
             self.log_panel.show()
             sizes = self._log_sizes or [520, 220]
             # right_split: [tabs, log_panel]
@@ -2943,6 +2947,10 @@ class MainWindow(QMainWindow):
             sizes = self.right_split.sizes()
             if sizes and len(sizes) >= 2 and any(s > 0 for s in sizes):
                 self._log_sizes = list(sizes)
+            # A hidden splitter child can keep its old height (blank strip
+            # below the tabs) unless both size bounds are zero.
+            self.log_panel.setMinimumHeight(0)
+            self.log_panel.setMaximumHeight(0)
             self.log_panel.hide()
             # A hidden splitter child does not always give its space back until
             # the next resize; force the tabs to take the full height now.

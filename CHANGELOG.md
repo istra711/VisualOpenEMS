@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.9] - 2026-12-04
+
+### Fixed
+
+- **Hidden splitter panes no longer reserve space.** The Mesh editor is
+  clamped to min/max width **0** while hidden; the log panel to min/max height
+  **0**. This removes the blank 330 px column on the right and the old log
+  height below the plot even when Qt ignores `QSplitter.setSizes`.
+- Uses `isHidden()` (explicit hide) instead of `isVisible()` so a viewer that is
+  not shown yet does not wrongly clamp a panel that is meant to be visible.
+- 0.13.8's direct tab page, canvas sync, Fill default, first-visit fit and
+  auto-maximize remain.
+
 ## [0.13.8] - 2026-12-04
 
 ### Fixed
@@ -3396,7 +3409,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.8...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.9...HEAD
+[0.13.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.9
 [0.13.8]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.8
 [0.13.7]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.7
 [0.13.6]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.6
