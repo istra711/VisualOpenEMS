@@ -16,7 +16,16 @@ from app.ui.sparam_viewer import SParamViewer
 
 def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
-    w = MainWindow(AppSettings.load())
+    # This smoke must not depend on the layout of the last GUI session: a
+    # saved "Mesh Viewer" tab would consume the one-shot auto-maximize during
+    # MainWindow construction, before the test can visit the tab.
+    settings = AppSettings.load()
+    settings.current_tab = ""
+    settings.log_panel_visible = True
+    w = MainWindow(settings)
+    w.tabs.setCurrentIndex(0)
+    w.btn_log_toggle.setChecked(True)
+    w._apply_log_panel_visibility(True)
     tabs = [w.sparam_tabs.tabText(i) for i in range(w.sparam_tabs.count())]
     print("tabs:", tabs)
     assert "S-Params" in tabs

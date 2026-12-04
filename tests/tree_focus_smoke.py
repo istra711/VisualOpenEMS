@@ -21,8 +21,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import QApplication, QListWidgetItem  # noqa: E402
+from PySide6.QtWidgets import QApplication, QListWidgetItem, QMenu  # noqa: E402
 
+from app.meshing.critical_cells import CriticalCell  # noqa: E402
 from app.settings import AppSettings  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
 
@@ -78,6 +79,38 @@ def main() -> int:
         viewer.spn_plane.value(),
     )
     assert viewer.highlight().get("label") == "Prim: strip", viewer.highlight()
+
+    # Critical-cell "go to source": a box tag selects the primitive row and
+    # focuses its middle, even when the row is already the current one.
+    cell = CriticalCell(
+        kind="very_small_cell",
+        axis=2,
+        lo=(0.0, 2.0, 1.0),
+        hi=(0.1, 3.0, 1.035),
+        source="box:strip",
+    )
+    viewer._critical = [cell]
+    viewer._critical_on = True
+    menu = QMenu()
+    actions = viewer._critical_menu(menu, None)
+    assert any(
+        "Select source in Project: box:strip" in action.text()
+        for action in actions
+    ), [action.text() for action in actions]
+
+    viewer.spn_plane.setValue(0.5)
+    viewer._on_critical_action("source:box:strip", cell)
+    _pump(app)
+    assert win.tree.currentRow() == 0, win.tree.currentRow()
+    assert abs(float(viewer.spn_plane.value()) - 1.0175) < 1e-3, (
+        "go-to-source did not focus the primitive",
+        viewer.spn_plane.value(),
+    )
+
+    # A manual-line source opens the Mesh editor instead of selecting a tree row.
+    viewer._on_critical_action("source:manual", cell)
+    _pump(app)
+    assert viewer.chk_editor.isChecked(), "manual source did not open the editor"
 
     # A programmatic rebuild re-selects the row but must not move the plane.
     viewer.spn_plane.setValue(0.5)

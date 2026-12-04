@@ -172,13 +172,15 @@ Views (tabs inside the plot area)
     easyMesh-made; `engine` = reported by the solver), its penalty (axis
     median / cell) and whether it is accepted. See Help → "Mesh Repair" for
     the preview, the protection rules and the global floor.
-    Right-click a mark → "Critical cells (N open)": Repair this x/y/z region…
-    (preview with the lines removed, the new smallest cell and dt before/after;
-    OK stores the rule in MeshSpec.mesh_repairs and rebuilds), Remove the
-    offending line… (one auto line, stored as a Mesh Editor removal), Snap onto
-    the neighbour line… (duplicate-scale slivers only), Accept region (do not
-    repair) (stays grey, no longer an open finding) and Explain… (cause, source,
-    penalty and what a repair would do). Repair is disabled for cause
+    Right-click a mark → "Critical cells (N open)": Select source in Project
+    (jumps to the primitive/port named in the source; a manual source opens the
+    Mesh editor and an easyMesh-only cell opens Mesh Parameters), Repair this
+    x/y/z region… (preview with the lines removed, the new smallest cell and dt
+    before/after; OK stores the rule in MeshSpec.mesh_repairs and rebuilds),
+    Remove the offending line… (one auto line, stored as a Mesh Editor removal),
+    Snap onto the neighbour line… (duplicate-scale slivers only), Accept region
+    (do not repair) (stays grey, no longer an open finding) and Explain…
+    (cause, source, penalty and what a repair would do). Repair is disabled for cause
     `geometry`: both faces are authored coordinates, the geometry needs that
     cell. The Mesh menu has the same actions under *Critical cells (N open)*;
     without a cursor the target is the worst open finding.
@@ -645,7 +647,12 @@ What a mark tells you
   source      the geometry at the faces (e.g. box:feed + manual) while
               Mesh Parameters → Attribute fine cells to their source is on
 
-The five actions (per mark, and in the Mesh menu)
+The actions (per mark, and in the Mesh menu)
+  Select source in Project…
+      Selects the primitive or port named in the source and focuses the slice
+      on it; a manual source opens the Mesh editor, an easyMesh-only cell opens
+      Mesh Parameters. Available from the Mesh Viewer right-click menu (the
+      Mesh menu has no cursor to pick a mark).
   Repair this x/y/z region… (Mesh menu: "Repair the worst open region…")
       Opens a PREVIEW before anything changes:
         - the floor (minimum cell) it will keep — raise it to coarsen further,

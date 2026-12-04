@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.13] - 2026-12-04
+
+### Added
+
+- **Critical-cell “go to source”.** The Mesh Viewer already knew which
+  primitive, port or manual line forced a fine cell. The right-click menu now
+  turns that into an action:
+  - a single source selects the primitive/port in Project / Geometry and
+    focuses the slice on it,
+  - a cell with several sources offers a submenu with each source,
+  - `manual` opens the Mesh editor (and selects the matching line when it is
+    still on the grid),
+  - cells without an authored source open Mesh Parameters with the
+    easyMesh (arc/interface/PML) explanation.
+- `tree_focus_smoke.py` now covers the menu action, the signal wiring and the
+  primitive/manual handlers.
+- `mainwindow_sparam_smoke.py` no longer depends on the last session's saved
+  tab/log layout; this was caught by the new release gate.
+
 ## [0.13.12] - 2026-12-04
 
 ### Fixed
@@ -3452,7 +3471,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.12...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.13...HEAD
+[0.13.13]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.13
 [0.13.12]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.12
 [0.13.11]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.11
 [0.13.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.10

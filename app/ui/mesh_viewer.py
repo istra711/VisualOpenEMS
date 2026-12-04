@@ -523,6 +523,9 @@ class MeshGeometryViewer(QWidget):
     critical_cells_changed = Signal()
     #: minimum runtime penalty shown in the critical-cell overlay (1/10/100 x)
     critical_threshold_changed = Signal(float)
+    #: "go to source" on a critical-cell mark: (cell, source tag).  The tag is
+    #: e.g. ``box:cu_01_monopole``, ``port:in1``, ``manual`` or ``easyMesh``.
+    critical_source_requested = Signal(object, str)
     #: emitted by "Rebuild from scratch" — the caller clears the overrides and
     #: runs a full (easyMesh) build, discarding the manual lines.
     rebuild_requested = Signal()
@@ -1699,6 +1702,39 @@ class MeshGeometryViewer(QWidget):
                 self.lst_edit_lines.setCurrentRow(i)
                 return
 
+    def select_manual_line(self, axis: str, coords: list[float]) -> bool:
+        """Open the Mesh editor on ``axis`` and select a line at ``coords``.
+
+        Used by the critical-cell "go to source" action when the cell was
+        forced by a manual line.  Returns True when a matching editor row was
+        selected (False when the line is not part of the current grid).
+        """
+        axis = str(axis).lower()
+        if axis not in ("x", "y", "z"):
+            return False
+        self.chk_editor.setChecked(True)
+        self.cmb_edit_axis.setCurrentText(axis)
+        self._refresh_editor()
+        for coord in coords or []:
+            try:
+                value = float(coord)
+            except (TypeError, ValueError):
+                continue
+            for i in range(self.lst_edit_lines.count()):
+                try:
+                    row_value = float(
+                        self.lst_edit_lines.item(i).data(
+                            Qt.ItemDataRole.UserRole
+                        )
+                    )
+                except (TypeError, ValueError):
+                    continue
+                tol = 1e-9 + 1e-6 * max(1.0, abs(value))
+                if abs(row_value - value) <= tol:
+                    self.lst_edit_lines.setCurrentRow(i)
+                    return True
+        return False
+
     def _is_line_selected(self, axis: str, coord: float) -> bool:
         """True when this (axis, coordinate) is one of the highlighted lines."""
         return any(
@@ -2804,6 +2840,42 @@ class MeshGeometryViewer(QWidget):
             act_thr.setActionGroup(grp)
             actions[act_thr] = f"penalty:{value:g}"
         sub.addSeparator()
+        # "Go to source": the attribution already names the primitive/port/
+        # manual line that forced this cell; turn it into a selection in the
+        # Project / Geometry tree (or the Mesh editor).
+        sources: list[str] = []
+        for raw in str(getattr(cell, "source", "") or "").split(" + "):
+            tag = raw.strip()
+            if tag and tag not in sources:
+                sources.append(tag)
+        source_tip = (
+            "Select the primitive / port / manual line that forced this\n"
+            "cell in the Project / Geometry tree.  The Mesh Viewer then\n"
+            "focuses its slice plane on that source."
+        )
+        if sources:
+            if len(sources) == 1:
+                act_src = sub.addAction(
+                    f"Select source in Project: {sources[0]}"
+                )
+                act_src.setToolTip(source_tip)
+                actions[act_src] = f"source:{sources[0]}"
+            else:
+                src_menu = sub.addMenu("Select source in Project / Geometry")
+                src_menu.setToolTip(source_tip)
+                for tag in sources:
+                    act_src = src_menu.addAction(tag)
+                    act_src.setToolTip(source_tip)
+                    actions[act_src] = f"source:{tag}"
+        else:
+            act_src = sub.addAction("Open Mesh Parameters (easyMesh source)…")
+            act_src.setToolTip(
+                "No authored coordinate sits on this cell: easyMesh created it\n"
+                "through circle/arc detection, the graded interface or the PML\n"
+                "transition.  Mesh Parameters controls those rules."
+            )
+            actions[act_src] = "source:easyMesh"
+        sub.addSeparator()
         unit = str(
             getattr(self._mesh_spec(), "drawing_unit", "mm") or "mm"
         )
@@ -2889,6 +2961,8 @@ class MeshGeometryViewer(QWidget):
             self._critical_accept(cell)
         elif action == "explain":
             self._critical_explain(cell)
+        elif action.startswith("source:"):
+            self.critical_source_requested.emit(cell, action.split(":", 1)[1])
 
     def _critical_repair(self, cell) -> None:
         """Plan, preview and apply a local re-spacing of this region (V1)."""

@@ -215,20 +215,24 @@ def exe_checks(
 
         archive = CArchiveReader(str(exe))
         entries = {name.replace("\\", "/"): name for name in archive.toc}
-        for rel in (
-            "app/__init__.py",
-            "app/main.py",
-            "app/ui/main_window.py",
-            "app/ui/mesh_viewer.py",
-            "assets/app_icon.ico",
-            "assets/app_icon.png",
-        ):
+        expected = [
+            path
+            for path in (ROOT / "app").rglob("*.py")
+            if "__pycache__" not in path.parts
+        ]
+        expected += [
+            ROOT / "assets" / "app_icon.ico",
+            ROOT / "assets" / "app_icon.png",
+            ROOT / "assets" / "openems_logo.png",
+        ]
+        for path in expected:
+            rel = path.relative_to(ROOT).as_posix()
             key = entries.get(rel)
             if key is None:
                 failures.append(f"EXE does not contain {rel}")
                 continue
             embedded = archive.extract(key)
-            current = (ROOT / rel).read_bytes()
+            current = path.read_bytes()
             if embedded != current:
                 failures.append(f"EXE is stale: {rel} differs from the working tree")
     except Exception as exc:  # noqa: BLE001

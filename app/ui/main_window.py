@@ -893,6 +893,9 @@ class MainWindow(QMainWindow):
         self.mesh_viewer.mesh_edited.connect(self._on_mesh_edited)
         self.mesh_viewer.critical_changed.connect(self._on_critical_overlay_changed)
         self.mesh_viewer.critical_cells_changed.connect(self._sync_critical_menu)
+        self.mesh_viewer.critical_source_requested.connect(
+            self._on_critical_source_requested
+        )
         self.mesh_viewer.critical_threshold_changed.connect(
             self._on_critical_threshold_changed
         )
@@ -2297,6 +2300,115 @@ class MainWindow(QMainWindow):
             self.settings.save()
         except Exception as e:  # noqa: BLE001
             print("save mesh_critical_min_penalty failed:", e)
+
+    def _tree_row_for_source(self, tag: str) -> int:
+        """Tree row for a fine-cell source tag (``box:name``, ``port:name``…)."""
+        tag = str(tag or "").strip()
+        if not tag:
+            return -1
+        if tag.lower() == "nf2ff":
+            kind, index = "nf2ff", 0
+        else:
+            kind, sep, name = tag.partition(":")
+            name = name.strip()
+            if not sep or not name:
+                return -1
+            if kind == "port":
+                index = next(
+                    (
+                        i
+                        for i, port in enumerate(
+                            getattr(self.project, "ports", []) or []
+                        )
+                        if str(getattr(port, "name", "")) == name
+                    ),
+                    -1,
+                )
+            elif kind == "dump":
+                index = next(
+                    (
+                        i
+                        for i, dump in enumerate(
+                            getattr(self.project, "dumps", []) or []
+                        )
+                        if str(getattr(dump, "name", "")) == name
+                    ),
+                    -1,
+                )
+            else:
+                # All primitive kinds (box, lumped, polygon, stl, cylinder…)
+                # share the "prim" tree kind.
+                kind = "prim"
+                index = next(
+                    (
+                        i
+                        for i, prim in enumerate(self.primitives)
+                        if str(prim.get("name", "")) == name
+                    ),
+                    -1,
+                )
+        if index < 0:
+            return -1
+        for row in range(self.tree.count()):
+            item = self.tree.item(row)
+            item_kind = item.data(Qt.UserRole)
+            item_index = item.data(Qt.UserRole + 1)
+            if str(item_kind) == kind and int(item_index) == index:
+                return row
+        return -1
+
+    def _on_critical_source_requested(self, cell, tag: str) -> None:
+        """Critical-cell menu: go to the authored source of a fine cell."""
+        tag = str(tag or "").strip()
+        if not tag:
+            return
+        self._show_mesh_viewer()
+
+        if tag.lower() == "easymesh":
+            self._on_open_mesh_params_dialog()
+            self._log(
+                "Critical cell: no authored source - easyMesh refinement "
+                "(circle/arc detection, graded interface or PML); "
+                "opened Mesh Parameters"
+            )
+            return
+
+        if tag.lower() == "manual":
+            self.mesh_viewer.chk_editor.setChecked(True)
+            axis = "xyz"[int(getattr(cell, "axis", 0) or 0)] if cell is not None else "x"
+            coords: list[float] = []
+            if cell is not None:
+                try:
+                    coords = [
+                        float(cell.lo[int(cell.axis)]),
+                        float(cell.hi[int(cell.axis)]),
+                    ]
+                except (TypeError, ValueError, IndexError):
+                    coords = []
+            selected = self.mesh_viewer.select_manual_line(axis, coords)
+            self._log(
+                "Critical cell source: manual mesh line"
+                if selected
+                else "Critical cell source: manual mesh line (not in the "
+                "current editor grid)"
+            )
+            return
+
+        row = self._tree_row_for_source(tag)
+        if row < 0:
+            QMessageBox.information(
+                self,
+                "Mesh source",
+                f"Source '{tag}' is not in the current Project / Geometry tree.\n\n"
+                "It may belong to an older mesh or to a primitive that was "
+                "removed after the mesh was built.",
+            )
+            return
+        self.tree.setCurrentRow(row)
+        # Force the highlight/focus even when the row was already current
+        # (setCurrentRow emits no selection change in that case).
+        self._on_tree_selection_changed()
+        self._log(f"Critical cell source selected: {tag}")
 
     def _sync_critical_menu(self) -> None:
         """Open count + per-action enablement for the Critical-cells submenu."""
