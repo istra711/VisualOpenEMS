@@ -971,7 +971,9 @@ After a successful Run
   • Marker: left-click the plot to snap a marker to the nearest data point.
   • Right-click the plot for smart markers: add here, delta marker from the
     selected marker, trace minimum/maximum, nearest peak/valley, the two
-    -3 dB points around the primary trace's peak/null, or the band center.
+    -3 dB points around the primary trace's peak/null (reflection uses the
+    accepted power 1−|Sii|², the same response as the Q table), or the band
+    center.
   • Resonances / Q… (toolbar Q…, right-click, or the analysis dialog) detects
     f0, the 3-dB bandwidth and the loaded Q of the primary trace. Reflection
     (Sii) uses the accepted power 1−|Sii|²; transmission (Sij) uses the |Sij|

@@ -1570,6 +1570,19 @@ class SParamViewer(QWidget):
         return f"{re:.5g}{sign}j{abs(im):.5g}"
 
     @staticmethod
+    def _response_db(key: str, s: np.ndarray) -> np.ndarray:
+        """dB response shared by the Q table and the -3 dB marker helper.
+
+        Reflection uses the accepted power ``1 - |Sii|²``; transmission uses
+        the ``|Sij|`` magnitude.  Keeping both in one place guarantees that
+        markers and the resonance/Q table report the same bandwidth.
+        """
+        mag = np.abs(np.asarray(s, dtype=complex))
+        if SParamViewer._is_reflection_key(key):
+            return 10.0 * np.log10(np.maximum(1.0 - mag * mag, 1e-15))
+        return 20.0 * np.log10(np.maximum(mag, 1e-15))
+
+    @staticmethod
     def _is_reflection_key(key: str) -> bool:
         """True for S11/S22/… diagonal reflection ports."""
         k = (key or "").upper().replace(" ", "")
@@ -2028,26 +2041,20 @@ class SParamViewer(QWidget):
         self._add_marker_at_freq(float(freqs[best]), tag)
 
     def _mark_bandwidth(self) -> None:
-        """Add markers at the -3 dB points around the primary trace peak/null."""
+        """Add -3 dB markers; reflection uses accepted power 1-|Sii|²."""
         if self.network is None or self.cmb_port.count() == 0:
             return
         key = self.cmb_port.currentText()
         s = self._trace(key)
         if s is None or not self._trace_has_data(s):
             return
-        db = 20 * np.log10(np.maximum(np.abs(s), 1e-15))
+        db = self._response_db(key, s)
         if db.size < 3 or not np.any(np.isfinite(db)):
             return
         freqs = np.asarray(self.network.f, dtype=float)
-        reflection = self._is_reflection_key(key)
-        if reflection:
-            center = int(np.nanargmin(db))
-            level = float(db[center] + 3.0)
-            inside = lambda value: value < level
-        else:
-            center = int(np.nanargmax(db))
-            level = float(db[center] - 3.0)
-            inside = lambda value: value > level
+        center = int(np.nanargmax(db))
+        level = float(db[center] - 3.0)
+        inside = lambda value: value > level
 
         def _interp(i_a: int, i_b: int) -> float:
             d1, d2 = float(db[i_a]), float(db[i_b])

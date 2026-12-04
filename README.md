@@ -1093,7 +1093,7 @@ opens the online copy.
 | [docs/LINUX.md](docs/LINUX.md) | Linux prerequisites, path configuration and native build |
 | [docs/OPENEMS_037.md](docs/OPENEMS_037.md) | Detailed openEMS 0.37 installation: Python 3.13 venv, wheels, DLLs, GUI paths, first run, troubleshooting and switch-back |
 | [docs/P0-ENGINE-COMPARISON.md](docs/P0-ENGINE-COMPARISON.md) | openEMS 0.37 vs 0.0.36: patch, Wilkinson, Hairpin and Horn benchmarks, limits and reproduction |
-| [docs/RESONANCE_Q.md](docs/RESONANCE_Q.md) | S-parameter resonance / loaded-Q method, UI, validation and limits (openEMS#487) |
+| [docs/RESONANCE_Q.md](docs/RESONANCE_Q.md) | S-parameter resonance / loaded-Q method, UI, synthetic and real WR-90 cavity validation, limits (openEMS#487) |
 | [docs/FREECAD_WORKFLOW_EN.md](docs/FREECAD_WORKFLOW_EN.md) | Step-by-step workflow checklist (EN) |
 | [docs/FREECAD_PORTS_EN.md](docs/FREECAD_PORTS_EN.md) | Port marking in FreeCAD (EN) |
 | [docs/EASYMESH_CHANGES_EN.md](docs/EASYMESH_CHANGES_EN.md) | Local easyMesh modifications (EN) |

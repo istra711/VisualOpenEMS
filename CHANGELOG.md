@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.16] - 2026-12-04
+
+### Changed
+
+- **The "Mark -3 dB points" helper now uses the same response as the Q table.**
+  For reflection traces (`Sii`) it marks the −3-dB points of the accepted
+  power `1−|Sii|²` instead of `|Sii|+3 dB`. Marker bandwidth and loaded-Q
+  bandwidth are now identical; the old method was about 10× too optimistic
+  for a deep match.
+- **Real high-Q cavity reference run** with openEMS 0.37: a WR-90 cavity
+  (22.86 × 10.16 × 30 mm, κ=3·10⁻⁴ S/m) at 8.231 GHz. GUI loaded Q **1068**,
+  time-domain ring-down Q **1106** (−3.4 %), and
+  `Q0 = Q_L(1+β) = 1521` vs. the analytic **1529** (−0.5 %).
+- `docs/RESONANCE_Q.md` documents the cavity setup and the three-way
+  comparison.
+- `tests/sparam_q_smoke.py` now also checks that the marker bandwidth matches
+  the Q-table bandwidth for S11.
+
 ## [0.13.15] - 2026-12-04
 
 ### Added
@@ -3506,7 +3524,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.15...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.16...HEAD
+[0.13.16]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.16
 [0.13.15]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.15
 [0.13.14]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.14
 [0.13.13]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.13

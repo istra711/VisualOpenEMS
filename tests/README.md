@@ -36,7 +36,7 @@ python tools/release_check.py --release
 | `mesh_viewer_smoke.py` | Fill/1:1, editor panel, mesh grid, simulated DPR 1.25 |
 | `mainwindow_sparam_smoke.py` | MainWindow layout, hidden log panel, auto-maximize |
 | `tree_focus_smoke.py` | tree click focuses the slice; critical-cell source selection; rebuild/multi-selection do not move it |
-| `sparam_q_smoke.py` | S-parameter resonance/Q table, accepted-power Q and marker placement |
+| `sparam_q_smoke.py` | S-parameter resonance/Q table, accepted-power Q, marker placement and marker/Q bandwidth consistency |
 
 ## Legacy / manual
 

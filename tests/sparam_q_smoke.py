@@ -25,7 +25,7 @@ from app.ui.sparam_viewer import SParamViewer  # noqa: E402
 
 
 def _write_s2p(path: Path) -> None:
-    f = np.linspace(2.3e9, 2.6e9, 401)
+    f = np.linspace(2.3e9, 2.6e9, 4001)
     f0, q = 2.45e9, 100.0
     s21 = 1.0 / (1.0 + 1j * 2.0 * q * (f - f0) / f0)
     s11 = 1.0 - 0.9 * (1.0 / (1.0 + 1j * 2.0 * q * (f - f0) / f0))
@@ -60,6 +60,19 @@ def main() -> int:
         key, results, reflection = viewer._resonance_results()
         assert key == "S11" and reflection is True
         assert abs(results[0].loaded_q - 100.0) < 2.0
+
+        # The -3 dB markers must use the same accepted-power response as the
+        # Q table, otherwise the two show different bandwidths for S11.
+        viewer.markers.clear()
+        viewer._mark_bandwidth()
+        assert len(viewer.markers) == 2
+        bw_marker = viewer.markers[1] - viewer.markers[0]
+        assert results[0].bandwidth_hz is not None
+        assert (
+            abs(bw_marker - results[0].bandwidth_hz) / results[0].bandwidth_hz
+            < 0.01
+        ), (bw_marker, results[0].bandwidth_hz)
+        viewer.markers.clear()
 
         # Open the modal table, verify its row, then click "Mark f0 on plot".
         def interact() -> None:
