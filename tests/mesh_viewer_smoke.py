@@ -138,6 +138,29 @@ def main() -> int:
         )
         viewer.set_csx(CSX)
 
+        # --- HiDPI: sync_canvas must cover the physical canvas, not just the
+        # logical one.  At 125 % Windows scaling the old code divided logical
+        # pixels by a dpi that already contained the 1.25 factor, shrinking
+        # the figure and leaving blank strips right/bottom. ---
+        _canvas = viewer.canvas_slice
+        _orig_dpr = _canvas.devicePixelRatioF
+        try:
+            _canvas.devicePixelRatioF = lambda: 1.25
+            viewer.sync_canvas()
+            _fig = viewer.fig_slice
+            assert abs(_fig.bbox.width - _canvas.width() * 1.25) < 2, (
+                _fig.bbox.width,
+                _canvas.width() * 1.25,
+            )
+            assert abs(_fig.bbox.height - _canvas.height() * 1.25) < 2, (
+                _fig.bbox.height,
+                _canvas.height() * 1.25,
+            )
+        finally:
+            _canvas.devicePixelRatioF = _orig_dpr
+            viewer.sync_canvas()
+        print("  HiDPI canvas fill (figure covers physical pixels): OK")
+
         # --- plane slider calibration (regression: init 0..100 vs handler
         # scale 0..1000, 'XY slice' label vs 'XY' key mismatch, and view
         # switches must recalibrate the range) ---

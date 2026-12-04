@@ -360,6 +360,24 @@ def _triangle_projections(
     return out
 
 
+def _canvas_figure_size(canvas: FigureCanvas) -> tuple[float, float]:
+    """Return the figure size in inches matching the canvas' physical pixels.
+
+    Qt reports widget sizes in *logical* pixels, while ``figure.dpi`` already
+    includes the device pixel ratio on HiDPI screens (100 * DPR).  Dividing
+    the logical width by that dpi makes the figure 1/DPR too small and leaves
+    blank strips on the right and bottom - exactly the bug at 125 % Windows
+    scaling.  Scale the logical size by the DPR before dividing.
+    """
+    fig = canvas.figure
+    dpi = float(fig.dpi) or 100.0
+    dpr = float(canvas.devicePixelRatioF()) or 1.0
+    return (
+        max(float(canvas.width()) * dpr, 1.0) / dpi,
+        max(float(canvas.height()) * dpr, 1.0) / dpi,
+    )
+
+
 class ResponsiveCanvas(FigureCanvas):
     """FigureCanvas that tracks the Qt widget size (no tiny fixed figsize)."""
 
@@ -374,11 +392,11 @@ class ResponsiveCanvas(FigureCanvas):
         )
 
     def resizeEvent(self, event) -> None:  # noqa: N802
+        # FigureCanvasQT already uses physical pixels, but run our own size
+        # sync afterwards so tight_layout is applied to the final size.
         super().resizeEvent(event)
         try:
-            dpi = float(self.figure.dpi) or 100.0
-            w = self.width() / dpi
-            h = self.height() / dpi
+            w, h = _canvas_figure_size(self)
             if w > 0.5 and h > 0.5:
                 self.figure.set_size_inches(w, h, forward=False)
                 # The figures are created without tight_layout=True so the
@@ -1827,9 +1845,9 @@ class MeshGeometryViewer(QWidget):
                 continue
             try:
                 fig = canvas.figure
-                dpi = float(fig.dpi) or 100.0
-                width = max(canvas.width(), 360) / dpi
-                height = max(canvas.height(), 240) / dpi
+                width, height = _canvas_figure_size(canvas)
+                if width <= 0.5 or height <= 0.5:
+                    continue
                 fig.set_size_inches(width, height, forward=False)
                 canvas._tight_rect = None
                 fig.tight_layout()

@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.10] - 2026-12-04
+
+### Fixed
+
+- **HiDPI: the Mesh Viewer figure now covers the full canvas.** At Windows
+  display scaling above 100 % (e.g. 125 %), matplotlib's `figure.dpi` already
+  contains the device pixel ratio. `sync_canvas()` divided the *logical*
+  widget size by that dpi, which shrank the figure by 1/DPR and left blank
+  strips on the right and bottom — about 20 % at 125 % and 33 % at 150 %.
+- Figure sizes are now computed from logical size × device pixel ratio,
+  matching the canvas' physical pixels. `ResponsiveCanvas.resizeEvent` uses
+  the same helper.
+- `tests/mesh_viewer_smoke.py` now simulates DPR 1.25 and asserts that the
+  figure bounding box equals canvas width/height × DPR.
+- 0.13.9's hidden-pane clamps, direct tab page, Fill default and first-visit
+  auto-maximize remain unchanged.
+
 ## [0.13.9] - 2026-12-04
 
 ### Fixed
@@ -3409,7 +3426,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.9...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.10...HEAD
+[0.13.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.10
 [0.13.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.9
 [0.13.8]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.8
 [0.13.7]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.7
