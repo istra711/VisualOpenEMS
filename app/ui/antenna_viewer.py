@@ -867,14 +867,33 @@ class AntennaPatternViewer(QWidget):
         if plot == "3D Pattern":
             self._redraw()
 
+    def _field_has_finite(self, key: str) -> bool:
+        """True when the selected frequency of ``key`` has finite values."""
+        if not self.data:
+            return False
+        val = self.data.get(key)
+        if val is None:
+            return False
+        try:
+            arr = np.asarray(val, dtype=float)
+            if arr.ndim >= 3:
+                if not arr.shape[0]:
+                    return False
+                arr = arr[min(self._freq_index(), arr.shape[0] - 1)]
+            return bool(np.any(np.isfinite(arr)))
+        except (TypeError, ValueError):
+            return False
+
     def _selected_3d_field(self) -> str:
         """Key of the pattern shown in the 3D plot (combo selection + fallback)."""
         want_d = self.cmb_3d_field.currentText() == "Dmax"
         primary = "D_dBi" if want_d else "gain_dBi"
         secondary = "gain_dBi" if want_d else "D_dBi"
-        if self.data and self.data.get(primary) is not None:
+        # A per-frequency masked gain slice is all-NaN, not None: fall back to
+        # directivity for this frequency instead of drawing an empty surface.
+        if self._field_has_finite(primary):
             return primary
-        if self.data and self.data.get(secondary) is not None:
+        if self._field_has_finite(secondary):
             return secondary
         return primary
 
@@ -1234,6 +1253,17 @@ class AntennaPatternViewer(QWidget):
             parts.append(f"Dmax={float(np.asarray(dmax).reshape(-1)[0]):.2f} dBi")
         if eff is not None and np.asarray(eff).size and np.isfinite(np.asarray(eff).reshape(-1)[0]):
             parts.append(f"eta={float(np.asarray(eff).reshape(-1)[0]):.3f}")
+        gain = self.data.get("gain_dBi")
+        gain_finite = gain is not None and bool(
+            np.any(np.isfinite(np.asarray(gain, dtype=float)))
+        )
+        raw = self.data.get("raw") or {}
+        if (
+            not gain_finite
+            and self.data.get("D_dBi") is not None
+            and (raw.get("efficiency_warning") or raw.get("normalization_warning"))
+        ):
+            parts.append("gain hidden (eta > 1.05) - showing directivity")
         self.lbl_info.setText("  ".join(parts))
         self._update_details()
         self._init_dbi_sliders()
@@ -1275,7 +1305,10 @@ class AntennaPatternViewer(QWidget):
             if a.ndim >= 3:
                 if not a.shape[0]:
                     return None
-                x = float(np.nanmax(a[min(i, a.shape[0] - 1)]))
+                sl = a[min(i, a.shape[0] - 1)]
+                if not np.any(np.isfinite(sl)):
+                    return None
+                x = float(np.nanmax(sl))
             else:
                 r = a.reshape(-1)
                 if not r.size:
@@ -1958,10 +1991,15 @@ class AntennaPatternViewer(QWidget):
         if gain is not None and np.asarray(gain).size:
             g = np.asarray(gain, dtype=float)
             if g.ndim == 3:
-                gm = np.nanmax(g.reshape(g.shape[0], -1), axis=1)
+                rows = g.reshape(g.shape[0], -1)
+                finite_rows = np.any(np.isfinite(rows), axis=1)
+                gm = np.full(rows.shape[0], np.nan, dtype=float)
+                if np.any(finite_rows):
+                    gm[finite_rows] = np.nanmax(rows[finite_rows], axis=1)
             else:
                 gm = g.reshape(-1)
-            ax.plot(fdisp[: gm.size], gm, "s-", label="Gain max [dBi]")
+            if np.any(np.isfinite(gm)):
+                ax.plot(fdisp[: gm.size], gm, "s-", label="Gain max [dBi]")
         ax.set_xlabel(xlabel)
         ax.set_ylabel("dBi")
         ax.set_title("Gain / Directivity vs frequency")
@@ -2042,7 +2080,11 @@ class AntennaPatternViewer(QWidget):
             if g is not None and dm is not None:
                 g = np.asarray(g, dtype=float)
                 if g.ndim == 3:
-                    gm = np.nanmax(g.reshape(g.shape[0], -1), axis=1)
+                    rows = g.reshape(g.shape[0], -1)
+                    finite_rows = np.any(np.isfinite(rows), axis=1)
+                    gm = np.full(rows.shape[0], np.nan, dtype=float)
+                    if np.any(finite_rows):
+                        gm[finite_rows] = np.nanmax(rows[finite_rows], axis=1)
                 else:
                     gm = g.reshape(-1)
                 dm = np.asarray(dm, dtype=float).reshape(-1)
@@ -2207,6 +2249,18 @@ class AntennaPatternViewer(QWidget):
         got = self._pattern_2d(field)
         if got is None:
             self.figure.text(0.5, 0.5, f"{field} not available", ha="center", va="center")
+            return
+        if not np.any(np.isfinite(np.asarray(got[0], dtype=float))):
+            self.figure.text(
+                0.5,
+                0.5,
+                f"{'Gain' if field == 'gain_dBi' else 'Directivity'} has no "
+                "finite values at this frequency.\n"
+                "If gain is masked by efficiency > 1.05, directivity is still "
+                "available.",
+                ha="center",
+                va="center",
+            )
             return
 
         preset = self.QUALITY_PRESETS[self._quality]

@@ -82,6 +82,27 @@ def write_synthetic_nf2ff(path: Path) -> dict:
     return payload
 
 
+def write_masked_gain_nf2ff(path: Path) -> dict:
+    """Legacy inline JSON where efficiency > 1.05 masks the whole gain array.
+
+    Mirrors the user's monopole run: ``gain_dBi`` stays an all-NaN array (not
+    ``None``), directivity is valid and the efficiency warning is set.  The
+    viewer must fall back to directivity instead of drawing an empty 3D
+    surface.
+    """
+    payload = write_synthetic_nf2ff(path)
+    eta = 1.3559704287032028
+    payload["efficiency"] = [eta, eta]
+    payload["efficiency_raw"] = [eta, eta]
+    payload["efficiency_warning"] = True
+    payload["normalization_warning"] = "Prad > P_acc"
+    payload["gain_dBi"] = [
+        np.full((91, 181), np.nan).tolist() for _ in range(2)
+    ]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return payload
+
+
 def main() -> int:
     work = APP_ROOT / "work"
     synth_dir = work / "antenna_smoke" / "simulation" / "nf2ff"
@@ -644,6 +665,45 @@ def main() -> int:
     assert str(third) in items, items
     assert str(viewer.file_list.currentItem().data(Qt.ItemDataRole.UserRole)) == str(third)
     print("[open] Open nf2ff.json loads + lists + selects the file: OK")
+
+    # --- all-NaN gain (eta > 1.05): 3D/plots fall back to directivity ------
+    import warnings as _warnings
+
+    masked = work / "antenna_smoke_masked_gain" / "nf2ff" / "nf2ff.json"
+    write_masked_gain_nf2ff(masked)
+    viewer.load_path(masked)
+    if viewer._selected_3d_field() != "D_dBi":
+        print("FAIL: all-NaN gain did not fall back to directivity")
+        return 31
+    info = viewer.lbl_info.text()
+    if "gain hidden" not in info or "directivity" not in info:
+        print("FAIL: gain-hidden hint missing:", info)
+        return 31
+    viewer.cmb_plot.setCurrentText("3D Pattern")
+    with _warnings.catch_warnings(record=True) as caught:
+        _warnings.simplefilter("always")
+        viewer._redraw()
+        app.processEvents()
+    all_nan = [
+        str(w.message)
+        for w in caught
+        if issubclass(w.category, RuntimeWarning) and "All-NaN" in str(w.message)
+    ]
+    if all_nan:
+        print("FAIL: All-NaN warnings on the 3D fallback:", all_nan)
+        return 31
+    if len(viewer.figure.axes) < 1:
+        print("FAIL: 3D fallback drew no axes")
+        return 31
+    print("[gain] all-NaN gain -> directivity 3D fallback: OK;", info)
+    for plot in ("Gain vs Frequency", "Radiated Efficiency vs Frequency"):
+        viewer.cmb_plot.setCurrentText(plot)
+        viewer._redraw()
+        if len(viewer.figure.axes) < 1:
+            print("FAIL: no axes for masked-gain", plot)
+            return 31
+    print("[gain] masked-gain frequency plots OK")
+    shutil.rmtree(work / "antenna_smoke_masked_gain", ignore_errors=True)
 
     for p in (other, third):
         p.unlink(missing_ok=True)

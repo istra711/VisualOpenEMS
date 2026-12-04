@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.1] - 2026-12-04
+
+### Fixed
+
+- **3D pattern when every gain point is masked**: a result whose efficiency is
+  above 1.05 at all frequencies (e.g. the 2.45 GHz monopole run) stored
+  `gain_dBi` as an all-NaN array in legacy JSON files. The Antenna tab treated
+  that as "gain present" and drew an empty 3D surface. It now falls back to
+  directivity **per frequency** for the 3D pattern and the frequency plots,
+  shows `gain hidden (eta > 1.05) - showing directivity` in the info line, and
+  no longer logs `All-NaN slice` warnings in the NF2FF summary. New runs store
+  `gain_dBi = None` when every point is masked; `gain_dBi_raw` keeps the
+  diagnostic values and the pointwise masking is unchanged.
+- Regression coverage: `tests/test_nf2ff_gain_fallback.py` (summary plot, fully
+  masked and mixed frequencies) plus the all-NaN viewer/3D checks in
+  `tests/antenna_viewer_smoke.py`.
+
 ## [0.13.0] - 2026-12-04
 
 ### Added
@@ -3247,7 +3264,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.1
 [0.13.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.0
 [0.12.5]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.5
 [0.12.4]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.4

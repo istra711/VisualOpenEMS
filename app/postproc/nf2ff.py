@@ -402,7 +402,15 @@ def calc_nf2ff_from_box(
         efficiency, gain_dbi
     )
     summary["D_dBi"] = d_dbi
-    summary["gain_dBi"] = masked_gain
+    # If every frequency is masked, expose no gain array at all.  The viewer
+    # then falls back to directivity instead of trying to plot an all-NaN
+    # surface (the old behavior produced a blank 3D pattern).
+    if masked_gain is not None and not np.any(
+        np.isfinite(np.asarray(masked_gain, dtype=float))
+    ):
+        summary["gain_dBi"] = None
+    else:
+        summary["gain_dBi"] = masked_gain
     summary["efficiency"] = masked_eff
     summary["efficiency_warning"] = bool(invalid_eff)
     if invalid_eff:
@@ -987,9 +995,12 @@ def plot_nf2ff(result: dict[str, Any], out_dir: Path | str) -> Path:
     eff = result.get("efficiency")
     d_dbi = result.get("D_dBi")
     gain_dbi = result.get("gain_dBi")
+    gain_arr = _as_float_array(gain_dbi)
+    gain_ok = gain_arr is not None and bool(np.any(np.isfinite(gain_arr)))
 
-    # Prefer gain if present, else directivity, else raw |E_norm| cut.
-    pat = gain_dbi if gain_dbi is not None else d_dbi
+    # Prefer gain if it has finite values; an all-NaN gain array means every
+    # point was masked (efficiency > 1.05) and the directivity is the pattern.
+    pat = gain_dbi if gain_ok else d_dbi
     has_pattern = pat is not None and theta_deg is not None and phi_deg is not None
 
     nrows = 2 if has_pattern else 1
@@ -1006,10 +1017,14 @@ def plot_nf2ff(result: dict[str, Any], out_dir: Path | str) -> Path:
         f = _freq_axis(dmax.size)
         fdisp = f / 1e9 if np.nanmax(f) > 1e6 else f
         ax_d.plot(fdisp, dmax, "o-", label="Dmax [dBi]")
-    if gain_dbi is not None:
+    if gain_ok:
         g = np.asarray(gain_dbi, dtype=float)
-        gm = np.nanmax(g.reshape(g.shape[0], -1), axis=1)
-        if gm.size:
+        rows = g.reshape(g.shape[0], -1)
+        finite_rows = np.any(np.isfinite(rows), axis=1)
+        gm = np.full(rows.shape[0], np.nan, dtype=float)
+        if np.any(finite_rows):
+            gm[finite_rows] = np.nanmax(rows[finite_rows], axis=1)
+        if np.any(np.isfinite(gm)):
             f = _freq_axis(gm.size)
             fdisp = f / 1e9 if np.nanmax(f) > 1e6 else f
             ax_d.plot(fdisp, gm, "s-", label="Gain max [dBi]")
@@ -1017,7 +1032,7 @@ def plot_nf2ff(result: dict[str, Any], out_dir: Path | str) -> Path:
     ax_d.set_ylabel("dBi")
     ax_d.set_title("Directivity / Gain")
     ax_d.grid(True, alpha=0.3)
-    if dmax is not None or gain_dbi is not None:
+    if dmax is not None or gain_ok:
         ax_d.legend(loc="best", fontsize=8)
 
     # Prad + efficiency vs frequency.
@@ -1046,32 +1061,47 @@ def plot_nf2ff(result: dict[str, Any], out_dir: Path | str) -> Path:
         ph = np.asarray(phi_deg, dtype=float).reshape(-1)
         fi = 0
         if pat_arr.ndim == 3 and pat_arr.shape[0] > 0:
+            finite_by_freq = np.any(np.isfinite(pat_arr), axis=(1, 2))
+            if np.any(finite_by_freq):
+                fi = int(np.argmax(finite_by_freq))
             cut2d = pat_arr[fi]
         else:
             cut2d = pat_arr
         cut2d = np.asarray(cut2d, dtype=float)
-        label = "Gain [dBi]" if gain_dbi is not None else "Directivity [dBi]"
+        label = "Gain [dBi]" if gain_ok else "Directivity [dBi]"
 
         # E-plane: theta cut at phi=90, completed with the phi=270 mirror half.
-        if cut2d.ndim == 2 and cut2d.shape == (th.size, ph.size) and ph.size:
+        if (
+            cut2d.ndim == 2
+            and cut2d.shape == (th.size, ph.size)
+            and ph.size
+            and np.any(np.isfinite(cut2d))
+        ):
             ang_e, cut_e = _plane_cut(cut2d, th, ph, 90.0)
             axe = _polar_slot(fig, axes[1][0])
             axe.plot(ang_e, cut_e)
             axe.set_title(f"E-Plane (phi=90) {label}", fontsize=9)
             axe.set_theta_zero_location("N")
             axe.set_theta_direction(-1)
-            _radial_ticks(axe, float(np.nanmin(cut_e)), float(np.nanmax(cut_e)))
+            if np.any(np.isfinite(cut_e)):
+                _radial_ticks(axe, float(np.nanmin(cut_e)), float(np.nanmax(cut_e)))
             axe.set_rlabel_position(90)
 
         # H-plane: theta cut at phi=0, completed with the phi=180 mirror half.
-        if cut2d.ndim == 2 and cut2d.shape == (th.size, ph.size) and ph.size:
+        if (
+            cut2d.ndim == 2
+            and cut2d.shape == (th.size, ph.size)
+            and ph.size
+            and np.any(np.isfinite(cut2d))
+        ):
             ang_h, cut_h = _plane_cut(cut2d, th, ph, 0.0)
             axh = _polar_slot(fig, axes[1][1])
             axh.plot(ang_h, cut_h)
             axh.set_title(f"H-Plane (phi=0) {label}", fontsize=9)
             axh.set_theta_zero_location("N")
             axh.set_theta_direction(-1)
-            _radial_ticks(axh, float(np.nanmin(cut_h)), float(np.nanmax(cut_h)))
+            if np.any(np.isfinite(cut_h)):
+                _radial_ticks(axh, float(np.nanmin(cut_h)), float(np.nanmax(cut_h)))
             axh.set_rlabel_position(90)
 
     fig.tight_layout()
