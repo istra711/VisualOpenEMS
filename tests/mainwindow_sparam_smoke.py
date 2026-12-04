@@ -93,26 +93,40 @@ def main() -> int:
     )
     w.sim_params.write_to_project(w.project)
 
-    # Mesh Viewer maximize: hides the log panel and gives the plot full height.
+    # First Mesh Viewer visit auto-maximizes (log hidden); Restore returns to
+    # the normal layout and disables the automatic maximise for later visits.
     w.resize(1200, 800)
     w.show()
     app.processEvents()
     w.tabs.setCurrentIndex(w.mesh_viewer_tab_index)
     app.processEvents()
-    if not w.log_panel.isVisible():
-        w._set_log_panel_visible(True)
-        app.processEvents()
-    h_before = w.mesh_viewer.height()
-    w.mesh_viewer.btn_maximize.click()
-    app.processEvents()
-    assert w._mesh_viewer_maximized, "maximize state not set"
-    assert not w.log_panel.isVisible(), "log panel still visible while maximized"
-    h_max = w.mesh_viewer.height()
-    assert h_max > h_before, f"viewer did not grow: {h_before} -> {h_max}"
-    w.mesh_viewer.btn_maximize.click()
+    assert w._mesh_viewer_auto_max_done, "first visit was not recorded"
+    assert w._mesh_viewer_maximized, "first visit did not auto-maximize"
+    assert not w.log_panel.isVisible(), "log panel visible after auto-maximize"
+    h_auto = w.mesh_viewer.height()
+    w.mesh_viewer.btn_maximize.click()  # Restore
     app.processEvents()
     assert not w._mesh_viewer_maximized and w.log_panel.isVisible()
-    print(f"mesh viewer maximize: {h_before} px -> {h_max} px, restore OK")
+    h_normal = w.mesh_viewer.height()
+    assert h_auto > h_normal, f"auto-max did not grow: {h_normal} -> {h_auto}"
+    w.mesh_viewer.btn_maximize.click()  # manual Maximize
+    app.processEvents()
+    assert w._mesh_viewer_maximized and not w.log_panel.isVisible()
+    h_manual = w.mesh_viewer.height()
+    assert h_manual > h_normal, f"manual maximize did not grow: {h_normal} -> {h_manual}"
+    w.mesh_viewer.btn_maximize.click()  # Restore again
+    app.processEvents()
+    assert not w._mesh_viewer_maximized and w.log_panel.isVisible()
+    # Later visits keep the normal layout (the automatic pass is one-shot).
+    w.tabs.setCurrentIndex(0)
+    app.processEvents()
+    w.tabs.setCurrentIndex(w.mesh_viewer_tab_index)
+    app.processEvents()
+    assert not w._mesh_viewer_maximized and w.log_panel.isVisible()
+    print(
+        f"mesh viewer: auto-max {h_auto} px, normal {h_normal} px, "
+        f"manual {h_manual} px; later visits normal"
+    )
 
     # Settings → Check simulation environment: real WPy64/0.36 probe.
     from unittest.mock import patch

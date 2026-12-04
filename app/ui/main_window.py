@@ -2570,6 +2570,16 @@ class MainWindow(QMainWindow):
                 self.mesh_viewer.fit_if_stale()
             except Exception as e:  # noqa: BLE001 - viewer must not block tabs
                 print("mesh viewer auto-fit failed:", e)
+            # First visit in this session: hide the log and give the plot the
+            # full window height automatically.  Restore (or leaving the tab)
+            # returns to the normal layout; later visits stay as chosen.
+            if (
+                not getattr(self, "_mesh_viewer_auto_max_done", False)
+                and not getattr(self, "_mesh_viewer_maximized", False)
+            ):
+                self._mesh_viewer_auto_max_done = True
+                if self.btn_log_toggle.isChecked():
+                    self.toggle_mesh_viewer_maximized()
         # opening the Antenna tab shows the current project's pattern; an
         # already loaded pattern keeps its dBi window, view, radius mode and
         # marker visibility untouched across tab switches

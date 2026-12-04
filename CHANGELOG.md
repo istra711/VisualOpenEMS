@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.6] - 2026-12-04
+
+### Changed
+
+- **First Mesh Viewer visit auto-maximizes.** Opening the Mesh Viewer tab for
+  the first time in a session hides the log panel automatically and gives the
+  plot the full window height (the same 420 → 624 px as the Maximize button).
+  Restore, leaving the tab, or any later visit keeps the normal layout; the
+  automatic pass happens once per session.
+
 ## [0.13.5] - 2026-12-04
 
 ### Fixed
@@ -3350,7 +3360,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.5...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.6...HEAD
+[0.13.6]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.6
 [0.13.5]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.5
 [0.13.4]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.4
 [0.13.3]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.3
