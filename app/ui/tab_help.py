@@ -972,6 +972,10 @@ After a successful Run
   • Right-click the plot for smart markers: add here, delta marker from the
     selected marker, trace minimum/maximum, nearest peak/valley, the two
     -3 dB points around the primary trace's peak/null, or the band center.
+  • Resonances / Q… (toolbar Q…, right-click, or the analysis dialog) detects
+    f0, the 3-dB bandwidth and the loaded Q of the primary trace. Reflection
+    (Sii) uses the accepted power 1−|Sii|²; transmission (Sij) uses the |Sij|
+    peak. The table can mark every f0 on the plot and be copied.
     The marker list names the function (e.g. "S21 max", "S11 -3dB low",
     "S11 valley"); delta rows show the reference/target frequency, Δf and
     the dB difference only.

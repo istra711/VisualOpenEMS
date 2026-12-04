@@ -52,6 +52,7 @@ CRITICAL_SMOKES = (
     ("mesh_viewer_smoke.py", "Mesh Viewer / Fill / HiDPI DPR 1.25"),
     ("mainwindow_sparam_smoke.py", "MainWindow layout / log splitter"),
     ("tree_focus_smoke.py", "tree selection focuses the slice"),
+    ("sparam_q_smoke.py", "S-parameter resonances / loaded Q table"),
 )
 
 #: Deliberately not in the gate until its port-placement expectations are

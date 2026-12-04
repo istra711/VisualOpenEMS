@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -25,6 +26,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -36,6 +39,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
 
+from app.postproc.resonance import estimate_resonances
 from app.postproc.sparams import (
     align_network_to_frequencies,
     load_network_from_path,
@@ -307,6 +311,13 @@ class SParamViewer(QWidget):
             "comparison report. Touchstone is the standard for CST / VNA / skrf."
         )
         self.btn_export.setEnabled(False)
+        self.btn_q = QPushButton("Q…")
+        self.btn_q.setToolTip(
+            "Detect resonances and loaded Q on the primary trace.\n"
+            "Reflection (Sii): accepted-power -3 dB; transmission (Sij): peak -3 dB.\n"
+            "Shows f0, bandwidth and Q in a table; can mark each f0 on the plot."
+        )
+        self.btn_q.setEnabled(False)
         self.cmb_plot = QComboBox()
         self.cmb_plot.addItems(self.PLOT_TYPES)
         self.cmb_port = QComboBox()
@@ -374,6 +385,7 @@ class SParamViewer(QWidget):
         for w in (
             self.btn_open,
             self.btn_export,
+            self.btn_q,
             self.btn_compare,
         ):
             bar.addWidget(w)
@@ -501,6 +513,7 @@ class SParamViewer(QWidget):
         self.btn_reload.clicked.connect(self._reload_current)
         self.btn_scan.clicked.connect(self._on_scan_workdir)
         self.btn_export.clicked.connect(self._on_export)
+        self.btn_q.clicked.connect(self._show_resonance_dialog)
         self.chk_delta.toggled.connect(lambda *_: self._redraw())
         self.chk_markers_visible.toggled.connect(self._on_markers_visible_toggled)
         self.cmb_marker_style.currentTextChanged.connect(self._on_marker_style_changed)
@@ -536,6 +549,11 @@ class SParamViewer(QWidget):
             "Jump to the frequency of the deepest S-parameter minimum\n"
             "of the currently selected trace."
         )
+        self.btn_q_dialog = QPushButton("Resonances / Q…")
+        self.btn_q_dialog.setToolTip(
+            "Detect resonance frequencies, 3-dB bandwidth and loaded Q on the\n"
+            "primary trace; optionally place a marker at every f0."
+        )
         self.btn_clear_markers = QPushButton("Clear markers")
         self.btn_popout = QPushButton("Pop out graph")
         self.btn_popout.setToolTip(
@@ -543,6 +561,7 @@ class SParamViewer(QWidget):
             "Click again to restore it to the tab."
         )
         form.addRow(self.btn_min)
+        form.addRow(self.btn_q_dialog)
         form.addRow(self.btn_clear_markers)
         form.addRow(self.btn_popout)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
@@ -553,6 +572,7 @@ class SParamViewer(QWidget):
         dlg.setWindowFlag(Qt.WindowType.Tool, True)
         dlg.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self.btn_min.clicked.connect(self._goto_min)
+        self.btn_q_dialog.clicked.connect(self._show_resonance_dialog)
         self.btn_clear_markers.clicked.connect(self._clear_markers)
         self.btn_popout.clicked.connect(self.popout_graph)
         return dlg
@@ -805,6 +825,10 @@ class SParamViewer(QWidget):
             return
         has_ref = self.reference_network is not None
         has_current = self.network is not None
+        if hasattr(self, "btn_q"):
+            self.btn_q.setEnabled(has_current)
+        if hasattr(self, "btn_q_dialog"):
+            self.btn_q_dialog.setEnabled(has_current)
         self.btn_compare.setEnabled(has_current)
         self.act_open_reference.setEnabled(has_current)
         self.act_previous_run.setEnabled(
@@ -1825,6 +1849,121 @@ class SParamViewer(QWidget):
         ]
         return "  ".join(parts)
 
+    def _resonance_results(self):
+        """``(key, resonances, reflection)`` for the primary trace."""
+        if self.network is None or self.cmb_port.count() == 0:
+            return "", [], False
+        key = self.cmb_port.currentText()
+        s = self._trace(key)
+        if s is None or not self._trace_has_data(s):
+            return key, [], self._is_reflection_key(key)
+        reflection = self._is_reflection_key(key)
+        results = estimate_resonances(
+            self.network.f,
+            s,
+            reflection=reflection,
+        )
+        return key, results, reflection
+
+    def _show_resonance_dialog(self) -> None:
+        """Detect resonances / loaded Q and show a compact result table."""
+        key, results, reflection = self._resonance_results()
+        if not key:
+            return
+        if not results:
+            QMessageBox.information(
+                self,
+                "Resonances / Q",
+                f"{key}: no resonance with at least 3 dB prominence was found "
+                "inside this sweep.",
+            )
+            return
+
+        method = (
+            "accepted power 1−|Sii|²"
+            if reflection
+            else "|Sij|² peak"
+        )
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"Resonances / Q — {key}")
+        dlg.resize(760, 330)
+        lay = QVBoxLayout(dlg)
+        info = QLabel(
+            f"<b>{key}</b> — {len(results)} resonance(s). "
+            f"Method: {method}, 3 dB. Loaded Q = f0 / bandwidth; "
+            "a finer frequency grid improves high-Q estimates."
+        )
+        info.setWordWrap(True)
+        lay.addWidget(info)
+
+        headers = ["f0 [GHz]", "Loaded Q", "3-dB BW [MHz]", "|S| [dB]", "Note"]
+        table = QTableWidget(len(results), len(headers))
+        table.setHorizontalHeaderLabels(headers)
+        table.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers
+        )
+        table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        table.verticalHeader().setVisible(False)
+        table.horizontalHeader().setStretchLastSection(True)
+        for row, res in enumerate(results):
+            values = [
+                f"{res.f0_hz / 1e9:.6g}",
+                f"{res.loaded_q:.2f}" if res.loaded_q is not None else "—",
+                f"{res.bandwidth_hz / 1e6:.4g}"
+                if res.bandwidth_hz is not None
+                else "—",
+                f"{res.level_db:.2f}",
+                res.note or "—",
+            ]
+            for col, value in enumerate(values):
+                table.setItem(row, col, QTableWidgetItem(value))
+        table.resizeColumnsToContents()
+        lay.addWidget(table, 1)
+
+        row_bar = QHBoxLayout()
+        btn_mark = QPushButton("Mark f0 on plot")
+        btn_mark.setToolTip("Place a marker at every detected resonance frequency.")
+        btn_copy = QPushButton("Copy table")
+        btn_copy.setToolTip("Copy the table as tab-separated text.")
+        btn_close = QPushButton("Close")
+        row_bar.addWidget(btn_mark)
+        row_bar.addWidget(btn_copy)
+        row_bar.addStretch(1)
+        row_bar.addWidget(btn_close)
+        lay.addLayout(row_bar)
+
+        def mark_all() -> None:
+            for res in results:
+                self._add_marker_at_freq(res.f0_hz, f"{key} f0")
+            dlg.accept()
+
+        def copy_table() -> None:
+            lines = ["\t".join(headers)]
+            for res in results:
+                lines.append(
+                    "\t".join(
+                        [
+                            f"{res.f0_hz / 1e9:.9g}",
+                            f"{res.loaded_q:.6g}"
+                            if res.loaded_q is not None
+                            else "",
+                            f"{res.bandwidth_hz / 1e6:.6g}"
+                            if res.bandwidth_hz is not None
+                            else "",
+                            f"{res.level_db:.6g}",
+                            res.note,
+                        ]
+                    )
+                )
+            QApplication.clipboard().setText("\n".join(lines))
+
+        btn_mark.clicked.connect(mark_all)
+        btn_copy.clicked.connect(copy_table)
+        btn_close.clicked.connect(dlg.accept)
+        dlg.exec()
+
     def _goto_min(self) -> None:
         if self.network is None or self.cmb_port.count() == 0:
             return
@@ -1983,6 +2122,7 @@ class SParamViewer(QWidget):
         act_ext.setEnabled(f_click is not None)
         act_bw = menu.addAction("Mark -3 dB points")
         act_center = menu.addAction("Marker at band center")
+        act_q = menu.addAction("Resonances / Q…")
         menu.addSeparator()
         act_clear = menu.addAction("Clear markers")
         act_analysis = menu.addAction("Analysis dialog…")
@@ -1995,7 +2135,7 @@ class SParamViewer(QWidget):
         act_export_csv.triggered.connect(self._export_csv)
         act_export_ascii.triggered.connect(self._export_ascii)
         enabled = bool(self.network is not None and self.cmb_port.count())
-        for act in (act_min, act_max, act_ext, act_bw, act_center, act_clear):
+        for act in (act_min, act_max, act_ext, act_bw, act_center, act_q, act_clear):
             act.setEnabled(enabled)
         for act in (act_export_touch, act_export_csv, act_export_ascii):
             act.setEnabled(self.network is not None)
@@ -2016,6 +2156,8 @@ class SParamViewer(QWidget):
             self._mark_bandwidth()
         elif chosen is act_center:
             self._goto_band_center()
+        elif chosen is act_q:
+            self._show_resonance_dialog()
         elif chosen is act_clear:
             self._clear_markers()
         elif chosen is act_analysis:
