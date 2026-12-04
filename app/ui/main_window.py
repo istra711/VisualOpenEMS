@@ -2161,6 +2161,13 @@ class MainWindow(QMainWindow):
             "S-parameters",
         )
         hmenu.addSeparator()
+        add_action(
+            hmenu,
+            "Documentation && tutorials (download)…",
+            slot=self._open_docs_download,
+            tip="Documentation and tutorial videos are separate downloads next "
+            "to the EXE; the menu also opens the online copies.",
+        )
         add_action(hmenu, "Open ANLEITUNG_DE.md", slot=lambda: self._open_doc("docs/ANLEITUNG_DE.md"))
         add_action(hmenu, "Open FreeCAD Workflow (Geometry → Import)", slot=lambda: self._open_doc("docs/FREECAD_WORKFLOW_DE.md"))
         add_action(hmenu, "Open README.md", slot=lambda: self._open_doc("README.md"))
@@ -2492,13 +2499,45 @@ class MainWindow(QMainWindow):
         except Exception as e:  # noqa: BLE001
             self._log(f"Open work folder failed: {e}")
 
+    def _open_docs_download(self) -> None:
+        """Open the release page with the separate docs/tutorial downloads."""
+        from app.paths import RELEASES_URL
+
+        if not QDesktopServices.openUrl(QUrl(RELEASES_URL)):
+            QMessageBox.information(
+                self,
+                "Documentation",
+                f"Could not open the browser.\n\nDownload page:\n{RELEASES_URL}",
+            )
+
     def _open_doc(self, rel: str) -> None:
-        path = APP_ROOT / rel
-        if not path.is_file():
-            self._log(f"Document not found: {path}")
-            QMessageBox.information(self, "Document", f"Not found:\n{path}")
+        """Open a downloaded docs file, else its online GitHub copy.
+
+        Documentation and tutorials are no longer bundled into the EXE.  A
+        docs ZIP extracted next to the EXE is used first; without it the Help
+        menu opens the versioned online copy.
+        """
+        from app.paths import RELEASES_URL, doc_path
+
+        path = doc_path(rel)
+        if path is not None:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
             return
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+        from app import __version__
+
+        url = (
+            "https://github.com/istra711/VisualOpenEMS/blob/"
+            f"v{__version__}/{Path(rel).as_posix()}"
+        )
+        self._log(f"Document not downloaded; opening online copy: {url}")
+        if not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.information(
+                self,
+                "Documentation",
+                "Could not open the browser.\n\n"
+                f"Download the documentation and tutorials here:\n{RELEASES_URL}",
+            )
 
     def _about(self) -> None:
         from app import APP_NAME, __version__
@@ -2509,7 +2548,7 @@ class MainWindow(QMainWindow):
             f"<b>{APP_NAME}</b><br>Version {__version__}<br><br>"
             "FreeCAD &rarr; openEMS workflow: geometry import, openEMS-conform "
             "meshing, S-parameters, NF2FF.<br>"
-            "Docs: <tt>docs/ANLEITUNG_DE.md</tt>",
+            "Docs: Help &rarr; Documentation &amp; tutorials (download)…",
         )
 
     def _current_tab_title(self) -> str:
@@ -11979,7 +12018,7 @@ class MainWindow(QMainWindow):
                 "Simulation Python not found:\n"
                 f"{python_path or '(empty)'}\n\n"
                 "Set Tools → Settings… → Paths → Simulation Python. For openEMS "
-                "0.37 use …\\venv313\\Scripts\\python.exe; see docs/OPENEMS_037.md.",
+                "0.37 use …\\venv313\\Scripts\\python.exe; see docs/OPENEMS_037.md (Help → Documentation download).",
             )
             return
 
@@ -12057,7 +12096,7 @@ class MainWindow(QMainWindow):
                 "Simulation environment",
                 f"Check failed for:\n{python}\n\n{error}\n\n"
                 "Check openEMS root, the venv's sitecustomize.py/DLL path and "
-                "that 0.37 wheels match Python 3.13. See docs/OPENEMS_037.md.",
+                "that 0.37 wheels match Python 3.13. See docs/OPENEMS_037.md (Help → Documentation download).",
             )
             return
 
@@ -12069,7 +12108,7 @@ class MainWindow(QMainWindow):
                 f"Path: {python}\n\n"
                 f"openEMS/CSXCAD import failed:\n{info.get('error', '?')}\n\n"
                 "Check the openEMS root/DLL path and the venv. See "
-                "docs/OPENEMS_037.md.",
+                "docs/OPENEMS_037.md (Help → Documentation download).",
             )
             return
 
@@ -12132,7 +12171,7 @@ class MainWindow(QMainWindow):
             "Import openEMS and CSXCAD with the selected Simulation Python and "
             "report Python/openEMS/CSXCAD versions and module paths.\n"
             "Use this after switching between openEMS 0.0.36 and 0.37; see "
-            "docs/OPENEMS_037.md."
+            "docs/OPENEMS_037.md (Help → Documentation download)."
         )
         btn_check_env.clicked.connect(
             lambda: self._check_simulation_environment(

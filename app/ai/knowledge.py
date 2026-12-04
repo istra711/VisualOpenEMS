@@ -389,10 +389,21 @@ def discover_roots(settings: Any = None) -> list[KnowledgeRoot]:
     raises for missing or unreadable paths.
     """
     base = _app_root()
+    # Docs may be a separate download extracted next to the EXE.
+    try:
+        from app.paths import doc_path, docs_dir
+
+        docs_root = docs_dir()
+        readme = doc_path("README.md") or (base / "README.md")
+        changelog = doc_path("CHANGELOG.md") or (base / "CHANGELOG.md")
+    except Exception:  # noqa: BLE001 - discovery must never break retrieval
+        docs_root = base / "docs"
+        readme = base / "README.md"
+        changelog = base / "CHANGELOG.md"
     candidates: list[KnowledgeRoot] = [
-        KnowledgeRoot("VisualopenEMS", base / "README.md", "docs", 1.00, (".md",)),
-        KnowledgeRoot("VisualopenEMS", base / "CHANGELOG.md", "docs", 0.80, (".md",)),
-        KnowledgeRoot("VisualopenEMS", base / "docs", "docs", 1.05, (".md", ".txt")),
+        KnowledgeRoot("VisualopenEMS", readme, "docs", 1.00, (".md",)),
+        KnowledgeRoot("VisualopenEMS", changelog, "docs", 0.80, (".md",)),
+        KnowledgeRoot("VisualopenEMS", docs_root, "docs", 1.05, (".md", ".txt")),
         KnowledgeRoot("VisualopenEMS", base / "examples", "source", 1.00, (".py", ".md", ".txt")),
         KnowledgeRoot("VisualopenEMS", base / "app" / "ui" / "tab_help.py", "docs", 1.00, (".py",)),
         KnowledgeRoot(

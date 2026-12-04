@@ -633,15 +633,19 @@ class SweepPatternsDialog(QDialog):
             )
         else:
             from app.paths import configure_imageio_ffmpeg
+            from app.ui.ffmpeg_warning import show_missing_ffmpeg
 
-            configure_imageio_ffmpeg()
+            if configure_imageio_ffmpeg() is None:
+                show_missing_ffmpeg(self, "Export animation")
+                return
             try:
                 import imageio_ffmpeg  # noqa: F401
             except ImportError:
                 QMessageBox.warning(
                     self,
                     "Export animation",
-                    "MP4 needs imageio-ffmpeg (pip install imageio-ffmpeg).",
+                    "The imageio-ffmpeg Python package is missing from this "
+                    "build, so MP4 export cannot use the system FFmpeg.",
                 )
                 return
             writer = imageio.get_writer(

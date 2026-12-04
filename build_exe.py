@@ -7,18 +7,21 @@ Usage (with the simulation Python that has all dependencies installed):
 Output: dist/VisualopenEMS.exe  (windowed, single file)
 
 The bundle contains the GUI (PySide6, matplotlib, numpy, scipy, h5py,
-CSXCAD/openEMS bindings, easyMesh) plus *source* copies of app/, examples/,
-docs/ and third_party/easyMesh4openEMS/ — the generated project_run.py and
-the external simulation Python import app.* from the bundled source dir
-while the GUI runs (see app/paths.py).
+CSXCAD/openEMS bindings, easyMesh) plus *source* copies of app/, examples/
+and third_party/easyMesh4openEMS/ — the generated project_run.py and the
+external simulation Python import app.* from the bundled source dir while the
+GUI runs (see app/paths.py).
+
+Documentation, tutorials and FFmpeg are **not** bundled.  They are separate
+downloads next to the EXE (Help menu) / a system installation
+(``ffmpeg.exe`` on PATH).  This keeps the EXE about 75 MB smaller.
 
 Size pruning (0.6.x): the spec written below drops what the GUI never uses —
 unused pure-Python stacks that only enter through optional imports (django,
 astropy, sympy, sqlalchemy, networkx, pytest, hypothesis), the Qt Quick/Qml/
 Pdf/Network DLLs and their plugins, and the software-OpenGL fallback
-(opengl32sw.dll). imageio-ffmpeg (the bundled ffmpeg binary, ~60 MB) is kept so
-MP4 export works out of the box. Set OPENEMS_KEEP_OPENGL_SW=1 to keep the
-software-OpenGL fallback for machines without a GPU driver.
+(opengl32sw.dll). Set OPENEMS_KEEP_OPENGL_SW=1 to keep the software-OpenGL
+fallback for machines without a GPU driver.
 
 Settings (app_settings.json) are stored next to the EXE; the work directory
 defaults to the repository work/ folder (changeable in Settings).
@@ -93,6 +96,8 @@ DROP = [
     "PySide6/plugins/platforms/qdirect2d.dll",
     "PySide6/Qt6VirtualKeyboard.dll",
     "PySide6/plugins/platforminputcontexts/",
+    # FFmpeg is a system requirement now; never ship imageio's copy.
+    "imageio_ffmpeg/binaries/",
 ]
 
 
@@ -108,7 +113,6 @@ datas = [
     (r"{ROOT / 'assets'}", "assets"),
     (r"{ROOT / 'third_party' / 'easyMesh4openEMS'}", "third_party/easyMesh4openEMS"),
     (r"{ROOT / 'examples'}", "examples"),
-    (r"{ROOT / 'docs'}", "docs"),
 ]
 binaries = []
 hiddenimports = [
@@ -145,8 +149,8 @@ hiddenimports += collect_submodules("CSXCAD")
 # submodules that PyInstaller's static analysis may miss.
 datas += collect_data_files("gerbonara")
 hiddenimports += collect_submodules("gerbonara")
-# MP4 export: imageio-ffmpeg ships the ffmpeg binary as package data.
-datas += collect_data_files("imageio_ffmpeg")
+# MP4 export uses the system FFmpeg: keep the imageio-ffmpeg Python module but
+# not its packaged binary (see DROP and app.paths.find_system_ffmpeg).
 hiddenimports += collect_submodules("imageio_ffmpeg")
 
 a = Analysis(

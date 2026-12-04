@@ -1174,8 +1174,10 @@ AppCSXCAD oder ParaView — nützlich zur Kontrolle und zur Übergabe des Modell
 **Simulation → Export field video (MP4)…** bzw. **Export field animation
 (GIF)…** rendert die geladene Serie mit der aktuellen Field-Viewer-Ansicht
 (fps aus *Settings*). Der „Video…"-Dialog bietet beide Formate; GIF braucht
-nur Pillow, MP4 imageio-ffmpeg. GIF ist 256-farbig und wird bei langen Serien
-groß.
+nur Pillow. MP4 braucht ein **systemweit installiertes FFmpeg** (`ffmpeg.exe`
+im `PATH`, oder `IMAGEIO_FFMPEG_EXE` auf die EXE setzen). Fehlt es, zeigt die
+App einen Hinweis mit Download-Link; GIF funktioniert ohne FFmpeg. GIF ist
+256-farbig und wird bei langen Serien groß.
 
 ### 12.6 Netzwerkdaten - Touchstone, CSV, ASCII
 

@@ -1,6 +1,6 @@
 # openEMS 0.37 side-by-side with VisualopenEMS
 
-**Status:** VisualopenEMS 0.13.1 (2026-12-04)
+**Status:** VisualopenEMS 0.13.2 (2026-12-04)
 
 **Scope:** Windows 10/11 x64 with the prebuilt `VisualopenEMS.exe`.
 
@@ -9,7 +9,7 @@ preview; simulations run with openEMS 0.37.0 from a separate Python 3.13
 environment. **No separate 0.0.36 installation is required for the GUI.**
 
 This page is the detailed installation guide. It is linked from the README,
-the German/English user guides and the v0.13.1 release.
+the German/English user guides and the v0.13.2 release.
 
 ---
 
@@ -39,7 +39,7 @@ below. The GUI starts and builds the CSX with its embedded 0.36 either way.
 
 | Component | Python | openEMS / CSXCAD | Status |
 |---|---|---|---|
-| GUI EXE 0.13.1 (current) | **3.11.5** (bundled) | **0.0.36 / 0.6.3** | current, self-contained |
+| GUI EXE 0.13.2 (current) | **3.11.5** (bundled) | **0.0.36 / 0.6.3** | current; docs separate, MP4 needs system FFmpeg |
 | GUI from source | **3.11** (Linux guide: 3.10–3.11, 3.11 recommended) | 0.0.36 / 0.6.3 | supported |
 | Simulation with 0.36 | **3.11** | 0.0.36 / 0.6.3 | supported, fallback |
 | Simulation with 0.37 | **3.13** (validated) | **0.37.0 / 0.7.0** | recommended |
@@ -66,11 +66,12 @@ Notes:
 | Requirement | Notes |
 |---|---|
 | Windows 10/11 x64 | the prebuilt EXE is Windows x64 |
-| VisualopenEMS **0.13.1** | [release](https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.1); 0.12.6 was documentation-only |
+| VisualopenEMS **0.13.2** | [release](https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.2); 0.12.6 was documentation-only |
 | Python **3.13 x64** | required by the official openEMS 0.37 Windows wheels (`cp313`) |
 | openEMS **0.37.0** + CSXCAD **0.7.0** | Windows x64, CPython 3.13 wheels, from [openems.de](https://openems.de/) |
 | Simulation dependencies | `numpy`, `scipy`, `h5py`, `matplotlib`, `scikit-rf` |
 | Writable folder | for the GUI, `work/`, and the 0.37 environment; avoid a read-only `Program Files` folder |
+| FFmpeg (optional) | only for MP4 export; `ffmpeg.exe` on `PATH` (or `IMAGEIO_FFMPEG_EXE`). GIF export needs none |
 
 The 0.37 package also contains native DLLs (`openEMS.dll`, `CSXCAD.dll`,
 `nf2ff.dll`, …). They stay in the 0.37 installation folder; the steps below make
@@ -81,11 +82,11 @@ them visible only to the 0.37 venv.
 ## 3. Install the GUI
 
 1. Download `VisualopenEMS.exe` from the
-   [v0.13.1 release](https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.1).
+   [v0.13.2 release](https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.2).
 2. Verify the SHA-256:
 
    ```text
-   912DE34992E38AC3845DF8645F7DBAA4FA885040A699B3BFE76B36E88B55A00A
+   C4AE6FEB701383ACE150A875530402D97234250F9040A32E8968826B9A3B3802
    ```
 
    In PowerShell:
@@ -351,7 +352,7 @@ packages stay first.
 
 ## 12. Installation checklist
 
-- [ ] `VisualopenEMS.exe` 0.13.1 downloaded and SHA-256 verified
+- [ ] `VisualopenEMS.exe` 0.13.2 downloaded and SHA-256 verified
 - [ ] Python 3.13 x64 installed (`py -3.13 --version`)
 - [ ] `C:\openEMS-0.37\venv313` created
 - [ ] openEMS 0.37.0 and CSXCAD 0.7.0 `cp313` wheels installed

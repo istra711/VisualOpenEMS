@@ -1216,9 +1216,10 @@ What is plotted
     A 0…360° phase sweep loops seamlessly.
   • The title, frame label and slider identify the current point. The surface
     is normalised to the selected pattern's min/max; the colourbar is dBi.
-  • Export GIF… needs Pillow; Export MP4… uses the bundled imageio-ffmpeg in
-    the EXE (a source checkout needs `pip install imageio-ffmpeg`). The
-    animation renders the same frames you see in the player.
+  • Export GIF… needs Pillow. Export MP4… needs a system FFmpeg
+    (`ffmpeg.exe` on PATH, or `IMAGEIO_FFMPEG_EXE`); the app shows the
+    download link when it is missing. The animation renders the same frames
+    you see in the player.
   • Export PNG… writes the current 2D/3D view. Export CSV… writes the current
     cut or gain-vs-frequency data for every checked point.
 
@@ -1893,10 +1894,10 @@ Buttons / controls
     and duration before you start. Rendering uses the CURRENT view:
     representation, array, slice/iso position, colour range/log scale, outline,
     axes and camera. A progress window can cancel the render; the viewer is
-    restored to the frame/settings it showed before. MP4 uses the bundled
-    imageio-ffmpeg in the EXE (a source checkout needs `pip install
-    imageio-ffmpeg`); GIF only needs Pillow (256 colours, so long series can
-    produce large files).
+    restored to the frame/settings it showed before. MP4 requires a system
+    FFmpeg (`ffmpeg.exe` on PATH or `IMAGEIO_FFMPEG_EXE`); the app offers the
+    download link when it is missing. GIF only needs Pillow (256 colours, so
+    long series can produce large files).
   • "Pop out": opens a second viewer in its own window, loaded with the same
     file and mirroring representation/array/slice/colour/playback settings (also
     Simulation -> "Field Viewer (pop-out)…"). The tab keeps its view; clicking

@@ -45,7 +45,7 @@ class SimulationRunner:
                 "Set Tools → Settings… → Paths → Simulation Python. For "
                 "openEMS 0.37 use …\\venv313\\Scripts\\python.exe and set "
                 "openEMS root to the same 0.37 installation; see "
-                "docs/OPENEMS_037.md."
+                "docs/OPENEMS_037.md (Help → Documentation download)."
             )
         env = os.environ.copy()
         # Do NOT put APP_ROOT on PYTHONPATH: the onefile bundle contains

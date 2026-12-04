@@ -1141,8 +1141,10 @@ ParaView — useful for review and for handing the model over.
 **Simulation → Export field video (MP4)…** or **Export field animation
 (GIF)…** renders the loaded series with the current Field Viewer view (fps
 from *Settings*). The "Video…" dialog offers both formats; GIF only needs
-Pillow, MP4 needs imageio-ffmpeg. GIF is 256-colour and gets large for long
-series.
+Pillow. MP4 needs a **system FFmpeg installation** (`ffmpeg.exe` on `PATH`, or
+`IMAGEIO_FFMPEG_EXE` pointing at it). If it is missing, the app shows a hint
+with a download link; GIF works without FFmpeg. GIF is 256-colour and gets
+large for long series.
 
 ### 12.6 Network data — Touchstone, CSV, ASCII
 

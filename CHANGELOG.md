@@ -5,6 +5,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.2] - 2026-12-04
+
+### Changed
+
+- **Documentation and tutorials are separate downloads.** The EXE no longer
+  bundles the `docs/` tree (handbooks, images, tutorial videos and slides),
+  shrinking it by about 75 MB. `VisualopenEMS_Help_*.zip` and
+  `VisualopenEMS_Tutorials_*.zip` are attached to the release; extracted next
+  to `VisualopenEMS.exe`, the Help menu opens them locally, otherwise it opens
+  the versioned online copy. `Help → Documentation & tutorials (download)…`
+  opens the release page.
+- **FFmpeg is a system requirement for MP4 export.** The `imageio-ffmpeg`
+  binary is no longer packed into the EXE. MP4 export uses `ffmpeg.exe` from
+  `PATH` (or `IMAGEIO_FFMPEG_EXE`); if it is missing, the app shows a warning
+  with the download links and a `winget install Gyan.FFmpeg` hint. GIF export
+  still needs only Pillow.
+- `--check-ffmpeg` now reports the system FFmpeg and exits with code 2 when it
+  is missing (with the same install hint).
+- The AI knowledge index also finds docs downloaded next to the EXE.
+
+### Documentation
+
+- README and both user guides document the separate docs/tutorial downloads
+  and the system FFmpeg requirement.
+
 ## [0.13.1] - 2026-12-04
 
 ### Fixed
@@ -3264,7 +3289,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.2
 [0.13.1]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.1
 [0.13.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.0
 [0.12.5]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.12.5

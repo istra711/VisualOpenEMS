@@ -151,8 +151,9 @@ Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
   outline, configurable axes: View → Axes for corner marker, labels/font,
   size and a numeric coordinate ruler; ParaView-style vector glyphs: small
   arrows on the slice/surface/iso-surface that make the field motion visible
-  during playback; export the sequence as an MP4 video (ffmpeg is bundled in
-  the EXE) or animated GIF with an options dialog for format, resolution,
+  during playback; export the sequence as an MP4 video (requires a system
+  FFmpeg installation, `ffmpeg.exe` on PATH; the app shows a download link if
+  it is missing) or animated GIF with an options dialog for format, resolution,
   fps/duration and start/end frame range); the `.vtr` files open in ParaView
   too. A per-step export also
   writes a ParaView collection (`<dump>.pvd`) with the physical time (TD) or
@@ -1020,7 +1021,9 @@ python examples\run_yagi_example.py
 
 **Step-by-step video tutorial:** [Inverted-F antenna on a PCB at 5.8 GHz](docs/tutorial/README.md)
 builds the geometry, meshes it, runs openEMS and explains the S-parameter,
-antenna-pattern and E-field viewers (MP4 + twelve annotated slides).
+antenna-pattern and E-field viewers (MP4 + twelve annotated slides). The video
+files are a separate release download (`VisualopenEMS_Tutorials_*.zip`); the
+scripts and slides stay in the repository.
 
 ---
 
@@ -1071,6 +1074,12 @@ python tests\yagi_mesh_ends.py    # Yagi cylinder-end densification
 ---
 
 ## Documentation
+
+The EXE does **not** contain the guides or tutorial videos. Download
+`VisualopenEMS_Help_*.zip` and `VisualopenEMS_Tutorials_*.zip` from the
+[latest release](https://github.com/istra711/VisualOpenEMS/releases/latest) and
+extract them next to `VisualopenEMS.exe`. The Help menu then opens them
+locally; without the download it opens the online copy.
 
 | Document | Description |
 |----------|-------------|

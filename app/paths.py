@@ -2,23 +2,35 @@
 
 When frozen with PyInstaller, ``sys._MEIPASS`` is the extraction directory of
 the onefile bundle (or the ``_internal`` dir of an onedir build). It contains
-the bundled *source* copies of ``app/``, ``third_party/easyMesh4openEMS/``,
-``examples/`` and ``docs/`` — real files on disk, so:
+the bundled *source* copies of ``app/``, ``third_party/easyMesh4openEMS/`` and
+``examples/`` — real files on disk, so:
 
   * the external simulation Python can import ``app.*`` via PYTHONPATH /
     the APP_ROOT baked into generated ``project_run.py`` scripts, and
   * FreeCADCmd can run ``examples/freecad_export_for_openems.py``.
 
-The extraction dir only exists while the frozen process runs; the GUI always
-regenerates ``project_run.py`` (fresh APP_ROOT) before each Run, so this is
-fine for the normal workflow.
+Documentation and tutorials are **not** bundled into the EXE.  They are
+separate downloads from the release page; when extracted next to the EXE,
+:func:`doc_path` finds them there.  FFmpeg is likewise expected to be a system
+installation (on ``PATH``, or pointed to by ``IMAGEIO_FFMPEG_EXE``); it is not
+shipped inside the EXE.
 """
 
 from __future__ import annotations
 
+import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
+
+#: Repository / release page used by the Help menu.
+REPO_URL = "https://github.com/istra711/VisualOpenEMS"
+RELEASES_URL = f"{REPO_URL}/releases/latest"
+
+#: FFmpeg download pages (the app never downloads or installs anything itself).
+FFMPEG_DOWNLOAD_URL = "https://ffmpeg.org/download.html"
+FFMPEG_WINDOWS_BUILD_URL = "https://www.gyan.dev/ffmpeg/builds/"
 
 
 def is_frozen() -> bool:
@@ -26,8 +38,15 @@ def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
+def install_dir() -> Path:
+    """Directory that contains the EXE (frozen) or the repository root."""
+    if is_frozen():
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[1]
+
+
 def app_root() -> Path:
-    """Root that contains app/, third_party/, examples/ and docs/ on disk."""
+    """Root that contains app/, third_party/ and examples/ on disk."""
     if is_frozen():
         meipass = getattr(sys, "_MEIPASS", None)
         if meipass:
@@ -36,28 +55,111 @@ def app_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def configure_imageio_ffmpeg() -> Path | None:
-    """Point imageio-ffmpeg at the bundled ffmpeg binary in a frozen build.
+def docs_dir() -> Path:
+    """Documentation folder next to the EXE (download) or in the repo."""
+    for base in (install_dir(), app_root()):
+        path = base / "docs"
+        if path.is_dir():
+            return path
+    return install_dir() / "docs"
 
-    ``imageio_ffmpeg`` locates its binary via ``pkg_resources``.  In a
-    PyInstaller onefile bundle that can be brittle; setting
-    ``IMAGEIO_FFMPEG_EXE`` makes ``get_ffmpeg_exe()`` use the extracted data
-    file directly.  No-op in a source checkout.
+
+def doc_path(rel: str) -> Path | None:
+    """Resolve a documentation file next to the EXE, then inside the bundle.
+
+    ``rel`` is relative to the installation folder (e.g. ``docs/ANLEITUNG_DE.md``
+    or ``README.md``).  Returns None when the separate docs download has not
+    been extracted (the Help menu then falls back to the online copy).
     """
-    import os
-
-    if not is_frozen():
-        return None
-    base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
-    candidates = sorted(
-        (base / "imageio_ffmpeg" / "binaries").glob("ffmpeg*.exe")
-    )
-    if not candidates:
-        candidates = sorted(base.glob("imageio_ffmpeg/binaries/ffmpeg*.exe"))
-    if candidates:
-        os.environ.setdefault("IMAGEIO_FFMPEG_EXE", str(candidates[0]))
-        return candidates[0]
+    rel_path = Path(rel)
+    for base in (install_dir(), app_root()):
+        path = base / rel_path
+        if path.is_file():
+            return path
     return None
+
+
+def _common_ffmpeg_paths() -> list[Path]:
+    """Typical Windows install locations for a system FFmpeg."""
+    env = os.environ
+    candidates = [Path(r"C:\ffmpeg\bin\ffmpeg.exe")]
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"):
+        root = env.get(var)
+        if root:
+            candidates.append(Path(root) / "ffmpeg" / "bin" / "ffmpeg.exe")
+    local = env.get("LOCALAPPDATA")
+    if local:
+        candidates.extend(
+            [
+                Path(local) / "Microsoft" / "WinGet" / "Links" / "ffmpeg.exe",
+                Path(local) / "Programs" / "ffmpeg" / "bin" / "ffmpeg.exe",
+            ]
+        )
+    program_data = env.get("ProgramData")
+    if program_data:
+        candidates.append(
+            Path(program_data) / "chocolatey" / "bin" / "ffmpeg.exe"
+        )
+    profile = env.get("USERPROFILE")
+    if profile:
+        candidates.append(
+            Path(profile) / "scoop" / "shims" / "ffmpeg.exe"
+        )
+    return candidates
+
+
+def find_system_ffmpeg() -> Path | None:
+    """Locate a system FFmpeg without using the imageio-ffmpeg package binary.
+
+    Order: ``IMAGEIO_FFMPEG_EXE`` (explicit override), ``PATH`` and the usual
+    Windows install folders.  Returns None when FFmpeg is not installed.
+    """
+    override = os.environ.get("IMAGEIO_FFMPEG_EXE", "").strip()
+    if override:
+        path = Path(override)
+        if path.is_file():
+            return path
+
+    found = shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
+    if found:
+        path = Path(found)
+        if path.is_file():
+            return path
+
+    for path in _common_ffmpeg_paths():
+        try:
+            if path.is_file():
+                return path
+        except OSError:
+            continue
+    return None
+
+
+def configure_imageio_ffmpeg() -> Path | None:
+    """Point imageio-ffmpeg at the system FFmpeg and return its path.
+
+    ``imageio_ffmpeg`` normally uses its own packaged binary; setting
+    ``IMAGEIO_FFMPEG_EXE`` makes :func:`imageio_ffmpeg.get_ffmpeg_exe` use the
+    system installation instead.  Returns None when FFmpeg is missing, so the
+    caller can show the install/download warning.
+    """
+    ffmpeg = find_system_ffmpeg()
+    if ffmpeg is not None:
+        os.environ["IMAGEIO_FFMPEG_EXE"] = str(ffmpeg)
+    return ffmpeg
+
+
+def ffmpeg_install_hint() -> str:
+    """Plain-text hint (CLI/diagnostics) for a missing system FFmpeg."""
+    return (
+        "MP4 export requires FFmpeg, but it was not found on this system.\n"
+        "Install FFmpeg and make sure ffmpeg.exe is on PATH, or set\n"
+        "IMAGEIO_FFMPEG_EXE to the ffmpeg.exe path.\n\n"
+        f"Download:      {FFMPEG_DOWNLOAD_URL}\n"
+        f"Windows build: {FFMPEG_WINDOWS_BUILD_URL}\n"
+        "Quick install: winget install Gyan.FFmpeg\n\n"
+        "GIF export works without FFmpeg."
+    )
 
 
 def default_work_dir() -> Path:

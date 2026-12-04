@@ -825,8 +825,8 @@ class VtkFieldViewer(QWidget):
             "Choose MP4 or animated GIF, output resolution, fps/duration and\n"
             "a start/end frame range. The current 3D settings (representation,\n"
             "array, colour range, axes, camera) are used for every frame.\n"
-            "MP4 needs imageio-ffmpeg; GIF only needs Pillow (256 colours, can\n"
-            "get large for long series)."
+            "MP4 needs a system FFmpeg (ffmpeg.exe on PATH); GIF only needs\n"
+            "Pillow (256 colours, can get large for long series)."
         )
         self.btn_video.setEnabled(False)  # needs a loaded time series
         self.btn_video.clicked.connect(self._on_export_video)
@@ -5026,22 +5026,24 @@ class VtkFieldViewer(QWidget):
                     )
                     return None
             else:
-                # The EXE bundles imageio-ffmpeg; a source checkout may not
-                # have it (install it once or point IMAGEIO_FFMPEG_EXE at an
-                # ffmpeg.exe).  GIF export never needs ffmpeg.
+                # FFmpeg is a system installation (PATH or IMAGEIO_FFMPEG_EXE),
+                # not bundled in the EXE.  GIF export never needs it.
                 from app.paths import configure_imageio_ffmpeg
+                from app.ui.ffmpeg_warning import show_missing_ffmpeg
 
-                configure_imageio_ffmpeg()
+                if configure_imageio_ffmpeg() is None:
+                    show_missing_ffmpeg(self, "Save video")
+                    return None
                 try:
                     import imageio_ffmpeg  # noqa: F401
                 except ImportError:
                     QMessageBox.warning(
                         self,
                         "Save video",
-                        "MP4 export needs imageio-ffmpeg, which is missing from "
-                        "this build.\n\n"
-                        "Install it once with:  pip install imageio-ffmpeg\n"
-                        "or use 'Export GIF…' (no ffmpeg required).",
+                        "The imageio-ffmpeg Python package is missing from this "
+                        "build, so MP4 export cannot use the system FFmpeg.\n\n"
+                        "Use 'Export GIF…' (no FFmpeg required) or install a "
+                        "build that includes the imageio-ffmpeg module.",
                     )
                     return None
                 try:

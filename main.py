@@ -22,13 +22,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 if "--check-ffmpeg" in sys.argv:
-    # Hidden post-build smoke test: prove that the bundled imageio-ffmpeg can
-    # be imported and that its ffmpeg binary is resolvable.  The windowed EXE
-    # has no console, so write the path to a file.
-    from app.paths import configure_imageio_ffmpeg
-
-    configure_imageio_ffmpeg()
-    import imageio_ffmpeg
+    # Hidden post-build check: FFmpeg is a system installation now, so report
+    # whether it is resolvable through imageio-ffmpeg.  The windowed EXE has no
+    # console, so write the result to a file.  Exit code 2 means "not installed"
+    # (the app then shows the download warning on MP4 export).
+    from app.paths import configure_imageio_ffmpeg, ffmpeg_install_hint
 
     args = sys.argv[sys.argv.index("--check-ffmpeg") + 1 :]
     out = (
@@ -36,7 +34,20 @@ if "--check-ffmpeg" in sys.argv:
         if args and not args[0].startswith("-")
         else Path(sys.executable).with_suffix(".ffmpeg.txt")
     )
-    out.write_text(imageio_ffmpeg.get_ffmpeg_exe(), encoding="utf-8")
+    ffmpeg = configure_imageio_ffmpeg()
+    if ffmpeg is None:
+        out.write_text("MISSING\n" + ffmpeg_install_hint(), encoding="utf-8")
+        raise SystemExit(2)
+    try:
+        import imageio_ffmpeg
+
+        resolved = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception as e:  # noqa: BLE001 - diagnostic only
+        out.write_text(
+            f"FAILED to use {ffmpeg}\n{e!r}\n", encoding="utf-8"
+        )
+        raise SystemExit(3)
+    out.write_text(f"{ffmpeg}\nresolved: {resolved}\n", encoding="utf-8")
     raise SystemExit(0)
 
 if "--check-sparams" in sys.argv:
