@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.11] - 2026-12-04
+
+### Changed
+
+- **New taskbar and window icon from the openEMS logo.** The old icon was
+  mostly empty space, so the wordmark shrank to an unreadable smudge at
+  taskbar size. The new multi-size icon fills the tile: 16–32 px use the wave
+  symbol alone, while 48–256 px show the full `openEMS` wordmark.
+- The app now sets a stable Windows AppUserModelID, so the taskbar groups and
+  identifies VisualopenEMS correctly instead of using a generic identity.
+- Added `assets/openems_logo.png` (the supplied logo) and regenerated
+  `assets/app_icon.ico`/`.png`. `tools_svg_to_ico.py` renders every size from
+  the vector source and uses the compact wave symbol for small sizes.
+
 ## [0.13.10] - 2026-12-04
 
 ### Fixed
@@ -3426,7 +3440,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.10...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.11...HEAD
+[0.13.11]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.11
 [0.13.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.10
 [0.13.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.9
 [0.13.8]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.8

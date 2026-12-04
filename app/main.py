@@ -33,6 +33,20 @@ def project_arg(argv: list[str] | None = None) -> Path | None:
     return None
 
 
+def _set_windows_app_id() -> None:
+    """Give the taskbar a stable app identity (not the Python/EXE default)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "istra711.VisualopenEMS"
+        )
+    except Exception:  # noqa: BLE001 - never block startup
+        pass
+
+
 def main() -> int:
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
@@ -41,6 +55,7 @@ def main() -> int:
     from app.ui.main_window import MainWindow
     from app.settings import AppSettings
 
+    _set_windows_app_id()
     app = QApplication(sys.argv)
     app.setApplicationName("VisualopenEMS")
     # window/taskbar icon (same asset PyInstaller embeds as the EXE icon)
@@ -49,6 +64,7 @@ def main() -> int:
         app.setWindowIcon(QIcon(str(icon_path)))
     settings = AppSettings.load()
     win = MainWindow(settings)
+    win.setWindowIcon(app.windowIcon())
     win.show()
     # optional: "python main.py <project.json>" (or the EXE with a project file)
     start = project_arg()
