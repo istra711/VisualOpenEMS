@@ -4,6 +4,9 @@ Usage (with the simulation Python that has all dependencies installed):
 
     python build_exe.py
 
+The build runs the release gate first (pytest + critical GUI smokes). Set
+``VISUALOPENEMS_SKIP_CHECK=1`` for a quick local build without the gate.
+
 Output: dist/VisualopenEMS.exe  (windowed, single file)
 
 The bundle contains the GUI (PySide6, matplotlib, numpy, scipy, h5py,
@@ -30,6 +33,7 @@ defaults to the repository work/ folder (changeable in Settings).
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -209,6 +213,26 @@ exe = EXE(
 
 
 def main() -> int:
+    skip_check = os.environ.get("VISUALOPENEMS_SKIP_CHECK", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    if not skip_check:
+        print("Running release checks (pytest + critical GUI smokes) …")
+        check = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "tools" / "release_check.py"),
+                "--skip-exe",
+            ],
+            cwd=ROOT,
+        )
+        if check.returncode != 0:
+            print("Release checks failed — build aborted.")
+            print("Set VISUALOPENEMS_SKIP_CHECK=1 to build without the gate.")
+            return 1
+
     try:
         import PyInstaller.__main__ as pyi
     except ImportError:
