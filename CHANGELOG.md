@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.7] - 2026-12-04
+
+### Fixed
+
+- **The plot canvas now always matches the live tab size.** Qt can deliver the
+  final resize after the first draw (tab switch, log hide/show, maximize), which
+  left the axes at the previous smaller size with large empty margins. The
+  viewer now re-applies the canvas size and `tight_layout` on show, after
+  maximize and on tab entry.
+- **First visit always fits.** The first Mesh Viewer visit calls the home/fit
+  view in addition to auto-maximizing, so a stale wide zoom cannot make the
+  mesh small.
+
+### Added
+
+- **1:1 / Fill toggle.** `1:1` (default) keeps mesh cells square; `Fill`
+  stretches the slice over the full plot area and uses the horizontal space
+  that equal aspect leaves empty.
+
 ## [0.13.6] - 2026-12-04
 
 ### Changed
@@ -3360,7 +3379,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.6...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.7...HEAD
+[0.13.7]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.7
 [0.13.6]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.6
 [0.13.5]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.5
 [0.13.4]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.4

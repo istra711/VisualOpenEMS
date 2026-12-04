@@ -18,7 +18,7 @@ import types
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QTimer, Qt, Signal
 from PySide6.QtGui import QActionGroup, QBrush, QColor, QCursor
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QSplitter,
     QTabWidget,
@@ -368,6 +369,9 @@ class ResponsiveCanvas(FigureCanvas):
             self.setParent(parent)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumSize(360, 240)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -520,6 +524,9 @@ class MeshGeometryViewer(QWidget):
 
     def __init__(self, work_dir: Path | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         self.work_dir = Path(work_dir) if work_dir else None
         self.project_name = "Untitled"
         self._csx = None
@@ -577,6 +584,8 @@ class MeshGeometryViewer(QWidget):
         self._port_marker: tuple[str, float, float] | None = None
         #: fit the next CSX instead of restoring an older zoom (project change)
         self._fit_next = False
+        #: keep equal x/y scaling (square cells); Fill uses the whole plot box
+        self._equal_aspect = True
         self._build_ui()
 
     # ------------------------------------------------------------------ UI
@@ -659,6 +668,13 @@ class MeshGeometryViewer(QWidget):
             "Hide the log panel and give the Mesh Viewer the full window\n"
             "height. Click Restore (or leave the tab) to bring it back."
         )
+        self.btn_aspect = QPushButton("1:1")
+        self.btn_aspect.setCheckable(True)
+        self.btn_aspect.setChecked(True)
+        self.btn_aspect.setToolTip(
+            "Keep equal x/y scaling so mesh cells stay square (default).\n"
+            "Uncheck (Fill) to stretch the slice over the full plot area."
+        )
         self.btn_popout = QPushButton("Pop-out…")
         self.btn_popout.setToolTip(
             "Show the mesh viewer in a large (maximized) window."
@@ -678,6 +694,7 @@ class MeshGeometryViewer(QWidget):
             bar.addWidget(w)
         bar.addStretch(1)
         bar.addWidget(self.btn_fit)
+        bar.addWidget(self.btn_aspect)
         bar.addWidget(self.btn_maximize)
         bar.addWidget(self.btn_popout)
         self.lbl_project = QLabel("Project: Untitled")
@@ -714,14 +731,23 @@ class MeshGeometryViewer(QWidget):
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
         self.plot_tabs = QTabWidget()
+        self.plot_tabs.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         # Permanent host widgets — canvases/toolbars are recreated on each set_csx
         # to avoid stale matplotlib/Qt state after openEMS runs in-process.
         self.slice_host = QWidget()
+        self.slice_host.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         self.slice_layout = QVBoxLayout(self.slice_host)
         self.slice_layout.setContentsMargins(0, 0, 0, 0)
         self.plot_tabs.addTab(self.slice_host, "Slice / Overview")
 
         self.cells_host = QWidget()
+        self.cells_host.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         self.cells_layout = QVBoxLayout(self.cells_host)
         self.cells_layout.setContentsMargins(0, 0, 0, 0)
         self.plot_tabs.addTab(self.cells_host, "Cell sizes")
@@ -755,6 +781,7 @@ class MeshGeometryViewer(QWidget):
         self.chk_ports.toggled.connect(self._redraw)
         self.chk_nf2ff.toggled.connect(self._redraw)
         self.btn_fit.clicked.connect(self.home_view)
+        self.btn_aspect.toggled.connect(self._set_equal_aspect)
         self.btn_maximize.clicked.connect(self._on_toggle_maximize)
         self.btn_appcsxcad.clicked.connect(self._on_open_appcsxcad)
         self.btn_export_xml.clicked.connect(self._on_export_xml)
@@ -1758,6 +1785,32 @@ class MeshGeometryViewer(QWidget):
         self.home_view()
         return True
 
+    def sync_canvas(self) -> None:
+        """Force the figures to the live canvas size after a layout change.
+
+        Qt sometimes delivers the final resize after the first draw (tab
+        switch, log hide/show, maximize).  Without this the axes can keep the
+        size of the previous, smaller layout and leave large empty margins.
+        """
+        for canvas in (self.canvas_slice, self.canvas_cells):
+            if canvas is None:
+                continue
+            try:
+                fig = canvas.figure
+                dpi = float(fig.dpi) or 100.0
+                width = max(canvas.width(), 360) / dpi
+                height = max(canvas.height(), 240) / dpi
+                fig.set_size_inches(width, height, forward=False)
+                canvas._tight_rect = None
+                fig.tight_layout()
+                canvas.draw_idle()
+            except Exception as e:  # noqa: BLE001 - never block the viewer
+                print(f"mesh viewer canvas sync failed: {e}")
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        QTimer.singleShot(0, self.sync_canvas)
+
     def home_view(self) -> None:
         """Reset zoom/pan of the current viewer (toolbar home, menu, dblclick)."""
         # _redraw() deliberately preserves the old axes limits for the same
@@ -2123,6 +2176,13 @@ class MeshGeometryViewer(QWidget):
                 self._slider_mods = mods
                 self._update_plane_info()
         return super().eventFilter(obj, event)
+
+    def _set_equal_aspect(self, on: bool) -> None:
+        """Toggle square mesh cells (1:1) vs. stretching to fill the plot."""
+        self._equal_aspect = bool(on)
+        self.btn_aspect.setText("1:1" if on else "Fill")
+        self._redraw()
+        self.sync_canvas()
 
     def _on_toggle_maximize(self) -> None:
         """Ask the main window to hide/show the log panel for a taller plot."""
@@ -4750,7 +4810,9 @@ class MeshGeometryViewer(QWidget):
             f"{view} slice @ {normal}={plane:.4g} mm{note}{sel}",
             color="red" if outside else "black",
         )
-        ax.set_aspect("equal", adjustable="datalim")
+        ax.set_aspect(
+            "equal" if self._equal_aspect else "auto", adjustable="datalim"
+        )
         ax.grid(True, alpha=0.25)
         # unique legend entries
         handles, labels = ax.get_legend_handles_labels()
@@ -4904,7 +4966,9 @@ class MeshGeometryViewer(QWidget):
             ax.set_xlabel("xyz"[ia] + " [mm]")
             ax.set_ylabel("xyz"[ib] + " [mm]")
             ax.set_title(f"{name} projection")
-            ax.set_aspect("equal", adjustable="datalim")
+            ax.set_aspect(
+                "equal" if self._equal_aspect else "auto", adjustable="datalim"
+            )
             ax.grid(True, alpha=0.25)
 
         # 4th subplot: mesh stats text

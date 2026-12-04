@@ -2566,20 +2566,26 @@ class MainWindow(QMainWindow):
         # opening the Mesh Viewer shows the last mesh (recorded or generated)
         if _index == getattr(self, "mesh_viewer_tab_index", -1):
             self._ensure_mesh_viewer_content()
+            first_visit = not getattr(self, "_mesh_viewer_auto_max_done", False)
             try:
-                self.mesh_viewer.fit_if_stale()
+                # The first visit always fits; later visits only correct a
+                # view that is far larger than the mesh domain.
+                if first_visit:
+                    self.mesh_viewer.home_view()
+                else:
+                    self.mesh_viewer.fit_if_stale()
             except Exception as e:  # noqa: BLE001 - viewer must not block tabs
                 print("mesh viewer auto-fit failed:", e)
             # First visit in this session: hide the log and give the plot the
             # full window height automatically.  Restore (or leaving the tab)
             # returns to the normal layout; later visits stay as chosen.
-            if (
-                not getattr(self, "_mesh_viewer_auto_max_done", False)
-                and not getattr(self, "_mesh_viewer_maximized", False)
-            ):
+            if first_visit and not getattr(self, "_mesh_viewer_maximized", False):
                 self._mesh_viewer_auto_max_done = True
                 if self.btn_log_toggle.isChecked():
                     self.toggle_mesh_viewer_maximized()
+            # Let Qt finish the splitter/tab layout, then force the figures to
+            # the final canvas size (avoids stale axes margins after maximize).
+            QTimer.singleShot(0, self.mesh_viewer.sync_canvas)
         # opening the Antenna tab shows the current project's pattern; an
         # already loaded pattern keeps its dBi window, view, radius mode and
         # marker visibility untouched across tab switches
@@ -2969,6 +2975,8 @@ class MainWindow(QMainWindow):
             viewer.btn_maximize.setText(
                 "Restore" if self._mesh_viewer_maximized else "Maximize"
             )
+            # The splitter size settles after this call; sync the figure then.
+            QTimer.singleShot(0, viewer.sync_canvas)
         return self._mesh_viewer_maximized
 
     def _toggle_autoscroll(self, checked: bool) -> None:
