@@ -3861,11 +3861,15 @@ class MainWindow(QMainWindow):
             names.extend(n)
             if label:
                 labels.append(label)
+        # A real single-row click focuses the slice on the object's middle so
+        # a trace that does not cross the current plane becomes visible.  A
+        # programmatic tree rebuild re-selects the old row and must NOT move
+        # the plane (the user may be working at a different height).
         self._highlight_in_viewer(
             boxes,
             names,
             ", ".join(labels),
-            focus=False,
+            focus=not self._tree_rebuilding and len(items) == 1,
         )
 
     def _on_tree_item_clicked(self, item) -> None:

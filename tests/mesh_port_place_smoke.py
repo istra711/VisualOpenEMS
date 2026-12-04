@@ -107,10 +107,11 @@ def main() -> int:
     assert "[selected: Prim: gnd]" in v.fig_slice.axes[0].get_title(), (
         v.fig_slice.axes[0].get_title()
     )
-    # material picked in the Geometry tab highlights all its objects
+    # A material is not a scene object: picking one in the Geometry tab clears
+    # the viewer highlight instead of outlining every object of that material.
     win.mat_list.setCurrentRow(0)  # copper
     hl = v.highlight()
-    assert hl["label"] == "Mat: copper" and len(hl["boxes"]) == 2, hl
+    assert not hl["boxes"] and not hl["names"], hl
     # clearing the selection removes the highlight
     win.tree.clearSelection()
     assert not v.highlight()["boxes"] and not v.highlight()["names"], v.highlight()
