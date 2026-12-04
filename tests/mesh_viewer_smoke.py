@@ -988,7 +988,7 @@ def main() -> int:
             _ax.set_xlim(*_old_xlim)
         print("  geometry-edge snap sensitivity: OK")
 
-        # View switches are in the plot menu now; the second toolbar row is gone.
+        # View switches are in the plot menu now; only Pop-out stays visible.
         for _w in (
             viewer.chk_mesh,
             viewer.slider_mesh,
@@ -996,10 +996,11 @@ def main() -> int:
             viewer.chk_ports,
             viewer.chk_nf2ff,
             viewer.chk_editor,
-            viewer.btn_popout,
         ):
             assert _w.isHidden(), f"{_w} must not be in the viewer toolbar"
-        print("  view controls no longer in the toolbar: OK")
+        assert not viewer.btn_popout.isHidden(), "Pop-out button must stay visible"
+        assert not viewer.btn_fit.isHidden(), "Fit button must stay visible"
+        print("  view controls in the menu; visible Fit/Pop-out buttons: OK")
 
         # no mesh lines outside the domain
         _dr = viewer._domain_range("z")

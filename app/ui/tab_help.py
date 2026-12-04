@@ -186,8 +186,10 @@ Views (tabs inside the plot area)
 Navigation
   • Mouse wheel — zoom at cursor (works even without the toolbar zoom).
   • Double-click — reset / home view.
-  • Toolbar — matplotlib pan/zoom/home/save.
-  • Pop-out — open the viewer in a large separate window (1200×800).
+  • Toolbar — matplotlib pan/zoom/home/save; **Fit** resets zoom/pan, and
+    **Pop-out…** opens the viewer in a large **maximized** window.
+  • Project change — the next mesh is fitted automatically. A deliberate
+    zoom/pan survives a normal mesh rebuild; **Fit** resets it at any time.
   • Slice slider — move the cutting plane (normally snaps to the nearest mesh
     line on the slice axis). 2000 steps across the domain; hold **Ctrl** while
     dragging for 10× finer steps (20000) **and free positioning** (no snapping)
@@ -196,8 +198,9 @@ Navigation
     while Ctrl is held.
   - Right-click in the plot area: **Mesh grid**, **Grid strength**
     (opacity/line width), **Geometry**, **Ports**, **NF2FF**, **Mesh
-    editor** and **Pop-out viewer**. The viewer toolbar only keeps the
-    slice navigation (view, plane, plane slider).
+    editor** and **Pop-out viewer**. The toolbar keeps the slice navigation
+    (view, plane, plane slider) plus Fit/Pop-out; the legend sits inside the
+    plot so the mesh uses the full tab width.
   • Objects keep their real shape in every view: boxes as rectangles, cylinders
     as circles, and **polygons / extruded polylines with their own outline** — a
     hexagon patch stays a hexagon instead of turning into its bounding box. A

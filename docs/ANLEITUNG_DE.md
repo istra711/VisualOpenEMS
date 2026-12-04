@@ -866,7 +866,7 @@ bzw. nachdem der Solver gelaufen ist:
 
 ![Mesh-Viewer, XY-Schnitt in der Patch-Ebene](images/mesh_viewer.png)
 
-**Mesh-Viewer, XY-Schnitt bei z = 1,6 mm.** Das Gitter erscheint als Linien, die Geometrie als Flächen: 75-mm-Board (blau), Patch mit den beiden Treppen-Fasen (orange), Port (rot), NF2FF-Box (violett gestrichelt) und Rechen-Domain (schwarz gestrichelt). Man sieht, wie die Zellen über dem Patch feiner werden und nach außen auf die maximal erlaubte Zellgröße wachsen. Der Schieber neben „Plane" legt den Schnitt, „Mesh grid" blendet das Gitter, „Cell sizes" färbt die Zellgrößen, „Overview" zeigt die 3D-Ansicht. Rechtsklick auf eine markierte Zelle öffnet die Reparatur-Aktionen aus §6.1.
+**Mesh-Viewer, XY-Schnitt bei z = 1,6 mm.** Das Gitter erscheint als Linien, die Geometrie als Flächen: 75-mm-Board (blau), Patch mit den beiden Treppen-Fasen (orange), Port (rot), NF2FF-Box (violett gestrichelt) und Rechen-Domain (schwarz gestrichelt). Man sieht, wie die Zellen über dem Patch feiner werden und nach außen auf die maximal erlaubte Zellgröße wachsen. Der Schieber neben „Plane" legt den Schnitt, „Mesh grid" blendet das Gitter, „Cell sizes" färbt die Zellgrößen, „Overview" zeigt die 3D-Ansicht. Rechtsklick auf eine markierte Zelle öffnet die Reparatur-Aktionen aus §6.1. Der Plot nutzt die volle Tab-Breite (Legende im Bild); **Fit** setzt Zoom/Pan zurück, **Pop-out…** öffnet ein maximiertes eigenes Fenster. Beim Projektwechsel wird automatisch eingepasst, ein bewusster Zoom bleibt beim Mesh-Rebuild erhalten.
 
 ---
 

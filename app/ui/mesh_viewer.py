@@ -575,6 +575,8 @@ class MeshGeometryViewer(QWidget):
         self._slider_mods = Qt.KeyboardModifier.NoModifier
         #: (slice key "XY"/"XZ"/"YZ", x, y) of the unconfirmed placement
         self._port_marker: tuple[str, float, float] | None = None
+        #: fit the next CSX instead of restoring an older zoom (project change)
+        self._fit_next = False
         self._build_ui()
 
     # ------------------------------------------------------------------ UI
@@ -648,8 +650,14 @@ class MeshGeometryViewer(QWidget):
         )
         self.btn_appcsxcad = QPushButton("Open in AppCSXCAD (3D)…")
         self.btn_export_xml = QPushButton("Export CSX XML…")
+        self.btn_fit = QPushButton("Fit")
+        self.btn_fit.setToolTip(
+            "Fit the mesh and domain into the plot (reset zoom and pan)."
+        )
         self.btn_popout = QPushButton("Pop-out…")
-        self.btn_popout.setToolTip("Show the mesh viewer in a separate window.")
+        self.btn_popout.setToolTip(
+            "Show the mesh viewer in a large (maximized) window."
+        )
 
         # Two rows: as one line this bar was ~2040 px wide and thereby set the
         # minimum width of the whole main window - the Project/Geometry splitter
@@ -664,6 +672,8 @@ class MeshGeometryViewer(QWidget):
         ):
             bar.addWidget(w)
         bar.addStretch(1)
+        bar.addWidget(self.btn_fit)
+        bar.addWidget(self.btn_popout)
         self.lbl_project = QLabel("Project: Untitled")
         self.lbl_project.setToolTip("Currently open VisualopenEMS project")
         _pf = self.lbl_project.font()
@@ -683,7 +693,6 @@ class MeshGeometryViewer(QWidget):
             self.chk_ports,
             self.chk_nf2ff,
             self.chk_editor,
-            self.btn_popout,
         ):
             w.hide()
 
@@ -739,6 +748,7 @@ class MeshGeometryViewer(QWidget):
         self.chk_geom.toggled.connect(self._redraw)
         self.chk_ports.toggled.connect(self._redraw)
         self.chk_nf2ff.toggled.connect(self._redraw)
+        self.btn_fit.clicked.connect(self.home_view)
         self.btn_appcsxcad.clicked.connect(self._on_open_appcsxcad)
         self.btn_export_xml.clicked.connect(self._on_export_xml)
         self.btn_popout.clicked.connect(self._on_popout)
@@ -2095,10 +2105,19 @@ class MeshGeometryViewer(QWidget):
         return super().eventFilter(obj, event)
 
     def _on_popout(self) -> None:
-        """Open a large detached window with the current scene."""
+        """Open a large, maximized detached window with the current scene."""
         dlg = QDialog(self)
         dlg.setWindowTitle(f"Mesh Viewer — {self.project_name}")
-        dlg.resize(1200, 800)
+        screen = self.screen()
+        if screen is None:
+            from PySide6.QtWidgets import QApplication
+
+            screen = QApplication.primaryScreen()
+        if screen is not None:
+            geo = screen.availableGeometry()
+            dlg.resize(int(geo.width() * 0.92), int(geo.height() * 0.90))
+        else:
+            dlg.resize(1600, 1000)
         lay = QVBoxLayout(dlg)
         host = MeshGeometryViewer(work_dir=self.work_dir, parent=dlg)
         host.set_project_name(self.project_name)
@@ -2116,6 +2135,7 @@ class MeshGeometryViewer(QWidget):
         # copy live CSX into the pop-out viewer
         if self._csx is not None:
             host.set_csx(self._csx)
+        dlg.showMaximized()
         dlg.exec()
 
     def _recreate_canvases(self) -> None:
@@ -2178,8 +2198,16 @@ class MeshGeometryViewer(QWidget):
         across the canvas rebuild (used by the automatic background mesh
         rebuild so an edit does not reset what the user is looking at).
         """
-        state = self._capture_view_state() if keep_view else None
+        state = (
+            self._capture_view_state()
+            if keep_view and not self._fit_next
+            else None
+        )
         self._csx = csx
+        if state is not None and self._view_is_stale(state, csx):
+            # Old zoom from a much larger/different project: fit this mesh.
+            state = None
+        self._fit_next = False
         # a freshly built CSX already carries the current boundary/air margin
         self._domain_override = None
         try:
@@ -2202,6 +2230,31 @@ class MeshGeometryViewer(QWidget):
             "slice": self._figure_limits(self.fig_slice),
             "cells": self._figure_limits(self.fig_cells),
         }
+
+    @staticmethod
+    def _view_is_stale(state: dict, csx) -> bool:
+        """True when a saved zoom is much larger than the new mesh domain.
+
+        A view carried over from another project can shrink a small antenna to
+        a dot in a huge empty plot.  Keep normal zoom/pan, but drop a view that
+        is more than 3x wider or taller than the new domain.
+        """
+        if not state or csx is None:
+            return False
+        try:
+            area = get_sim_area(csx)
+            if area is None:
+                return False
+            (x0, x1), (y0, y1) = state["slice"][0]
+            view_x = abs(float(x1) - float(x0))
+            view_y = abs(float(y1) - float(y0))
+            dom_x = abs(float(area[1][0]) - float(area[0][0]))
+            dom_y = abs(float(area[1][1]) - float(area[0][1]))
+        except (KeyError, IndexError, TypeError, ValueError):
+            return False
+        if min(view_x, view_y, dom_x, dom_y) <= 0.0:
+            return False
+        return view_x > 3.0 * dom_x or view_y > 3.0 * dom_y
 
     def _restore_view_state(self, state: dict) -> None:
         """Re-apply a :meth:`_capture_view_state` snapshot after set_csx()."""
@@ -2235,8 +2288,13 @@ class MeshGeometryViewer(QWidget):
                 c.draw_idle()
 
     def set_project_name(self, name: str) -> None:
-        """Show the current project name in this viewer."""
-        self.project_name = str(name or "").strip() or "Untitled"
+        """Show the current project name and fit the view on a project change."""
+        new_name = str(name or "").strip() or "Untitled"
+        if new_name != self.project_name:
+            # A zoom/pan from the previous project is meaningless here.
+            self._fit_next = True
+            self._drawn_view = None
+        self.project_name = new_name
         if hasattr(self, "lbl_project"):
             self.lbl_project.setText(f"Project: {self.project_name}")
 
@@ -4670,23 +4728,18 @@ class MeshGeometryViewer(QWidget):
             if key and key not in seen:
                 seen[key] = h
         if seen:
-            # Legend outside the axes: grouped entries stay readable without
-            # covering any geometry.  The reserved strip is derived from the
-            # longest label so the plot keeps as much area as possible.
-            longest = max(len(str(name)) for name in seen)
-            fig_w = max(4.0, float(self.fig_slice.get_size_inches()[0]))
-            reserve_in = 0.85 + 0.065 * longest
-            right = min(0.92, max(0.60, 1.0 - reserve_in / fig_w))
-            self.canvas_slice._tight_rect = (0.0, 0.0, right, 1.0)
-            self.fig_slice.tight_layout(rect=self.canvas_slice._tight_rect)
+            # Legend inside the axes.  With equal data aspect an outside legend
+            # reserves a wide strip and shrinks the mesh plot, especially for
+            # wide planes (the old code could leave a third of the view empty).
+            self.canvas_slice._tight_rect = None
+            self.fig_slice.tight_layout()
             ax.legend(
                 seen.values(),
                 seen.keys(),
-                loc="upper left",
-                bbox_to_anchor=(1.01, 1.0),
+                loc="upper right",
                 fontsize=8,
-                borderaxespad=0.0,
-                framealpha=0.95,
+                borderaxespad=0.4,
+                framealpha=0.92,
             )
         else:
             self.canvas_slice._tight_rect = None

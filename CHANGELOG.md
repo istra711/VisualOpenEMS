@@ -5,6 +5,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.4] - 2026-12-04
+
+### Fixed
+
+- **Mesh Viewer used only part of the tab width.** The legend is now inside
+  the axes instead of reserving a wide strip on the right. On wide slice
+  planes the plotted mesh is roughly four times larger (e.g. 1415 px instead
+  of 1090 px usable axes width in a 1540 px tab) and the empty right area is
+  gone.
+- **Stale zoom after a project change.** A view carried over from a larger
+  project could shrink the new mesh to a dot in an empty plot. A project
+  change now auto-fits the next mesh; a deliberate zoom/pan still survives a
+  normal mesh rebuild. A view more than 3× larger than the new domain is
+  discarded.
+- **Visible Fit / Pop-out controls.** The Mesh Viewer toolbar now shows **Fit**
+  (reset zoom/pan) next to **Pop-out…**, which opens a maximized window instead
+  of the old fixed 1200×800 dialog. The right-click menu keeps both actions.
+
+### Documentation
+
+- In-app Mesh Viewer help and both user guides describe Fit, Pop-out and the
+  auto-fit behaviour.
+
 ## [0.13.3] - 2026-12-04
 
 ### Added
@@ -3308,7 +3331,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.3...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.4...HEAD
+[0.13.4]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.4
 [0.13.3]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.3
 [0.13.2]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.2
 [0.13.1]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.1
