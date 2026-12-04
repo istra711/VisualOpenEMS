@@ -1002,11 +1002,15 @@ def main() -> int:
         assert not viewer.btn_fit.isHidden(), "Fit button must stay visible"
         assert not viewer.btn_maximize.isHidden(), "Maximize button must stay visible"
         assert not viewer.btn_aspect.isHidden(), "1:1/Fill button must stay visible"
-        viewer.btn_aspect.click()
+        assert viewer.btn_aspect.text() == "Fill"
         assert viewer.fig_slice.axes[0].get_aspect() == "auto"
         viewer.btn_aspect.click()
+        assert viewer.btn_aspect.text() == "1:1"
         assert viewer.fig_slice.axes[0].get_aspect() == 1.0
-        print("  view controls in the menu; Fit/1:1/Maximize/Pop-out: OK")
+        viewer.btn_aspect.click()
+        assert viewer.btn_aspect.text() == "Fill"
+        assert viewer.fig_slice.axes[0].get_aspect() == "auto"
+        print("  view controls in the menu; Fit/Fill-1:1/Maximize/Pop-out: OK")
 
         # no mesh lines outside the domain
         _dr = viewer._domain_range("z")

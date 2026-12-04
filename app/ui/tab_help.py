@@ -187,8 +187,8 @@ Navigation
   • Mouse wheel — zoom at cursor (works even without the toolbar zoom).
   • Double-click — reset / home view.
   • Toolbar — matplotlib pan/zoom/home/save; **Fit** resets zoom/pan,
-    **1:1/Fill** keeps square mesh cells (default) or stretches the slice over
-    the full plot area, **Maximize** hides the log panel for the full window
+    **Fill** (default) stretches the slice over the full plot area; **1:1**
+    keeps square mesh cells. **Maximize** hides the log panel for the full window
     height (Restore or leaving the tab brings it back), and **Pop-out…** opens
     a **maximized** separate window. The **first** Mesh Viewer visit in a
     session maximizes automatically; later visits keep the layout you chose.

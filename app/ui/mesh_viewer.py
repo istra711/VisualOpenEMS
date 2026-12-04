@@ -584,8 +584,9 @@ class MeshGeometryViewer(QWidget):
         self._port_marker: tuple[str, float, float] | None = None
         #: fit the next CSX instead of restoring an older zoom (project change)
         self._fit_next = False
-        #: keep equal x/y scaling (square cells); Fill uses the whole plot box
-        self._equal_aspect = True
+        #: Fill uses the whole plot box (default, like the S-param viewer);
+        #: 1:1 keeps x/y equal so mesh cells stay square.
+        self._equal_aspect = False
         self._build_ui()
 
     # ------------------------------------------------------------------ UI
@@ -668,12 +669,13 @@ class MeshGeometryViewer(QWidget):
             "Hide the log panel and give the Mesh Viewer the full window\n"
             "height. Click Restore (or leave the tab) to bring it back."
         )
-        self.btn_aspect = QPushButton("1:1")
+        self.btn_aspect = QPushButton("Fill")
         self.btn_aspect.setCheckable(True)
-        self.btn_aspect.setChecked(True)
+        self.btn_aspect.setChecked(False)
         self.btn_aspect.setToolTip(
-            "Keep equal x/y scaling so mesh cells stay square (default).\n"
-            "Uncheck (Fill) to stretch the slice over the full plot area."
+            "Fill: stretch the slice over the full plot area (default, like the\n"
+            "S-parameter viewer). 1:1: keep equal x/y scaling so mesh cells\n"
+            "stay square."
         )
         self.btn_popout = QPushButton("Pop-out…")
         self.btn_popout.setToolTip(
@@ -767,7 +769,8 @@ class MeshGeometryViewer(QWidget):
         self.toolbar_cells = None
         self._recreate_canvases()
 
-        split.setSizes([1000, 330])
+        # The editor starts hidden: never reserve its 330 px until it is shown.
+        split.setSizes([1000, 0])
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
 
@@ -909,14 +912,21 @@ class MeshGeometryViewer(QWidget):
             self.set_port_mode(False)
         if self._editor_panel is not None:
             self._editor_panel.setVisible(bool(checked))
-        if checked and self._split is not None:
-            self._split.setSizes([1000, 330])
+        if self._split is not None:
+            total = max(self._split.width(), 1)
+            if checked:
+                self._split.setSizes([max(total - 330, 200), 330])
+            else:
+                # Hidden panels must give their width back immediately; Qt
+                # otherwise keeps a blank 330 px column until the next resize.
+                self._split.setSizes([total, 0])
         if checked:
             self._refresh_editor()
             self._refresh_gap_button()
         else:
             # leaving the editor also drops the line selection/highlight
             self.clear_line_selection()
+        QTimer.singleShot(0, self._fit_plot_area)
 
     def _on_editor_selection(self, *_args) -> None:
         """Remember the highlighted line(s) so the slice can emphasise them."""
@@ -1785,6 +1795,14 @@ class MeshGeometryViewer(QWidget):
         self.home_view()
         return True
 
+    def _fit_plot_area(self) -> None:
+        """Give a hidden Mesh-editor panel's space back to the plot."""
+        if self._split is not None:
+            total = max(self._split.width(), 1)
+            if self._editor_panel is None or not self._editor_panel.isVisible():
+                self._split.setSizes([total, 0])
+        self.sync_canvas()
+
     def sync_canvas(self) -> None:
         """Force the figures to the live canvas size after a layout change.
 
@@ -1809,7 +1827,7 @@ class MeshGeometryViewer(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().showEvent(event)
-        QTimer.singleShot(0, self.sync_canvas)
+        QTimer.singleShot(0, self._fit_plot_area)
 
     def home_view(self) -> None:
         """Reset zoom/pan of the current viewer (toolbar home, menu, dblclick)."""
@@ -2181,7 +2199,9 @@ class MeshGeometryViewer(QWidget):
         """Toggle square mesh cells (1:1) vs. stretching to fill the plot."""
         self._equal_aspect = bool(on)
         self.btn_aspect.setText("1:1" if on else "Fill")
-        self._redraw()
+        # Re-fit so the chosen aspect uses the whole plot box: keeping the old
+        # equal-aspect x margins would leave the mesh small even in Fill mode.
+        self.home_view()
         self.sync_canvas()
 
     def _on_toggle_maximize(self) -> None:

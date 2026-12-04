@@ -360,6 +360,20 @@ class MainWindow(QMainWindow):
         avail = self._screen_avail()
         if self.width() > avail.width() or self.height() > avail.height():
             self._fit_default(avail)
+        QTimer.singleShot(0, self._fit_log_splitter)
+
+    def _fit_log_splitter(self) -> None:
+        """A hidden log panel must not keep its old height in the splitter."""
+        if not hasattr(self, "right_split") or not hasattr(self, "log_panel"):
+            return
+        if self.log_panel.isVisible():
+            return
+        total = self.right_split.height()
+        if total > 0:
+            self.right_split.setSizes([total, 0])
+            viewer = getattr(self, "mesh_viewer", None)
+            if viewer is not None:
+                QTimer.singleShot(0, viewer.sync_canvas)
 
     def _project_signature(self) -> str | None:
         """Serialise the project state used to detect unsaved changes."""
@@ -866,9 +880,8 @@ class MainWindow(QMainWindow):
         # Mesh Viewer tab — full-size interactive slice / cell-size plots
         from app.ui.mesh_viewer import MeshGeometryViewer
 
-        viewer_tab = QWidget()
-        viewer_layout = QVBoxLayout(viewer_tab)
-        viewer_layout.setContentsMargins(0, 0, 0, 0)
+        # The viewer itself is the tab page: a wrapper layout could keep it at
+        # its size hint and leave an empty strip around it.
         self.mesh_viewer = MeshGeometryViewer(work_dir=self.settings.work_path())
         self.mesh_viewer.set_colors(getattr(self.settings, "mesh_viewer_colors", None))
         self.mesh_viewer.set_critical_threshold(
@@ -888,8 +901,7 @@ class MainWindow(QMainWindow):
         self.mesh_viewer.snap_sensitivity_changed.connect(
             self._on_mesh_snap_sensitivity_changed
         )
-        viewer_layout.addWidget(self.mesh_viewer, 1)
-        self.mesh_viewer_tab_index = tabs.addTab(viewer_tab, "Mesh Viewer")
+        self.mesh_viewer_tab_index = tabs.addTab(self.mesh_viewer, "Mesh Viewer")
 
         # 3D Design tab: read-only VTK inspection of geometry, ports and NF2FF.
         # It reuses the Field Viewer's VTK pane and exposes a small scene API
@@ -2585,6 +2597,7 @@ class MainWindow(QMainWindow):
                     self.toggle_mesh_viewer_maximized()
             # Let Qt finish the splitter/tab layout, then force the figures to
             # the final canvas size (avoids stale axes margins after maximize).
+            QTimer.singleShot(0, self._fit_log_splitter)
             QTimer.singleShot(0, self.mesh_viewer.sync_canvas)
         # opening the Antenna tab shows the current project's pattern; an
         # already loaded pattern keeps its dBi window, view, radius mode and
@@ -2936,6 +2949,7 @@ class MainWindow(QMainWindow):
             total = sum(sizes) if sizes else self.right_split.height()
             if total > 0:
                 self.right_split.setSizes([total, 0])
+            QTimer.singleShot(0, self._fit_log_splitter)
 
     def _set_log_visible_no_save(self, visible: bool) -> None:
         """Hide/show the log for a temporary maximized viewer (no settings write)."""
@@ -2976,6 +2990,7 @@ class MainWindow(QMainWindow):
                 "Restore" if self._mesh_viewer_maximized else "Maximize"
             )
             # The splitter size settles after this call; sync the figure then.
+            QTimer.singleShot(0, self._fit_log_splitter)
             QTimer.singleShot(0, viewer.sync_canvas)
         return self._mesh_viewer_maximized
 

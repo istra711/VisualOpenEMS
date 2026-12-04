@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.8] - 2026-12-04
+
+### Fixed
+
+- **The Mesh Viewer is now the tab page itself.** The extra wrapper widget
+  could keep the viewer at its size hint and leave an empty strip to the right
+  or below. A direct tab page always gets the full client area.
+- **Hidden splitter panels release their space.** The hidden Mesh editor no
+  longer keeps a blank 330 px column, and a hidden log panel no longer keeps its
+  old height. Both are forced to `[full, 0]` after tab entry, maximize and show.
+- **Fill is now the default slice scaling** (like the S-Parameter viewer):
+  the mesh fills the whole plot rectangle. **1:1** remains available for
+  undistorted, square mesh cells. Switching the mode re-fits the view so the
+  chosen scaling really uses the available area.
+- Canvas size/`tight_layout` sync, first-visit fit and auto-maximize on first
+  visit remain active.
+
 ## [0.13.7] - 2026-12-04
 
 ### Fixed
@@ -3379,7 +3396,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.7...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.8...HEAD
+[0.13.8]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.8
 [0.13.7]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.7
 [0.13.6]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.6
 [0.13.5]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.5
