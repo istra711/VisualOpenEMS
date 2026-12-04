@@ -130,6 +130,8 @@ class MainWindow(QMainWindow):
         self.project = Project.new_default("untitled")
         self.primitives: list[dict] = []
         self.runner = SimulationRunner(settings, app_root=APP_ROOT)
+        #: one-shot new-project hint when 0.37 is available but 0.36 is active
+        self._engine_hint_shown = False
         self._current_file_path: Path | None = None
         # signature of the project state the Mesh Viewer's CSX was built from
         self._mesh_sig: str | None = None
@@ -2036,6 +2038,14 @@ class MainWindow(QMainWindow):
 
         tmenu = bar.addMenu("&Settings")
         add_action(tmenu, "Settings\u2026", btn=self.btn_settings)
+        add_action(
+            tmenu,
+            "Simulation engine\u2026",
+            slot=self._on_engine_settings,
+            tip="Show the active openEMS/CSXCAD engine, detect a faster 0.37 "
+            "installation and switch both paths together; 0.0.36 remains the "
+            "fallback",
+        )
         add_action(
             tmenu,
             "Viewer settings\u2026",
@@ -4948,6 +4958,7 @@ class MainWindow(QMainWindow):
         self._reset_status_bar()
         self._update_run_actions()
         self._log("New project created (generic — not patch-specific)")
+        self._log_engine_hint()
 
     def _on_open(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -12205,6 +12216,144 @@ class MainWindow(QMainWindow):
             f"3D mesh={options['design_mesh_color']})"
         )
 
+    def _log_engine_hint(self) -> None:
+        """One new-project hint when 0.37 is installed but 0.36 is active."""
+        if getattr(self, "_engine_hint_shown", False):
+            return
+        try:
+            from app.simulation.engine import engine_state
+
+            state = engine_state(
+                self.settings.openems_root, self.settings.simulation_python
+            )
+            if not state.can_switch or state.install_037 is None:
+                return
+            self._engine_hint_shown = True
+            self._log(
+                "Engine hint: openEMS 0.37 is available at "
+                f"{state.install_037.root} (1.7–2.1× faster in the "
+                "patch/Wilkinson/Hairpin benchmarks); current engine is "
+                "openEMS 0.0.36. Use Settings → Simulation engine… to switch "
+                "both paths together. 0.0.36 remains the fallback."
+            )
+        except Exception as e:  # noqa: BLE001 - hint must never block a project
+            print("engine hint failed:", e)
+
+    def _on_engine_settings(self) -> None:
+        """Small engine dialog: active engine, 0.37 detection and one-click use."""
+        from app.simulation.engine import engine_state, find_openems_037
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Simulation engine")
+        dlg.resize(660, 430)
+        lay = QVBoxLayout(dlg)
+
+        title = QLabel("<b>OpenEMS simulation engine</b>")
+        lay.addWidget(title)
+
+        active = QLabel()
+        active.setWordWrap(True)
+        active.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lay.addWidget(active)
+
+        rec = QLabel()
+        rec.setWordWrap(True)
+        rec.setStyleSheet("color: #1b5e20;")
+        lay.addWidget(rec)
+
+        detected = QLabel()
+        detected.setWordWrap(True)
+        detected.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lay.addWidget(detected)
+
+        note = QLabel(
+            "Both paths must belong to the same installation. Switching affects "
+            "the next Run Simulation; project files, geometry and results are "
+            "unchanged. openEMS 0.0.36 remains the fallback."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #555;")
+        lay.addWidget(note)
+
+        def refresh() -> None:
+            st = engine_state(
+                self.settings.openems_root, self.settings.simulation_python
+            )
+            active.setText(
+                f"<b>Active:</b> {st.active_label}<br>"
+                f"Python: {self.settings.simulation_python or '(empty)'}<br>"
+                f"openEMS root: {self.settings.openems_root or '(empty)'}"
+            )
+            rec.setText(st.recommendation())
+            if st.install_037 is not None:
+                detected.setText(
+                    f"<b>Detected 0.37:</b> {st.install_037.root}<br>"
+                    f"Python: {st.install_037.python}"
+                )
+            else:
+                detected.setText(
+                    "No openEMS 0.37 installation detected. Set both paths "
+                    "manually under Settings → Settings… → Paths."
+                )
+            btn_use.setEnabled(st.can_switch)
+            btn_use.setToolTip(
+                "openEMS 0.37 is already active."
+                if st.active_kind == "0.37"
+                else (
+                    "Set Simulation Python and openEMS root to the detected "
+                    "0.37 installation."
+                    if st.install_037 is not None
+                    else "No 0.37 installation was detected."
+                )
+            )
+
+        def use_037() -> None:
+            install = find_openems_037(self.settings.openems_root)
+            if install is None:
+                QMessageBox.information(
+                    self,
+                    "Simulation engine",
+                    "No openEMS 0.37 installation was detected.\n\n"
+                    "Set Simulation Python and openEMS root manually under "
+                    "Settings → Settings… → Paths.",
+                )
+                return
+            self.settings.simulation_python = str(install.python)
+            self.settings.openems_root = str(install.root)
+            self.settings.save()
+            self.runner = SimulationRunner(self.settings, app_root=APP_ROOT)
+            self._engine_hint_shown = True
+            self._log(
+                "Simulation engine switched to openEMS 0.37: "
+                f"{install.root} / {install.python}"
+            )
+            refresh()
+
+        row = QHBoxLayout()
+        btn_use = QPushButton("Use detected openEMS 0.37")
+        btn_use.clicked.connect(use_037)
+        row.addWidget(btn_use)
+        btn_check = QPushButton("Check environment…")
+        btn_check.setToolTip(
+            "Import openEMS/CSXCAD with the current settings and report "
+            "Python, openEMS and CSXCAD versions and module paths."
+        )
+        btn_check.clicked.connect(
+            lambda: self._check_simulation_environment(
+                self.settings.simulation_python, self.settings.openems_root
+            )
+        )
+        row.addWidget(btn_check)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+
+        refresh()
+        dlg.exec()
+
     def _check_simulation_environment(
         self, python_path: str, openems_root: str
     ) -> None:
@@ -12339,6 +12488,23 @@ class MainWindow(QMainWindow):
                 "not look like the same environment. Both paths in Settings → "
                 "Paths must belong to the same installation."
             )
+        from app.simulation.engine import engine_state
+
+        state = engine_state(openems_root, python_path, near_root=openems_root)
+        if ver.startswith("0.37"):
+            msg += "\n\nActive engine: openEMS 0.37 (recommended)."
+        elif state.install_037 is not None:
+            msg += (
+                "\n\nRecommended upgrade: openEMS 0.37 is available at "
+                f"{state.install_037.root} (1.7–2.1× faster in the "
+                "patch/Wilkinson/Hairpin benchmarks). Switch Simulation Python "
+                "and openEMS root together; 0.0.36 remains the fallback."
+            )
+        else:
+            msg += (
+                "\n\nopenEMS 0.37 was not detected; openEMS 0.0.36 remains "
+                "supported."
+            )
         QMessageBox.information(self, "Simulation environment", msg)
 
     def _on_settings(self) -> None:
@@ -12356,7 +12522,7 @@ class MainWindow(QMainWindow):
 
         dlg = QDialog(self)
         dlg.setWindowTitle("Settings")
-        dlg.resize(500, 640)
+        dlg.resize(520, 690)
         geo = self._dialog_geometry("settings_main")
         if geo is not None:
             dlg.restoreGeometry(geo)
@@ -12386,6 +12552,21 @@ class MainWindow(QMainWindow):
             )
         )
         form.addRow("", btn_check_env)
+        btn_engine = QPushButton("Simulation engine…")
+        btn_engine.setToolTip(
+            "Show the active openEMS/CSXCAD engine, detect a faster 0.37 "
+            "installation and switch both paths together."
+        )
+
+        def _open_engine_dialog() -> None:
+            self._on_engine_settings()
+            # The engine dialog saves immediately; reflect that in the path
+            # fields so a later Save cannot overwrite the new 0.37 paths.
+            e_py.setText(self.settings.simulation_python)
+            e_oe.setText(self.settings.openems_root)
+
+        btn_engine.clicked.connect(_open_engine_dialog)
+        form.addRow("", btn_engine)
         root.addLayout(form)
 
         # --- Port defaults (FreeCAD import + Add Port seed) ---

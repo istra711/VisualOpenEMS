@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.14] - 2026-12-04
+
+### Added
+
+- **Simulation engine detection and 0.37 recommendation.** Settings →
+  **Simulation engine…** shows the active openEMS engine, detects a nearby
+  0.37 installation (root + `venv313` Python) and can switch both paths with
+  one click. **0.0.36 remains the fallback**; existing projects are unchanged.
+- **Environment check** now names the active engine and recommends 0.37 when it
+  is available, with the measured speedup and the fallback note.
+- **New-project hint:** when 0.37 is installed but 0.36 is active, the log
+  points to the switch once per session.
+- **`docs/P0-ENGINE-COMPARISON.md`:** patch, Wilkinson, Hairpin and Horn
+  results (0.37 vs 0.0.36), including the limits of the comparison.
+- **`tests/test_engine_detection.py`:** path-based detection and recommendation
+  tests; the release gate now covers the new module.
+
 ## [0.13.13] - 2026-12-04
 
 ### Added
@@ -3471,7 +3488,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.13...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.14...HEAD
+[0.13.14]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.14
 [0.13.13]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.13
 [0.13.12]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.12
 [0.13.11]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.11
