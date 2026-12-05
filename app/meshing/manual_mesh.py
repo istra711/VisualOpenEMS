@@ -23,6 +23,10 @@ import numpy as np
 
 _AXIS_NAME = ("x", "y", "z")
 _TOL = 1e-6
+#: A manual line within this fraction of the requested minimum cell size is
+#: treated as the same edge as an auto line and *moves* that line to the exact
+#: manual coordinate instead of adding a second, nearly coincident line.
+_NEAR_FRACTION = 0.9
 
 
 def _coords(d: Any, name: str) -> list[float]:
@@ -53,7 +57,11 @@ def _local_cell(lines: np.ndarray, c: float) -> float:
 
 
 def apply_lines_axis(
-    lines: Any, add: list[float], rem: list[float]
+    lines: Any,
+    add: list[float],
+    rem: list[float],
+    *,
+    min_cellsize: float = 0.0,
 ) -> tuple[np.ndarray, dict]:
     """Apply the add/remove overrides to one axis' grid lines (pure).
 
@@ -61,6 +69,14 @@ def apply_lines_axis(
     :func:`apply_manual_mesh_lines`. Removals drop the line NEAREST the stored
     coordinate within a local-cell tolerance; removals with no target are
     reported in ``stats["missed"]``.
+
+    A manual line that lands within ``0.9 * min_cellsize`` of an *auto* line is
+    the same physical edge: the auto line is moved to the exact manual
+    coordinate (``stats["replaced"]``) instead of inserting a second line. This
+    is what keeps presets with explicit metal-edge lines from producing
+    micro-cells (e.g. 0.0011 mm) when easyMesh's smoothed grid is a hair off.
+    An existing *manual* line is never moved this way, so genuine tiny gaps
+    between two manual lines survive.
     """
     lines = np.asarray(lines, dtype=float)
     removed = 0
@@ -85,14 +101,30 @@ def apply_lines_axis(
     lo = float(np.min(lines)) if lines.size else None
     hi = float(np.max(lines)) if lines.size else None
     added = 0
+    replaced = 0
     outside: list[float] = []
+    manual_mask = np.zeros(lines.size, dtype=bool)
+    near_tol = max(_TOL, _NEAR_FRACTION * float(min_cellsize))
     for c in add:
         if lines.size and (c < lo - _TOL or c > hi + _TOL):
             outside.append(c)
             continue
-        if lines.size and float(np.min(np.abs(lines - c))) <= _TOL:
-            continue
+        if lines.size:
+            j = int(np.argmin(np.abs(lines - c)))
+            dist = abs(float(lines[j]) - c)
+            if dist <= _TOL:
+                # Already on the grid, but remember it as manual: a later
+                # manual line must not move this shared edge away.
+                manual_mask[j] = True
+                continue
+            if dist <= near_tol and not manual_mask[j]:
+                # The auto line is the same edge, just a rounding step away.
+                lines[j] = c
+                manual_mask[j] = True
+                replaced += 1
+                continue
         lines = np.append(lines, c)
+        manual_mask = np.append(manual_mask, True)
         added += 1
     # The CSXCAD grid must be sorted ascending: appending manual lines to a
     # sorted auto grid would otherwise leave the in-memory grid unsorted (the
@@ -101,6 +133,7 @@ def apply_lines_axis(
     return lines, {
         "added": added,
         "removed": removed,
+        "replaced": replaced,
         "missed": missed,
         "outside": outside,
         "drift": drift,
@@ -114,7 +147,8 @@ def apply_manual_mesh_lines(
 
     Returns, per axis that changed, a dict::
 
-        {"removed": int, "added": int, "missed": [float, ...],
+        {"removed": int, "added": int, "replaced": int,
+         "missed": [float, ...],
          "drift": float}   # largest distance between a stored removal and the
                            # auto line it actually hit (drawing units)
 
@@ -131,15 +165,25 @@ def apply_manual_mesh_lines(
 
     grid = CSX.GetGrid()
     stats: dict[str, dict] = {}
+    min_cellsize = float(getattr(mesh, "min_cellsize", 0.0) or 0.0)
     for d, name in enumerate(_AXIS_NAME):
         lines = np.asarray(grid.GetLines(d), dtype=float)
         drop = _coords(rem, name)
         added_c = _coords(add, name)
         if lines.size == 0 and not added_c:
             continue
-        new_lines, s = apply_lines_axis(lines, added_c, drop)
-        if s["added"] or s["removed"]:
+        new_lines, s = apply_lines_axis(
+            lines, added_c, drop, min_cellsize=min_cellsize
+        )
+        if s["added"] or s["removed"] or s["replaced"]:
             grid.SetLines(d, [float(v) for v in new_lines])
-        if s["added"] or s["removed"] or s["missed"]:
+        if (
+            s["added"]
+            or s["removed"]
+            or s["replaced"]
+            or s["missed"]
+        ):
             stats[name] = s
     return stats
+
+

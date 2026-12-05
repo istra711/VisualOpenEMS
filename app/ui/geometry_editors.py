@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.models.project import DumpDef, GeomAssignment, MaterialDef, PortDef
+from app.models.port_width import lumped_port_direction_error
 from app.models.variables import (
     VariableError,
     evaluate_expression,
@@ -533,6 +534,11 @@ class PortDialog(_NarrowDialog):
             ),
             expressions=expressions,
         )
+        error = lumped_port_direction_error(self.result_port)
+        if error and bool(self.result_port.active):
+            self.result_port = None
+            QMessageBox.warning(self, "Port", error)
+            return
         self.accept()
 
 

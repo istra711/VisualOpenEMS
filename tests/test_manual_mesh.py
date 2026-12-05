@@ -99,6 +99,60 @@ def test_remove_then_add_same_coord():
     assert _lines(csx, 0).count(2.0) == 1
 
 
+def test_near_duplicate_auto_line_is_moved_to_manual_coordinate():
+    # easyMesh's smoothed line can sit ~1 µm off the exact metal edge.  The
+    # manual edge must MOVE that line, not add a second one (micro-cell).
+    csx = _csx()
+    g = csx.GetGrid()
+    g.SetLines(0, [-30.0, -1.0005, 0.0, 1.0005, 30.0])
+    mesh = SimpleNamespace(
+        manual_mesh_lines={"x": [1.0]},
+        min_cellsize=0.105,
+    )
+    stats = apply_manual_mesh_lines(csx, mesh)
+    assert stats["x"]["replaced"] == 1
+    assert stats["x"]["added"] == 0
+    lines = _lines(csx, 0)
+    assert 1.0 in lines
+    assert 1.0005 not in lines
+
+
+def test_two_manual_lines_keep_a_genuine_tiny_gap():
+    # A manual line is never moved onto another manual line: a deliberately
+    # tiny gap between two manual lines must survive.
+    csx = _csx()
+    g = csx.GetGrid()
+    g.SetLines(0, [-30.0, 0.0, 30.0])
+    mesh = SimpleNamespace(
+        manual_mesh_lines={"x": [0.0002, 0.0008]},
+        min_cellsize=0.105,
+    )
+    stats = apply_manual_mesh_lines(csx, mesh)
+    lines = _lines(csx, 0)
+    assert 0.0002 in lines
+    assert 0.0008 in lines
+    assert stats["x"]["replaced"] == 1
+    assert stats["x"]["added"] == 1
+
+
+def test_exact_auto_match_is_marked_manual():
+    # A manual line that already exists on the grid must not be moved away by
+    # the next manual line of the same edge pair.
+    csx = _csx()
+    g = csx.GetGrid()
+    g.SetLines(0, [-30.0, 1.0, 30.0])
+    mesh = SimpleNamespace(
+        manual_mesh_lines={"x": [1.0, 1.05]},
+        min_cellsize=0.105,
+    )
+    stats = apply_manual_mesh_lines(csx, mesh)
+    lines = _lines(csx, 0)
+    assert 1.0 in lines
+    assert 1.05 in lines
+    assert stats["x"]["replaced"] == 0
+    assert stats["x"]["added"] == 1
+
+
 def test_cylindrical_is_skipped():
     csx = _csx()
     mesh = SimpleNamespace(manual_mesh_lines={"x": [5.0]})

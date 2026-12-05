@@ -19,6 +19,7 @@ from typing import Callable
 
 from app.csxcad_builder.quantize import f32 as _f32
 from app.csxcad_builder.quantize import inflate_sheet_box, zero_extent_axes
+from app.models.port_width import lumped_port_direction_error
 
 
 @dataclass
@@ -398,6 +399,11 @@ def build_mesh_and_validate(
             except Exception as e:  # noqa: BLE001
                 _log(f"circ_waveguide port preview failed: {e}")
         else:
+            # openEMS raises a bare "start and stop may not be identical in
+            # excitation direction"; name the port and axis instead.
+            error = lumped_port_direction_error(port, start=start, stop=stop)
+            if error:
+                raise ValueError(error)
             FDTD.AddLumpedPort(
                 idx,
                 port.resistance,
@@ -564,7 +570,14 @@ def build_mesh_and_validate(
             lines.append("Manual mesh lines (Mesh Editor):")
             for _k in sorted(manual):
                 _s = manual[_k]
-                lines.append(f"  {_k}: +{_s['added']} / -{_s['removed']}")
+                _extra = (
+                    f", {_s['replaced']} snapped"
+                    if _s.get("replaced")
+                    else ""
+                )
+                lines.append(
+                    f"  {_k}: +{_s['added']} / -{_s['removed']}{_extra}"
+                )
                 if _s.get("drift", 0.0) > 0.0:
                     lines.append(
                         f"    (removal snapped by up to {_s['drift']:.4g} to the nearest line)"

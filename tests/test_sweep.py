@@ -40,6 +40,7 @@ def test_port_phase_sweep_plans_one_run_per_phase(tmp_path):
             name="p1",
             start=[0, 0, 0],
             stop=[0, 0, 1],
+            direction="z",
             excite_port=True,
         )
     ]

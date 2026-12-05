@@ -183,3 +183,41 @@ def metal_name_at_port(
     if found:
         return min(found)[1]
     return candidates[0][1] if len(candidates) == 1 else ""
+
+
+def lumped_port_direction_error(
+    port: Any,
+    *,
+    start: Any = None,
+    stop: Any = None,
+    tolerance: float = 1e-12,
+) -> str | None:
+    """Clear message for a lumped port with no length along its excitation axis.
+
+    openEMS' ``AddLumpedPort`` rejects such a port with a bare
+    ``LumpedPort: start and stop may not be identical in excitation
+    direction``.  Checking here lets the Port dialog, the mesh build and the
+    run-script generator name the port and the axis instead.  ``None`` means
+    the port is not lumped or has a usable length (other validation covers
+    missing/invalid coordinates).  ``start``/``stop`` may be passed explicitly
+    (e.g. the float32-rounded coordinates openEMS actually receives).
+    """
+    if str(_field(port, "type", "")) != "lumped":
+        return None
+    start = _as_vec3(_field(port, "start") if start is None else start)
+    stop = _as_vec3(_field(port, "stop") if stop is None else stop)
+    if start is None or stop is None:
+        return None
+    letter = str(_field(port, "direction", "z") or "z").strip().lower()
+    if letter not in AXES:
+        letter = "z"
+    index = AXES.index(letter)
+    if abs(stop[index] - start[index]) > max(0.0, float(tolerance)):
+        return None
+    name = str(_field(port, "name", "") or "?")
+    return (
+        f"Lumped port '{name}' has no length along its excitation direction "
+        f"{letter.upper()} (Start and Stop are both {start[index]:.6g}); "
+        f"move Start or Stop along {letter.upper()} or choose another "
+        "Direction so openEMS can excite the port."
+    )

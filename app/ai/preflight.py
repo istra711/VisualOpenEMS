@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.models.project import Project
+from app.models.port_width import lumped_port_direction_error
 from app.models.variables import (
     resolve_dump,
     resolve_nf2ff,
@@ -303,6 +304,10 @@ def preflight(project: Project, primitives: list[dict] | None = None) -> Preflig
             continue
         if max(abs(stop[i] - start[i]) for i in range(3)) <= 1e-12:
             report.add("error", "port_geometry", f"port '{name}' has zero length")
+        else:
+            direction_error = lumped_port_direction_error(resolved_port)
+            if direction_error:
+                report.add("error", "port_geometry", direction_error)
         if float(getattr(resolved_port, "resistance", 0.0) or 0.0) <= 0:
             report.add("warning", "port_resistance", f"port '{name}' has non-positive resistance")
         phase = float(getattr(resolved_port, "excite_phase_deg", 0.0) or 0.0)

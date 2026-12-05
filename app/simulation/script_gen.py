@@ -6,7 +6,9 @@ import json
 import os
 from pathlib import Path
 
+from app.csxcad_builder.quantize import f32
 from app.models.project import Project
+from app.models.port_width import lumped_port_direction_error
 from app.platform_tools import default_freecad_cmd
 
 
@@ -144,6 +146,19 @@ def generate_run_script(
                 f"circ_waveguide port '{port.name}': mode {_mode!r} is not a "
                 "four-character TE mode (e.g. TE11)"
             )
+    # openEMS rejects a lumped port whose Start/Stop are identical along the
+    # excitation axis.  Check the float32 coordinates the run will actually use
+    # so the user gets the port name and axis instead of a bare openEMS error.
+    for port in project.ports:
+        if port.type != "lumped" or not bool(getattr(port, "active", True)):
+            continue
+        error = lumped_port_direction_error(
+            port,
+            start=[f32(x) for x in port.start],
+            stop=[f32(x) for x in port.stop],
+        )
+        if error:
+            raise ValueError(error)
     # Keep paths absolute (no symlink resolution): openEMS asserts
     # os.getcwd() == os.path.realpath(sim_path) after chdir().
     project_path = Path(os.path.abspath(os.fspath(project_path)))
