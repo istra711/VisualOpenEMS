@@ -56,6 +56,20 @@ def test_explicit_reference_is_forwarded(tmp_path):
     assert port.calls == [73.0]
 
 
+def test_msl_port_uses_its_resistance_as_reference(tmp_path):
+    class _MslDef(_FakeDef):
+        type = "msl"
+        resistance = 73.0
+
+    freqs, port, inc, ref = _table()
+    sp.compute_sparams_from_ports(
+        tmp_path, [(_MslDef("m1", True), port)], freqs
+    )
+    # an MSL port is terminated with Feed_R = its resistance; the S-params
+    # must be referenced to that value, not the numerically extracted Z_ref
+    assert port.calls == [73.0]
+
+
 def test_export_sparams_accepts_reference_z0(tmp_path):
     freqs, port, inc, ref = _table()
     table = sp.compute_sparams_from_ports(

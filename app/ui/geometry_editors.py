@@ -512,7 +512,8 @@ class PortDialog(_NarrowDialog):
             self.lbl_hint.setText(
                 "MSL: <b>line direction</b> runs along the trace; "
                 "<b>substrate direction</b> goes through the substrate "
-                "(normally Z)."
+                "(normally Z). The port terminates the line with its "
+                "resistance (Feed_R, normally 50 Ω)."
             )
             tip = "MSL uses the line and substrate directions below."
         else:

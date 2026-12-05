@@ -977,6 +977,11 @@ def main() -> int:
             stop,
             prop_dir,
             exc_dir,
+            # An MSL port is a measurement plane, not a termination.  Without a
+            # matched feed the line ends open at the port and reflects almost
+            # everything (S11 ~ 0 dB, passivity > 1).  Feed_R terminates the
+            # line with the port's own resistance, like the lumped port.
+            Feed_R=float(getattr(port, "resistance", 50.0) or 50.0),
             excite=1.0 if port.excite_port else 0.0,
             priority=15,
             **_excitation_kwargs(port),

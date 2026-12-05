@@ -31,9 +31,9 @@ def compute_sparams_from_ports(
 
     ``ref_impedance`` is the S-parameter reference (normalisation) impedance.
     When ``None`` (default), openEMS uses each port's own resistance — the R
-    passed to ``AddLumpedPort`` — so a 73 Ω port yields a 73 Ω-referenced S11
-    (matching CST's port impedance). Passing an explicit value renormalises
-    every port to it.
+    passed to ``AddLumpedPort`` (or ``Feed_R`` for MSL) — so a 73 Ω port yields
+    a 73 Ω-referenced S11 (matching CST's port impedance). Passing an explicit
+    value renormalises every port to it.
     """
     sim_dir = Path(sim_dir)
     freqs = np.asarray(freqs, dtype=float)
@@ -44,13 +44,18 @@ def compute_sparams_from_ports(
     waves: list[tuple[int, str, np.ndarray, np.ndarray]] = []
     for idx, (port_def, pobj) in enumerate(port_objects, start=1):
         name = getattr(port_def, "name", None) or f"port_{getattr(pobj, 'number', idx)}"
+        _ref = ref_impedance
+        if _ref is None and str(getattr(port_def, "type", "")) in ("lumped", "msl"):
+            # Lumped and MSL ports are terminated/referenced by their own
+            # resistance.  For MSL this also matches AddMSLPort(Feed_R=...)
+            # instead of the numerically extracted line impedance.
+            _ref = float(getattr(port_def, "resistance", 50.0) or 50.0)
         try:
             try:
-                if ref_impedance is None:
-                    # let openEMS use the port's own R (the AddLumpedPort value)
+                if _ref is None:
                     pobj.CalcPort(str(sim_dir), freqs)
                 else:
-                    pobj.CalcPort(str(sim_dir), freqs, ref_impedance=ref_impedance)
+                    pobj.CalcPort(str(sim_dir), freqs, ref_impedance=_ref)
             except TypeError:
                 pobj.CalcPort(str(sim_dir), freqs)
             uf_ref = np.asarray(pobj.uf_ref, dtype=complex)

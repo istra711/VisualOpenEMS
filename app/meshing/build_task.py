@@ -487,6 +487,7 @@ def build_mesh_and_validate(
                 stop,
                 prop_dir,
                 exc_dir,
+                Feed_R=float(getattr(port, "resistance", 50.0) or 50.0),
                 excite=1.0 if port.excite_port else 0.0,
                 priority=15,
             )

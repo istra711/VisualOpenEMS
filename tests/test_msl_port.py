@@ -119,6 +119,9 @@ def test_generated_script_uses_metal_and_axes(tmp_path):
     # the strip metal (not the port resistance) is passed as metal_prop
     assert "AddMSLPort(\n            idx,\n            metal," in text
     assert "AddMSLPort(\n                idx,\n                port.resistance" not in text
+    # ... but the port resistance is the matched Feed_R termination: an MSL
+    # port is a measurement plane, not a termination
+    assert 'Feed_R=float(getattr(port, "resistance", 50.0) or 50.0)' in text
 
 
 def test_port_reverse_swaps_start_and_stop():
