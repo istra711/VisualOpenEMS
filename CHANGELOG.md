@@ -36,6 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A 20 mm coax line with a 3.38 dielectric now extracts 36.8 Ω instead of
   48.8 Ω (analytic ≈ 35.8 Ω), and the lines are protected from mesh repair.
 
+### Changed
+
+- **One port registry** (`app/models/port_specs.py`): the dialog, run-script
+  generator, mesh preview, capability probe and S-parameter extraction now read
+  the same per-type metadata (openEMS method, 0.37 flag, validator, axes,
+  reference impedance, dialog hints). `PortDef.options` is the additive bag for
+  future type-specific fields; existing named fields remain for project-file
+  compatibility.
+
 ## [0.13.19] - 2026-12-05
 
 ### Fixed

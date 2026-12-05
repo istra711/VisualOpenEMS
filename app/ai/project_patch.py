@@ -21,6 +21,7 @@ from app.models.project import (
     VariableDef,
 )
 from app.models.variables import validate_variable_name
+from app.models.port_specs import ALL_PORT_TYPES
 
 _ALLOWED_OPS = {
     "set",
@@ -52,18 +53,9 @@ _PRIMITIVE_KINDS = {
     "lumped",
 }
 _MATERIAL_KINDS = {"pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"}
-_PORT_TYPES = {
-    "lumped",
-    "msl",
-    "rect_waveguide",
-    "circ_waveguide",
-    "waveguide",
-    "coaxial",
-    "stripline",
-    "cpw",
-    "curve",
-    "probe",
-}
+
+
+_PORT_TYPES = set(ALL_PORT_TYPES)
 
 
 @dataclass(frozen=True)

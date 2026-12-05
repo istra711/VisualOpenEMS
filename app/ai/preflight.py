@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.models.port_specs import ALL_PORT_TYPES
 from app.models.project import Project
 from app.models.port_width import lumped_port_direction_error
 from app.models.variables import (
@@ -21,18 +22,7 @@ from app.models.variables import (
     resolve_variable_defs,
 )
 
-_ALLOWED_PORT_TYPES = {
-    "lumped",
-    "msl",
-    "rect_waveguide",
-    "circ_waveguide",
-    "waveguide",
-    "coaxial",
-    "stripline",
-    "cpw",
-    "curve",
-    "probe",
-}
+_ALLOWED_PORT_TYPES = set(ALL_PORT_TYPES)
 _METAL_KINDS = {"pec", "conducting_sheet"}
 _MATERIAL_KINDS = {"pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"}
 

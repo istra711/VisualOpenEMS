@@ -179,6 +179,10 @@ class PortDef:
     #: optionally wg_a/wg_b) fields. Keys use ``start.0``, ``stop.1``, ``wg_a``;
     #: values are strings or ``{"expr": ..., "scale": ...}`` for scaled fields.
     expressions: dict[str, Any] = field(default_factory=dict)
+    #: Additive bag for future type-specific parameters.  Existing named fields
+    #: stay for project-file compatibility; new port types should declare their
+    #: fields through ``app.models.port_specs`` and store values here.
+    options: dict[str, Any] = field(default_factory=dict)
 
     def oriented(
         self, start: list[float] | None = None, stop: list[float] | None = None

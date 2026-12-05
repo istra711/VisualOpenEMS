@@ -21,20 +21,16 @@ import sys
 from typing import Any
 
 
+from app.models.port_specs import PORT_SPECS
+
+
 #: Port type stored in ``Project.ports`` -> method on the FDTD object.
-#: ``circ_waveguide`` deliberately maps to the generic waveguide method: the
-#: GUI emulates the circular mode on 0.0.36, where AddCircWaveGuidePort does
-#: not exist.
+#: Derived from the single port registry so new ports cannot drift between the
+#: dialog, generator and capability probe.
 PORT_METHODS: dict[str, str] = {
-    "lumped": "AddLumpedPort",
-    "msl": "AddMSLPort",
-    "rect_waveguide": "AddRectWaveGuidePort",
-    "waveguide": "AddWaveGuidePort",
-    "circ_waveguide": "AddWaveGuidePort",
-    "coaxial": "AddCoaxialPort",
-    "stripline": "AddStripLinePort",
-    "cpw": "AddCPWPort",
-    "curve": "AddCurvePort",
+    kind: str(spec.method)
+    for kind, spec in PORT_SPECS.items()
+    if spec.method
 }
 
 #: Primitive kind stored in ``Project.primitives`` -> method on a CSX property.
@@ -61,7 +57,9 @@ _PRIMITIVE_ALWAYS_SUPPORTED = frozenset({"lumped", "stl"})
 
 #: Port types that only exist in openEMS >= 0.37.  Projects using one of these
 #: pay for the subprocess capability probe; everything else skips it.
-EXTENDED_PORT_TYPES = frozenset({"coaxial", "stripline", "cpw", "curve"})
+EXTENDED_PORT_TYPES = frozenset(
+    kind for kind, spec in PORT_SPECS.items() if spec.extended
+)
 
 #: Project primitive kinds that need a 0.37-only API.  MultiBox is emulated
 #: with ordinary boxes, so it is intentionally not listed here yet.

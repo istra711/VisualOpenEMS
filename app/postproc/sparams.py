@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from app.models.port_specs import reference_mode
+
 
 def compute_sparams_from_ports(
     sim_dir: Path | str,
@@ -45,10 +47,9 @@ def compute_sparams_from_ports(
     for idx, (port_def, pobj) in enumerate(port_objects, start=1):
         name = getattr(port_def, "name", None) or f"port_{getattr(pobj, 'number', idx)}"
         _ref = ref_impedance
-        if _ref is None and str(getattr(port_def, "type", "")) in ("lumped", "msl"):
-            # Lumped and MSL ports are terminated/referenced by their own
-            # resistance.  For MSL this also matches AddMSLPort(Feed_R=...)
-            # instead of the numerically extracted line impedance.
+        if _ref is None and reference_mode(getattr(port_def, "type", "")) == "resistance":
+            # Lumped, MSL and curve ports are terminated/referenced by their
+            # own resistance (AddLumpedPort R / AddMSLPort Feed_R / CurvePort R).
             _ref = float(getattr(port_def, "resistance", 50.0) or 50.0)
         try:
             try:

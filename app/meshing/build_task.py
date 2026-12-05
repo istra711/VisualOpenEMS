@@ -19,14 +19,7 @@ from typing import Callable
 
 from app.csxcad_builder.quantize import f32 as _f32
 from app.csxcad_builder.quantize import inflate_sheet_box, zero_extent_axes
-from app.models.port_coax import coaxial_port_error
-from app.models.port_lines import (
-    cpw_port_error,
-    curve_port_error,
-    resolve_cpw_axes,
-    resolve_stripline_axes,
-    stripline_port_error,
-)
+from app.models.port_specs import port_axes, validate_port
 from app.models.port_width import lumped_port_direction_error
 
 
@@ -549,7 +542,7 @@ def build_mesh_and_validate(
     # add. This is visual only; the generated script creates the real port.
     for idx, port, start, stop in (deferred_coax_ports if build_mesh else []):
         try:
-            error = coaxial_port_error(port, start=start, stop=stop)
+            error = validate_port(port, start=start, stop=stop)
             if error:
                 raise ValueError(error)
             b_start, b_stop = port.oriented(start, stop)
@@ -592,10 +585,10 @@ def build_mesh_and_validate(
     # probes and the actual port are created only in the generated script.
     for idx, port, start, stop in (deferred_strip_ports if build_mesh else []):
         try:
-            error = stripline_port_error(port, start=start, stop=stop)
+            error = validate_port(port, start=start, stop=stop)
             if error:
                 raise ValueError(error)
-            prop_dir, height_axis = resolve_stripline_axes(port, start, stop)
+            prop_dir, height_axis = port_axes(port, start, stop)
             b_start, b_stop = port.oriented(start, stop)
             metal_name = str(getattr(port, "metal", "") or "copper")
             _prop_for(metal_name).AddBox(
@@ -609,10 +602,10 @@ def build_mesh_and_validate(
             _log(f"Stripline port '{port.name}' preview failed: {e}")
     for idx, port, start, stop in (deferred_cpw_ports if build_mesh else []):
         try:
-            error = cpw_port_error(port, start=start, stop=stop)
+            error = validate_port(port, start=start, stop=stop)
             if error:
                 raise ValueError(error)
-            prop_dir, gap_axis = resolve_cpw_axes(port, start, stop)
+            prop_dir, gap_axis = port_axes(port, start, stop)
             b_start, b_stop = port.oriented(start, stop)
             metal_name = str(getattr(port, "metal", "") or "copper")
             _prop_for(metal_name).AddBox(
@@ -626,7 +619,7 @@ def build_mesh_and_validate(
             _log(f"CPW port '{port.name}' preview failed: {e}")
     for idx, port, start, stop in (deferred_curve_ports if build_mesh else []):
         try:
-            error = curve_port_error(port, start=start, stop=stop)
+            error = validate_port(port, start=start, stop=stop)
             if error:
                 raise ValueError(error)
             b_start, b_stop = port.oriented(start, stop)

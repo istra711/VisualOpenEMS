@@ -7,16 +7,8 @@ import os
 from pathlib import Path
 
 from app.csxcad_builder.quantize import f32
+from app.models.port_specs import validate_port
 from app.models.project import Project
-from app.models.port_coax import coaxial_port_error
-from app.models.port_lines import (
-    cpw_port_error,
-    curve_port_error,
-    resolve_cpw_axes,
-    resolve_stripline_axes,
-    stripline_port_error,
-)
-from app.models.port_width import lumped_port_direction_error
 from app.platform_tools import default_freecad_cmd
 
 
@@ -115,8 +107,8 @@ def generate_run_script(
     primitives: list[dict] | None = None,
 ) -> Path:
     """Write project_run.py + companion JSON files into work_dir."""
-    # Waveguide ports need a cross-section before anything is written: the
-    # generated script would otherwise fail only after the mesh build.
+    # Waveguide-port compatibility warnings (validation itself lives in the
+    # port registry below).
     for port in project.ports:
         if port.type != "rect_waveguide" or not bool(getattr(port, "active", True)):
             continue
@@ -132,67 +124,16 @@ def generate_run_script(
                     "port reads as isolated (see app/simulation/"
                     "openems_compat.py)."
                 )
-        if float(getattr(port, "wg_a", 0.0) or 0.0) <= 0.0 or float(
-            getattr(port, "wg_b", 0.0) or 0.0
-        ) <= 0.0:
-            raise ValueError(
-                f"rect_waveguide port '{port.name}': the waveguide width a and "
-                "height b must be > 0 - set them in the Port dialog "
-                "('Waveguide a' / 'Waveguide b')"
-            )
-    for port in project.ports:
-        if port.type != "circ_waveguide" or not bool(getattr(port, "active", True)):
-            continue
-        if float(getattr(port, "wg_radius", 0.0) or 0.0) <= 0.0:
-            raise ValueError(
-                f"circ_waveguide port '{port.name}': the waveguide radius must "
-                "be > 0 - set it in the Port dialog ('Waveguide radius')"
-            )
-        _mode = str(getattr(port, "wg_mode", "") or "TE11").strip().upper()
-        if len(_mode) != 4 or not _mode.startswith("TE"):
-            raise ValueError(
-                f"circ_waveguide port '{port.name}': mode {_mode!r} is not a "
-                "four-character TE mode (e.g. TE11)"
-            )
-    # openEMS rejects a lumped port whose Start/Stop are identical along the
-    # excitation axis.  Check the float32 coordinates the run will actually use
-    # so the user gets the port name and axis instead of a bare openEMS error.
-    for port in project.ports:
-        if port.type != "lumped" or not bool(getattr(port, "active", True)):
-            continue
-        error = lumped_port_direction_error(
-            port,
-            start=[f32(x) for x in port.start],
-            stop=[f32(x) for x in port.stop],
-        )
-        if error:
-            raise ValueError(error)
-    # Coaxial geometry is created by AddCoaxialPort itself; validate the
-    # radii/axis before the mesh is built so the user gets a named error.
-    for port in project.ports:
-        if port.type != "coaxial" or not bool(getattr(port, "active", True)):
-            continue
-        error = coaxial_port_error(
-            port,
-            start=[f32(x) for x in port.start],
-            stop=[f32(x) for x in port.stop],
-        )
-        if error:
-            raise ValueError(error)
-    # 0.37 line ports validate their axes/radii before the mesh is written.
+    # Validate every active port through the single registry, with the
+    # float32 coordinates the generated run will actually use.
     for port in project.ports:
         if not bool(getattr(port, "active", True)):
             continue
-        if port.type not in ("stripline", "cpw", "curve"):
-            continue
-        _start = [f32(x) for x in port.start]
-        _stop = [f32(x) for x in port.stop]
-        if port.type == "stripline":
-            error = stripline_port_error(port, start=_start, stop=_stop)
-        elif port.type == "cpw":
-            error = cpw_port_error(port, start=_start, stop=_stop)
-        else:
-            error = curve_port_error(port, start=_start, stop=_stop)
+        error = validate_port(
+            port,
+            start=[f32(x) for x in port.start],
+            stop=[f32(x) for x in port.stop],
+        )
         if error:
             raise ValueError(error)
     # Keep paths absolute (no symlink resolution): openEMS asserts
@@ -334,7 +275,7 @@ from app.csxcad_builder.quantize import (
 )
 from app.simulation.grid_dedupe import dedupe_grid_lines, get_domain_box
 from app.simulation.msl import extend_zero_propagation, resolve_msl_axes
-from app.models.port_lines import resolve_cpw_axes, resolve_stripline_axes
+from app.models.port_specs import port_axes, reference_mode
 from app.simulation.excitation import apply_excitation
 
 
@@ -1165,7 +1106,7 @@ def main() -> int:
                 "Settings -> Paths -> Simulation Python to the 0.37 environment "
                 "(or change the port type)."
             )
-        prop_dir, height_axis = resolve_stripline_axes(port, start, stop)
+        prop_dir, height_axis = port_axes(port, start, stop)
         b_start, b_stop = port.oriented(start, stop)
         metal_name = str(getattr(port, "metal", "") or "copper")
         metal = props.get(metal_name) or get_or_create_prop(
@@ -1197,7 +1138,7 @@ def main() -> int:
                 "Settings -> Paths -> Simulation Python to the 0.37 environment "
                 "(or change the port type)."
             )
-        prop_dir, gap_axis = resolve_cpw_axes(port, start, stop)
+        prop_dir, gap_axis = port_axes(port, start, stop)
         b_start, b_stop = port.oriented(start, stop)
         metal_name = str(getattr(port, "metal", "") or "copper")
         metal = props.get(metal_name) or get_or_create_prop(
@@ -1539,9 +1480,10 @@ def main() -> int:
             return 50.0
         _pdef, _pobj = _exc
         _ptype = str(getattr(_pdef, "type", ""))
-        if _ptype in ("lumped", "msl", "curve"):
+        _mode = reference_mode(_ptype)
+        if _mode == "resistance":
             return float(getattr(_pdef, "resistance", 50.0) or 50.0)
-        if _ptype in ("coaxial", "stripline", "cpw"):
+        if _mode == "extracted":
             _z = getattr(_pobj, "Z_ref", None)
             if _z is not None:
                 _arr = np.asarray(_z)

@@ -24,14 +24,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.models.port_specs import UI_PORT_TYPES, get_spec, validate_port
 from app.models.project import DumpDef, GeomAssignment, MaterialDef, PortDef
-from app.models.port_coax import coaxial_port_error
-from app.models.port_lines import (
-    cpw_port_error,
-    curve_port_error,
-    stripline_port_error,
-)
-from app.models.port_width import lumped_port_direction_error
 from app.models.variables import (
     VariableError,
     evaluate_expression,
@@ -48,16 +42,7 @@ from app.ui.variable_field import (
 )
 
 MATERIAL_KINDS = ["pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"]
-PORT_TYPES = [
-    "lumped",
-    "msl",
-    "rect_waveguide",
-    "circ_waveguide",
-    "coaxial",
-    "stripline",
-    "cpw",
-    "curve",
-]
+PORT_TYPES = list(UI_PORT_TYPES)
 DUMP_QTY = [
     "E", "H", "J", "Jtot", "D", "B",
     "SAR", "SAR1g", "SAR10g", "SARraw", "custom",
@@ -258,6 +243,7 @@ class PortDialog(_NarrowDialog):
         self._width_preview = width_preview
         p = port or PortDef(name="in1")
         self._expressions = dict(getattr(p, "expressions", {}) or {})
+        self._options = dict(getattr(p, "options", {}) or {})
         self.result_port: PortDef | None = None
         form = QFormLayout(self)
 
@@ -575,24 +561,14 @@ class PortDialog(_NarrowDialog):
 
     def _on_type_changed(self, kind: str) -> None:
         """Show only the fields that matter for the selected port type."""
-        kind = str(kind)
-        is_lumped = kind == "lumped"
-        is_msl = kind == "msl"
-        is_rect = kind == "rect_waveguide"
-        is_circ = kind == "circ_waveguide"
-        is_coax = kind == "coaxial"
-        is_strip = kind == "stripline"
-        is_cpw = kind == "cpw"
-        is_curve = kind == "curve"
-        is_line = is_strip or is_cpw
-        is_wg = is_rect or is_circ
-        self.cmb_width.setEnabled(is_lumped)
+        spec = get_spec(str(kind))
+        self.cmb_width.setEnabled(spec.show_lumped_width)
         form = self.layout()
         if isinstance(form, QFormLayout):
             for w in (self.spn_wg_a, self.spn_wg_b):
-                form.setRowVisible(w, is_rect)
+                form.setRowVisible(w, spec.show_rect_wg)
             for w in (self.spn_wg_radius, self.spn_wg_pol):
-                form.setRowVisible(w, is_circ)
+                form.setRowVisible(w, spec.show_circ_wg)
             for w in (
                 self.spn_coax_ri,
                 self.spn_coax_ro,
@@ -600,104 +576,27 @@ class PortDialog(_NarrowDialog):
                 self.cmb_coax_pec,
                 self.cmb_coax_dielectric,
             ):
-                form.setRowVisible(w, is_coax)
-            form.setRowVisible(self.spn_strip_height, is_strip)
-            form.setRowVisible(self.spn_cpw_gap, is_cpw)
-            form.setRowVisible(self.cmb_port_metal, is_line)
-            form.setRowVisible(self.cmb_wg_mode, is_wg)
-            # waveguide, coaxial and line ports use their analytic impedance
-            form.setRowVisible(
-                self.spn_r, not (is_wg or is_coax or is_line)
-            )
-            # only the direction fields of the selected port type
-            form.setRowVisible(
-                self.cmb_dir, not (is_msl or is_line or is_curve)
-            )
-            form.setRowVisible(self.cmb_width, is_lumped)
-            form.setRowVisible(self.cmb_prop, is_msl or is_line)
-            form.setRowVisible(self.cmb_exc, is_msl or is_line)
+                form.setRowVisible(w, spec.show_coax)
+            form.setRowVisible(self.spn_strip_height, spec.show_strip_height)
+            form.setRowVisible(self.spn_cpw_gap, spec.show_cpw_gap)
+            form.setRowVisible(self.cmb_port_metal, spec.show_metal)
+            form.setRowVisible(self.cmb_wg_mode, spec.show_wg_mode)
+            form.setRowVisible(self.spn_r, spec.show_resistance)
+            form.setRowVisible(self.cmb_dir, spec.show_direction)
+            form.setRowVisible(self.cmb_width, spec.show_lumped_width)
+            form.setRowVisible(self.cmb_prop, spec.show_dir_fields)
+            form.setRowVisible(self.cmb_exc, spec.show_dir_fields)
             label = form.labelForField(self.cmb_dir)
             if label is not None:
-                label.setText(
-                    "Excitation direction"
-                    if is_lumped
-                    else "Propagation direction"
-                    if is_coax
-                    else "Waveguide axis"
-                    if is_wg
-                    else "Direction (derived from Start/Stop)"
-                    if is_curve
-                    else "Direction (unused)"
-                )
+                label.setText(spec.direction_label)
             prop_label = form.labelForField(self.cmb_prop)
             if prop_label is not None:
-                prop_label.setText(
-                    "Propagation direction" if is_line else "MSL line direction"
-                )
+                prop_label.setText(spec.prop_label or "MSL line direction")
             exc_label = form.labelForField(self.cmb_exc)
             if exc_label is not None:
-                exc_label.setText(
-                    "Height direction"
-                    if is_strip
-                    else "Gap direction"
-                    if is_cpw
-                    else "MSL substrate direction"
-                )
-        if is_lumped:
-            self.lbl_hint.setText(
-                "<b>Excitation direction</b> is the axis the port spans: "
-                "Start and Stop must differ here (normally Z, ground → strip). "
-                "<i>Width</i> only widens the sheet across the line."
-            )
-            tip = (
-                "Axis along which the port spans the two conductors.\n"
-                "Start and Stop must differ on this axis (normally Z).\n"
-                "Width only widens the sheet across the line."
-            )
-        elif is_msl:
-            self.lbl_hint.setText(
-                "MSL: <b>line direction</b> runs along the trace; "
-                "<b>substrate direction</b> goes through the substrate "
-                "(normally Z). The port terminates the line with its "
-                "resistance (Feed_R, normally 50 Ω)."
-            )
-            tip = "MSL uses the line and substrate directions below."
-        elif is_coax:
-            self.lbl_hint.setText(
-                "Coaxial: <b>propagation direction</b> runs along the cable. "
-                "<b>r_i &lt; r_o &lt; r_os</b>; the port creates the inner/outer "
-                "conductor and the dielectric itself. Requires openEMS 0.37. "
-                "The mesh should resolve r_i/r_o/r_os."
-            )
-            tip = "Coaxial port: axis along the cable (start → stop)."
-        elif is_strip:
-            self.lbl_hint.setText(
-                "Stripline: <b>propagation</b> runs along the strip; "
-                "<b>height</b> goes to the ground planes. Start and Stop must "
-                "be equal on the height axis; the third extent is the strip "
-                "width. Requires openEMS 0.37."
-            )
-            tip = "Stripline: propagation along the strip, height to the ground planes."
-        elif is_cpw:
-            self.lbl_hint.setText(
-                "CPW: <b>propagation</b> runs along the line; <b>gap direction</b> "
-                "points across the two slots. Start and Stop must be equal on "
-                "the CPW normal axis. Requires openEMS 0.37."
-            )
-            tip = "CPW: propagation along the line, gap direction across the slots."
-        elif is_curve:
-            self.lbl_hint.setText(
-                "Curve port: a 1-D port on one mesh edge. The direction comes "
-                "from the dominant Start/Stop delta; the resistance is its "
-                "reference. Requires openEMS 0.37."
-            )
-            tip = "Curve port: direction is derived from Start/Stop."
-        else:
-            self.lbl_hint.setText(
-                "<b>Waveguide axis</b> is normal to the port plane "
-                "(the propagation axis)."
-            )
-            tip = "Axis normal to the waveguide port plane."
+                exc_label.setText(spec.exc_label or "MSL substrate direction")
+        self.lbl_hint.setText(spec.hint)
+        tip = spec.direction_tip
         if self._coord_system == "cylindrical":
             tip += "\nCylindrical mesh: x=ρ, y=φ, z."
         self.cmb_dir.setToolTip(tip)
@@ -800,16 +699,9 @@ class PortDialog(_NarrowDialog):
             strip_height=strip_height,
             cpw_gap=cpw_gap,
             expressions=expressions,
+            options=dict(self._options),
         )
-        error = lumped_port_direction_error(self.result_port)
-        if not error and ptype == "coaxial":
-            error = coaxial_port_error(self.result_port)
-        if not error and ptype == "stripline":
-            error = stripline_port_error(self.result_port)
-        if not error and ptype == "cpw":
-            error = cpw_port_error(self.result_port)
-        if not error and ptype == "curve":
-            error = curve_port_error(self.result_port)
+        error = validate_port(self.result_port)
         if error and bool(self.result_port.active):
             self.result_port = None
             QMessageBox.warning(self, "Port", error)
