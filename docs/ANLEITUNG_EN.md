@@ -509,10 +509,10 @@ conductor), with `r_i < r_o < r_os`. Pick the metal and dielectric materials
 in the dialog; an empty dielectric means air. The port creates the inner
 conductor, outer conductor and dielectric **itself** — do not draw that
 geometry as primitives too. S-parameters are referenced to the line impedance
-extracted from the geometry, not to a fixed 50 Ω. The mesh should resolve
-`r_i`, `r_o` and `r_os` (for example with a `min_cellsize` no larger than the
-wall thickness). Coaxial ports need openEMS 0.37; with 0.36 the run is blocked
-with a clear message.
+extracted from the geometry, not to a fixed 50 Ω. The mesh alignment inserts
+grid lines at `r_i`, `r_o` and `r_os` automatically; still check
+`min_cellsize` for very coarse meshes. Coaxial ports need openEMS 0.37; with
+0.36 the run is blocked with a clear message.
 
 **Stripline, CPW and curve (openEMS 0.37).** Choose type `stripline`, `cpw`
 or `curve`. For a **stripline**, propagation runs along the strip and the

@@ -25,6 +25,37 @@ def test_required_coordinates_skips_inactive_and_dedupes():
     assert req["z"] == [2.0, 5.0]
 
 
+def test_required_coordinates_adds_coax_radii_and_cpw_gaps():
+    from app.meshing.port_align import required_coordinates
+    from app.models.project import PortDef
+
+    coax = PortDef(
+        name="coax",
+        type="coaxial",
+        start=[0.0, 0.0, 0.0],
+        stop=[0.0, 0.0, 10.0],
+        direction="z",
+        coax_r_i=0.5,
+        coax_r_o=1.5,
+        coax_r_os=1.8,
+    )
+    req = required_coordinates([coax])
+    assert set(req["x"]) == {-1.8, -1.5, -0.5, 0.0, 0.5, 1.5, 1.8}
+    assert set(req["y"]) == {-1.8, -1.5, -0.5, 0.0, 0.5, 1.5, 1.8}
+    assert req["z"] == [0.0, 10.0]
+
+    cpw = PortDef(
+        name="cpw",
+        type="cpw",
+        start=[0.0, -1.0, 0.0],
+        stop=[10.0, 1.0, 0.0],
+        cpw_gap=0.2,
+    )
+    req = required_coordinates([cpw])
+    assert set(req["y"]) == {-1.2, -1.0, 1.0, 1.2}
+    assert set(req["x"]) == {0.0, 10.0}
+
+
 def test_exact_coordinates_leave_the_grid_alone():
     from app.meshing.port_align import align_axis
 

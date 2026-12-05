@@ -55,11 +55,71 @@ def _is_active(port) -> bool:
     return bool(getattr(port, "active", True))
 
 
+def extra_port_coordinates(port) -> dict[str, list[float]]:
+    """Port-specific coordinates beyond the Start/Stop corners.
+
+    The 0.37 coax port samples the fields at ``r_i``/``r_o``/``r_os`` and the
+    CPW port needs its two slot edges on grid lines; without those lines the
+    extracted reference impedance is inaccurate.  Stripline height and curve
+    endpoints are already covered by Start/Stop and the user's ground planes.
+    """
+    out: dict[str, list[float]] = {"x": [], "y": [], "z": []}
+    kind = str(getattr(port, "type", "") or "").lower()
+
+    def add(axis: int, value: float) -> None:
+        if not np.isfinite(value):
+            return
+        out["xyz"[axis]].append(float(value))
+
+    try:
+        start = [float(v) for v in getattr(port, "start", [])]
+        if len(start) != 3:
+            return out
+        if kind == "coaxial":
+            direction = str(getattr(port, "direction", "") or "").lower()
+            if direction not in ("x", "y", "z"):
+                return out
+            pi = "xyz".index(direction)
+            radii = [
+                float(getattr(port, "coax_r_i", 0.0) or 0.0),
+                float(getattr(port, "coax_r_o", 0.0) or 0.0),
+                float(getattr(port, "coax_r_os", 0.0) or 0.0),
+            ]
+            for axis in range(3):
+                if axis == pi:
+                    continue
+                center = start[axis]
+                for radius in radii:
+                    if radius > 0.0:
+                        add(axis, center - radius)
+                        add(axis, center + radius)
+        elif kind == "cpw":
+            from app.models.port_lines import resolve_cpw_axes
+
+            try:
+                _prop, gap_axis = resolve_cpw_axes(port)
+            except ValueError:
+                return out
+            gi = "xyz".index(gap_axis)
+            gap = float(getattr(port, "cpw_gap", 0.0) or 0.0)
+            if gap > 0.0:
+                end = float(getattr(port, "stop", [0.0, 0.0, 0.0])[gi])
+                center = 0.5 * (start[gi] + end)
+                half = 0.5 * abs(end - start[gi])
+                add(gi, center - half - gap)
+                add(gi, center + half + gap)
+    except (TypeError, ValueError):
+        return out
+    return out
+
+
 def required_coordinates(ports) -> dict[str, list[float]]:
     """Every x/y/z coordinate of every active port box (deduplicated).
 
     A port box is aligned when all six corner coordinates lie on grid lines;
     that is exactly what openEMS needs so it does not move the port itself.
+    Coax radii and CPW gap edges are added on top; see
+    :func:`extra_port_coordinates`.
     """
     out: dict[str, list[float]] = {"x": [], "y": [], "z": []}
     for port in ports or []:
@@ -72,6 +132,10 @@ def required_coordinates(ports) -> dict[str, list[float]]:
                 continue
             for value in values:
                 value = float(value)
+                if not any(_close(value, other) for other in out[axis]):
+                    out[axis].append(value)
+        for axis, values in extra_port_coordinates(port).items():
+            for value in values:
                 if not any(_close(value, other) for other in out[axis]):
                     out[axis].append(value)
     return out

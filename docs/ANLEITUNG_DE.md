@@ -524,7 +524,8 @@ Luft. Der Port erzeugt Innenleiter, Außenleiter und Dielektrikum **selbst** —
 diese Geometrie nicht zusätzlich als Primitive zeichnen. Die S-Parameter
 werden auf die aus der Geometrie extrahierte Leitungsimpedanz bezogen, nicht
 auf einen festen 50-Ω-Wert. Das Mesh sollte `r_i`, `r_o` und `r_os` auflösen
-(z. B. `min_cellsize` nicht größer als die Wandstärke). Koaxialports benötigen
+— die Port-Ausrichtung legt dafür automatisch Gitterlinien an; bei sehr
+grober Auflösung trotzdem `min_cellsize` prüfen. Koaxialports benötigen
 openEMS 0.37; mit 0.36 blockiert der Run mit einer klaren Meldung.
 
 **Stripline, CPW und Curve (openEMS 0.37).** Typ `stripline`, `cpw` oder

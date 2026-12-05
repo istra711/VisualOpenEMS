@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Stripline/CPW require the user's ground planes/substrate; CurvePort is a
   one-cell 1-D port with its resistance as reference. All three were generated
   and executed with openEMS 0.37.
+- **Port-derived mesh lines for the 0.37 ports.** The mesh alignment pass now
+  inserts lines at the coax radii (`r_i/r_o/r_os`) and at both CPW slot edges.
+  A 20 mm coax line with a 3.38 dielectric now extracts 36.8 Ω instead of
+  48.8 Ω (analytic ≈ 35.8 Ω), and the lines are protected from mesh repair.
 
 ## [0.13.19] - 2026-12-05
 

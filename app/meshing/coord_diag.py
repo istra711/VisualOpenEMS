@@ -347,8 +347,17 @@ def source_coordinates(
     for port in getattr(project, "ports", []) or []:
         if not bool(getattr(port, "active", True)):
             continue
-        add(getattr(port, "start", None), f"port:{port.name}")
-        add(getattr(port, "stop", None), f"port:{port.name}")
+        tag = f"port:{port.name}"
+        add(getattr(port, "start", None), tag)
+        add(getattr(port, "stop", None), tag)
+        try:
+            from app.meshing.port_align import extra_port_coordinates
+
+            for axis, values in extra_port_coordinates(port).items():
+                for value in values:
+                    out[axis].append((float(value), tag))
+        except Exception:  # noqa: BLE001 - diagnostics only
+            pass
     for dump in getattr(project, "dumps", []) or []:
         add(getattr(dump, "start", None), f"dump:{dump.name}")
         add(getattr(dump, "stop", None), f"dump:{dump.name}")
