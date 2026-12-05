@@ -241,6 +241,19 @@ def build_mesh_and_validate(
                 float(pr.get("radius", 0.5)),
                 priority=pri,
             )
+        elif kind == "cylindrical_shell":
+            width = float(pr.get("shell_width", 0.0) or 0.0)
+            if width <= 0.0:
+                raise ValueError(
+                    f"Cylindrical shell primitive '{name}' needs a wall thickness > 0"
+                )
+            prop.AddCylindricalShell(
+                [_f32(x) for x in pr["start"]],
+                [_f32(x) for x in pr["stop"]],
+                float(pr.get("radius", 0.5)),
+                width,
+                priority=pri,
+            )
         elif kind == "rotpoly":
             pts = pr.get("points") or []
             if len(pts) < 3:
@@ -303,6 +316,23 @@ def build_mesh_and_validate(
             if len(center) != 3:
                 raise ValueError(f"Sphere primitive '{name}' needs a 3D center")
             prop.AddSphere(center, float(pr.get("radius", 0.5)), priority=pri)
+        elif kind == "spherical_shell":
+            center = [_f32(x) for x in pr.get("center", [])]
+            if len(center) != 3:
+                raise ValueError(
+                    f"Spherical shell primitive '{name}' needs a 3D center"
+                )
+            width = float(pr.get("shell_width", 0.0) or 0.0)
+            if width <= 0.0:
+                raise ValueError(
+                    f"Spherical shell primitive '{name}' needs a wall thickness > 0"
+                )
+            prop.AddSphericalShell(
+                center,
+                float(pr.get("radius", 0.5)),
+                width,
+                priority=pri,
+            )
         elif kind == "stl":
             from app.csxcad_builder.triangle_mesh import add_triangle_mesh
 

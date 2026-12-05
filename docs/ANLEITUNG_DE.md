@@ -335,12 +335,19 @@ Hinweise:
 ## 5. Projekt konfigurieren
 
 Das **Geometry**-Menü ist nach Aufgaben gruppiert: **Add ▸** legt Objekte an
-(Box, Cylinder, Sphere, Polygon, Wire, Curve, Lumped Element, dann Material,
-Assignment, Port, Field Dump), **Import ▸** liest CAD/PCB-Daten ein (Gerber,
+(Box, Cylinder, Cylindrical Shell, Sphere, Spherical Shell, Polygon, Wire,
+Curve, Lumped Element, dann Material, Assignment, Port, Field Dump),
+**Import ▸** liest CAD/PCB-Daten ein (Gerber,
 KiCad, CST, Port-Vorschläge), **NF2FF ▸** enthält die Far-Field-Box. Darunter
 stehen nur noch *Edit/Duplicate/Delete Selected*, *Variables…* und
 *Ports / Dumps…* (Ctrl+Shift+D) — dieselben Befehle wie im Rechtsklick-Menü des
 Projektbaums.
+
+**Hohlkörper.** *Cylindrical Shell…* und *Spherical Shell…* erzeugen offene
+Röhren bzw. Kugelschalen (`AddCylindricalShell` / `AddSphericalShell`).
+`Radius` ist der **Innenradius**, `Wall thickness` die nach außen wachsende
+Wandstärke. Beide Primitive gibt es in openEMS 0.0.36 und 0.37; sie werden im
+Viewer, im Mesh und beim STEP-Export als echte Hohlkörper behandelt.
 
 ### 5.0 Simulations-Parameter (eigenes Fenster)
 

@@ -143,7 +143,7 @@ def build_shape_specs(
                     continue
                 specs.append({"name": name, "kind": "box", "start": lo, "stop": hi})
 
-            elif kind == "cylinder":
+            elif kind in ("cylinder", "cylindrical_shell"):
                 start = _scaled(prim["start"], scale)
                 stop = _scaled(prim["stop"], scale)
                 radius = float(prim.get("radius", 0.0)) * scale
@@ -153,25 +153,62 @@ def build_shape_specs(
                 if all(abs(a - b) <= _FLAT_EPS for a, b in zip(start, stop)):
                     warnings.append(f"{name}: cylinder has no length — skipped")
                     continue
-                specs.append(
-                    {
-                        "name": name,
-                        "kind": "cylinder",
-                        "start": start,
-                        "stop": stop,
-                        "radius": radius,
-                    }
-                )
+                if kind == "cylindrical_shell":
+                    width = float(prim.get("shell_width", 0.0)) * scale
+                    if width <= 0:
+                        warnings.append(
+                            f"{name}: cylindrical shell wall is zero — skipped"
+                        )
+                        continue
+                    specs.append(
+                        {
+                            "name": name,
+                            "kind": "shell",
+                            "shape": "cylinder",
+                            "start": start,
+                            "stop": stop,
+                            "radius": radius,
+                            "shell_width": width,
+                        }
+                    )
+                else:
+                    specs.append(
+                        {
+                            "name": name,
+                            "kind": "cylinder",
+                            "start": start,
+                            "stop": stop,
+                            "radius": radius,
+                        }
+                    )
 
-            elif kind == "sphere":
+            elif kind in ("sphere", "spherical_shell"):
                 center = _scaled(prim["center"], scale)
                 radius = float(prim.get("radius", 0.0)) * scale
                 if radius <= 0:
                     warnings.append(f"{name}: sphere radius is zero — skipped")
                     continue
-                specs.append(
-                    {"name": name, "kind": "sphere", "center": center, "radius": radius}
-                )
+                if kind == "spherical_shell":
+                    width = float(prim.get("shell_width", 0.0)) * scale
+                    if width <= 0:
+                        warnings.append(
+                            f"{name}: spherical shell wall is zero — skipped"
+                        )
+                        continue
+                    specs.append(
+                        {
+                            "name": name,
+                            "kind": "shell",
+                            "shape": "sphere",
+                            "center": center,
+                            "radius": radius,
+                            "shell_width": width,
+                        }
+                    )
+                else:
+                    specs.append(
+                        {"name": name, "kind": "sphere", "center": center, "radius": radius}
+                    )
 
             elif kind == "polygon":
                 axis = str(prim.get("axis") or "z").lower()

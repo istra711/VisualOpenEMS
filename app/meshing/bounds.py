@@ -21,7 +21,9 @@ _ALLOWED_KINDS = (
     "box",
     "stl",
     "cylinder",
+    "cylindrical_shell",
     "sphere",
+    "spherical_shell",
     "polygon",
     "rotpoly",
     "wire",
@@ -69,8 +71,9 @@ def cartesian_primitive_bbox(
     """AABB ``(lo, hi)`` in drawing units for a primitive dict, or ``None``.
 
     Uses ``start``/``stop`` when present (already the exact bbox for every kind
-    except cylinders) and additionally expands the radius of cylinders onto the
-    two axes perpendicular to the cylinder axis.
+    except cylinders and shells) and additionally expands the radius onto the
+    two axes perpendicular to the cylinder axis.  A shell's ``radius`` is its
+    *inner* radius; the wall grows outward by ``shell_width``.
     """
     kind = str(prim.get("kind", "box"))
     if kind not in _ALLOWED_KINDS:
@@ -79,7 +82,7 @@ def cartesian_primitive_bbox(
     start = prim.get("start")
     stop = prim.get("stop")
 
-    if kind == "cylinder":
+    if kind in ("cylinder", "cylindrical_shell"):
         if not start or not stop:
             return None
         lo = [0.0, 0.0, 0.0]
@@ -90,20 +93,25 @@ def cartesian_primitive_bbox(
             if axis is None and hi[i] - lo[i] > 0.0:
                 axis = i
         radius = abs(float(prim.get("radius", 0.0)))
+        if kind == "cylindrical_shell":
+            radius += abs(float(prim.get("shell_width", 0.0)))
         for i in range(3):
             if i != axis:
                 lo[i] -= radius
                 hi[i] += radius
         return lo, hi
 
-    if kind == "sphere" and (not start or not stop):
+    if kind in ("sphere", "spherical_shell"):
         center = prim.get("center")
-        if not center or len(center) != 3:
-            return None
         radius = abs(float(prim.get("radius", 0.0)))
-        lo = [float(center[i]) - radius for i in range(3)]
-        hi = [float(center[i]) + radius for i in range(3)]
-        return lo, hi
+        if kind == "spherical_shell":
+            radius += abs(float(prim.get("shell_width", 0.0)))
+        if center and len(center) == 3 and (not start or not stop or kind == "spherical_shell"):
+            lo = [float(center[i]) - radius for i in range(3)]
+            hi = [float(center[i]) + radius for i in range(3)]
+            return lo, hi
+        if not start or not stop:
+            return None
 
     if not start or not stop:
         return None

@@ -841,18 +841,34 @@ class PrimitiveCylinderDialog(_NarrowDialog, _DisplayMixin):
         coord_system: str = "cartesian",
         display: dict | None = None,
         variables: dict[str, float] | None = None,
+        shell: bool = False,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Cylinder primitive")
-        self.resize(400, 480)
+        self._shell = bool(shell)
+        self._kind = "cylindrical_shell" if self._shell else "cylinder"
+        self.setWindowTitle(
+            "Cylindrical shell primitive" if self._shell else "Cylinder primitive"
+        )
+        self.resize(400, 520 if self._shell else 480)
         self._coord_system = coord_system
-        p = prim or {"name": "cyl1", "material": "copper", "start": [0, 0, 0], "stop": [0, 0, 5], "radius": 0.5}
+        default = {
+            "name": "shell1" if self._shell else "cyl1",
+            "material": "copper",
+            "start": [0, 0, 0],
+            "stop": [0, 0, 5],
+            "radius": 4.5 if self._shell else 0.5,
+        }
+        if self._shell:
+            default["shell_width"] = 0.5
+        p = prim or default
         self._variables = _variables_for(parent, variables)
         self._expressions = dict(p.get("expressions") or {}) if prim else {}
         self._keep_extra = dict(p) if prim else {}
         self.result: dict[str, Any] | None = None
         form = QFormLayout(self)
-        self.ed_name = QLineEdit(str(p.get("name", "cyl1")))
+        self.ed_name = QLineEdit(
+            str(p.get("name", "shell1" if self._shell else "cyl1"))
+        )
         self.cmb_mat = QComboBox()
         self.cmb_mat.setEditable(True)
         self.cmb_mat.addItems(["copper", "substrate", "vacuum"])
@@ -861,9 +877,9 @@ class PrimitiveCylinderDialog(_NarrowDialog, _DisplayMixin):
         self.spn_pri.setRange(0, 200)
         self.spn_pri.setValue(int(p.get("priority", 10)))
         self.spn_radius = VariableField(
-            float(p.get("radius", 0.5)),
+            float(p.get("radius", 4.5 if self._shell else 0.5)),
             variables=self._variables,
-            label="Radius",
+            label="Inner radius" if self._shell else "Radius",
             minimum=1e-4,
             maximum=1e3,
         )
@@ -873,7 +889,20 @@ class PrimitiveCylinderDialog(_NarrowDialog, _DisplayMixin):
         form.addRow("Name", self.ed_name)
         form.addRow("Material", self.cmb_mat)
         form.addRow("Priority", self.spn_pri)
-        form.addRow("Radius", self.spn_radius)
+        form.addRow("Inner radius" if self._shell else "Radius", self.spn_radius)
+        self.spn_shell_width: VariableField | None = None
+        if self._shell:
+            self.spn_shell_width = VariableField(
+                float(p.get("shell_width", 0.5)),
+                variables=self._variables,
+                label="Wall thickness",
+                minimum=1e-4,
+                maximum=1e3,
+            )
+            expr_width = _expression_for(self._expressions, "shell_width")
+            if expr_width:
+                self.spn_shell_width.setExpression(expr_width)
+            form.addRow("Wall thickness", self.spn_shell_width)
         self.spn_start = _vec3_row(
             form,
             "Start (axis A)",
@@ -901,34 +930,45 @@ class PrimitiveCylinderDialog(_NarrowDialog, _DisplayMixin):
         bb.rejected.connect(self.reject)
 
     def _accept(self) -> None:
+        def values():
+            start = _vec3_read(self.spn_start, self._coord_system)
+            stop = _vec3_read(self.spn_stop, self._coord_system)
+            radius = float(self.spn_radius.value())
+            width = (
+                float(self.spn_shell_width.value())
+                if self.spn_shell_width is not None
+                else None
+            )
+            return start, stop, radius, width
+
         vals = _read_checked(
             self,
-            "Cylinder primitive",
-            lambda: (
-                _vec3_read(self.spn_start, self._coord_system),
-                _vec3_read(self.spn_stop, self._coord_system),
-                float(self.spn_radius.value()),
-            ),
+            "Cylindrical shell" if self._shell else "Cylinder primitive",
+            values,
         )
         if vals is None:
             return
-        start, stop, radius = vals
+        start, stop, radius, width = vals
         prim: dict[str, Any] = {
-            "kind": "cylinder",
-            "name": self.ed_name.text().strip() or "cyl1",
+            "kind": self._kind,
+            "name": self.ed_name.text().strip()
+            or ("shell1" if self._shell else "cyl1"),
             "material": self.cmb_mat.currentText().strip() or "copper",
             "priority": self.spn_pri.value(),
             "start": start,
             "stop": stop,
             "radius": radius,
         }
-        expressions = variable_field_expressions(
-            {
-                **{f"start.{i}": f for i, f in enumerate(self.spn_start)},
-                **{f"stop.{i}": f for i, f in enumerate(self.spn_stop)},
-                "radius": self.spn_radius,
-            }
-        )
+        fields = {
+            **{f"start.{i}": f for i, f in enumerate(self.spn_start)},
+            **{f"stop.{i}": f for i, f in enumerate(self.spn_stop)},
+            "radius": self.spn_radius,
+        }
+        if width is not None:
+            prim["shell_width"] = width
+            if self.spn_shell_width is not None:
+                fields["shell_width"] = self.spn_shell_width
+        expressions = variable_field_expressions(fields)
         if expressions:
             prim["expressions"] = expressions
         for k, v in (self._keep_extra or {}).items():
@@ -936,6 +976,14 @@ class PrimitiveCylinderDialog(_NarrowDialog, _DisplayMixin):
                 prim[k] = v
         self.result = prim
         self.accept()
+
+
+class PrimitiveCylindricalShellDialog(PrimitiveCylinderDialog):
+    """Hollow cylinder (CSXCAD ``AddCylindricalShell``)."""
+
+    def __init__(self, parent: QWidget | None = None, **kwargs) -> None:  # noqa: ANN003
+        kwargs["shell"] = True
+        super().__init__(parent, **kwargs)
 
 
 class PrimitiveSphereDialog(_NarrowDialog, _DisplayMixin):
@@ -948,17 +996,25 @@ class PrimitiveSphereDialog(_NarrowDialog, _DisplayMixin):
         coord_system: str = "cartesian",
         display: dict | None = None,
         variables: dict[str, float] | None = None,
+        shell: bool = False,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Sphere primitive")
-        self.resize(400, 500)
+        self._shell = bool(shell)
+        self._kind = "spherical_shell" if self._shell else "sphere"
+        self.setWindowTitle(
+            "Spherical shell primitive" if self._shell else "Sphere primitive"
+        )
+        self.resize(400, 540 if self._shell else 500)
         self._coord_system = coord_system
-        p = prim or {
-            "name": "sphere1",
+        default = {
+            "name": "shell1" if self._shell else "sphere1",
             "material": "copper",
             "center": [0, 0, 0],
-            "radius": 5.0,
+            "radius": 4.5 if self._shell else 5.0,
         }
+        if self._shell:
+            default["shell_width"] = 0.5
+        p = prim or default
         self._variables = _variables_for(parent, variables)
         self._expressions = dict(p.get("expressions") or {}) if prim else {}
         self._keep_extra = dict(p) if prim else {}
@@ -973,9 +1029,9 @@ class PrimitiveSphereDialog(_NarrowDialog, _DisplayMixin):
         self.spn_pri.setRange(0, 200)
         self.spn_pri.setValue(int(p.get("priority", 10)))
         self.spn_radius = VariableField(
-            float(p.get("radius", 5.0)),
+            float(p.get("radius", 4.5 if self._shell else 5.0)),
             variables=self._variables,
-            label="Radius",
+            label="Inner radius" if self._shell else "Radius",
             minimum=1e-4,
             maximum=1e3,
         )
@@ -985,7 +1041,20 @@ class PrimitiveSphereDialog(_NarrowDialog, _DisplayMixin):
         form.addRow("Name", self.ed_name)
         form.addRow("Material", self.cmb_mat)
         form.addRow("Priority", self.spn_pri)
-        form.addRow("Radius", self.spn_radius)
+        form.addRow("Inner radius" if self._shell else "Radius", self.spn_radius)
+        self.spn_shell_width: VariableField | None = None
+        if self._shell:
+            self.spn_shell_width = VariableField(
+                float(p.get("shell_width", 0.5)),
+                variables=self._variables,
+                label="Wall thickness",
+                minimum=1e-4,
+                maximum=1e3,
+            )
+            expr_width = _expression_for(self._expressions, "shell_width")
+            if expr_width:
+                self.spn_shell_width.setExpression(expr_width)
+            form.addRow("Wall thickness", self.spn_shell_width)
         self.spn_center = _vec3_row(
             form,
             "Center",
@@ -1004,34 +1073,46 @@ class PrimitiveSphereDialog(_NarrowDialog, _DisplayMixin):
         bb.rejected.connect(self.reject)
 
     def _accept(self) -> None:
+        def values():
+            center = _vec3_read(self.spn_center, self._coord_system)
+            radius = float(self.spn_radius.value())
+            width = (
+                float(self.spn_shell_width.value())
+                if self.spn_shell_width is not None
+                else None
+            )
+            return center, radius, width
+
         vals = _read_checked(
             self,
-            "Sphere primitive",
-            lambda: (
-                _vec3_read(self.spn_center, self._coord_system),
-                float(self.spn_radius.value()),
-            ),
+            "Spherical shell primitive" if self._shell else "Sphere primitive",
+            values,
         )
         if vals is None:
             return
-        center, radius = vals
+        center, radius, width = vals
+        outer = radius + (width or 0.0)
         prim: dict[str, Any] = {
-            "kind": "sphere",
-            "name": self.ed_name.text().strip() or "sphere1",
+            "kind": self._kind,
+            "name": self.ed_name.text().strip()
+            or ("shell1" if self._shell else "sphere1"),
             "material": self.cmb_mat.currentText().strip() or "copper",
             "priority": self.spn_pri.value(),
             "center": center,
             "radius": radius,
             # bbox (used by the viewer slice rect)
-            "start": [center[0] - radius, center[1] - radius, center[2] - radius],
-            "stop": [center[0] + radius, center[1] + radius, center[2] + radius],
+            "start": [center[0] - outer, center[1] - outer, center[2] - outer],
+            "stop": [center[0] + outer, center[1] + outer, center[2] + outer],
         }
-        expressions = variable_field_expressions(
-            {
-                **{f"center.{i}": f for i, f in enumerate(self.spn_center)},
-                "radius": self.spn_radius,
-            }
-        )
+        fields = {
+            **{f"center.{i}": f for i, f in enumerate(self.spn_center)},
+            "radius": self.spn_radius,
+        }
+        if width is not None:
+            prim["shell_width"] = width
+            if self.spn_shell_width is not None:
+                fields["shell_width"] = self.spn_shell_width
+        expressions = variable_field_expressions(fields)
         if expressions:
             prim["expressions"] = expressions
         for k, v in (self._keep_extra or {}).items():
@@ -1039,6 +1120,14 @@ class PrimitiveSphereDialog(_NarrowDialog, _DisplayMixin):
                 prim[k] = v
         self.result = prim
         self.accept()
+
+
+class PrimitiveSphericalShellDialog(PrimitiveSphereDialog):
+    """Hollow sphere (CSXCAD ``AddSphericalShell``)."""
+
+    def __init__(self, parent: QWidget | None = None, **kwargs) -> None:  # noqa: ANN003
+        kwargs["shell"] = True
+        super().__init__(parent, **kwargs)
 
 
 class PrimitiveLumpedElementDialog(_NarrowDialog, _DisplayMixin):

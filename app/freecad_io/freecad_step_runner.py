@@ -92,6 +92,28 @@ def _make_shape(shape: dict):
             raise ValueError("cylinder has no length")
         return Part.makeCylinder(float(shape["radius"]), axis.Length, start, axis)
 
+    if kind == "shell":
+        shell = str(shape.get("shape") or "").lower()
+        radius = float(shape.get("radius") or 0.0)
+        width = float(shape.get("shell_width") or 0.0)
+        if radius <= 0 or width <= 0:
+            raise ValueError("shell needs a positive radius and wall thickness")
+        if shell == "cylinder":
+            start = _vec(shape["start"])
+            stop = _vec(shape["stop"])
+            axis = stop - start
+            if axis.Length <= 0:
+                raise ValueError("cylindrical shell has no length")
+            outer = Part.makeCylinder(radius + width, axis.Length, start, axis)
+            inner = Part.makeCylinder(radius, axis.Length, start, axis)
+            return outer.cut(inner)
+        if shell == "sphere":
+            center = _vec(shape["center"])
+            outer = Part.makeSphere(radius + width, center)
+            inner = Part.makeSphere(radius, center)
+            return outer.cut(inner)
+        raise ValueError(f"unsupported shell shape {shell!r}")
+
     if kind == "sphere":
         return Part.makeSphere(float(shape["radius"]), _vec(shape["center"]))
 

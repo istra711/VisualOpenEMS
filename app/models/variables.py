@@ -537,6 +537,7 @@ def _assign_primitive_field(prim: dict[str, Any], key: str, value: float) -> boo
     scalar = parts[0]
     if scalar in {
         "radius",
+        "shell_width",
         "coord",
         "length",
         "resistance",
@@ -551,11 +552,16 @@ def _assign_primitive_field(prim: dict[str, Any], key: str, value: float) -> boo
 def _refresh_primitive_bbox(prim: dict[str, Any]) -> None:
     """Recompute derived bounds after expressions changed polygon/wire data."""
     kind = str(prim.get("kind") or "box").strip().lower()
-    if kind == "sphere":
+    if kind in ("sphere", "spherical_shell"):
         center = [float(v) for v in (prim.get("center") or [0.0, 0.0, 0.0])]
         radius = float(prim.get("radius", 0.0) or 0.0)
         if radius < 0.0:
             raise ValueError("sphere radius must be >= 0")
+        if kind == "spherical_shell":
+            width = float(prim.get("shell_width", 0.0) or 0.0)
+            if width <= 0.0:
+                raise ValueError("spherical shell width must be > 0")
+            radius += width
         if len(center) != 3:
             raise ValueError("sphere center needs three coordinates")
         prim["start"] = [center[i] - radius for i in range(3)]

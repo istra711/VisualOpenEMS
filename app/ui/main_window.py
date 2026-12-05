@@ -1616,7 +1616,19 @@ class MainWindow(QMainWindow):
         add_menu.setStatusTip("Create a geometry primitive, material, port or field dump")
         add_action(add_menu, "Box…", slot=self._on_add_prim_box)
         add_action(add_menu, "Cylinder…", slot=self._on_add_prim_cyl)
+        add_action(
+            add_menu,
+            "Cylindrical Shell…",
+            slot=self._on_add_prim_cyl_shell,
+            tip="Hollow cylinder (openEMS AddCylindricalShell)",
+        )
         add_action(add_menu, "Sphere…", slot=self._on_add_prim_sphere)
+        add_action(
+            add_menu,
+            "Spherical Shell…",
+            slot=self._on_add_prim_sphere_shell,
+            tip="Hollow sphere (openEMS AddSphericalShell)",
+        )
         add_action(
             add_menu,
             "Lumped Element (R/L/C)…",
@@ -3251,7 +3263,17 @@ class MainWindow(QMainWindow):
         geometry = (
             ("Box\u2026", self._on_add_prim_box, "Add a box primitive"),
             ("Cylinder\u2026", self._on_add_prim_cyl, "Add a cylinder primitive"),
+            (
+                "Cylindrical Shell\u2026",
+                self._on_add_prim_cyl_shell,
+                "Add a hollow cylinder (AddCylindricalShell)",
+            ),
             ("Sphere\u2026", self._on_add_prim_sphere, "Add a sphere primitive"),
+            (
+                "Spherical Shell\u2026",
+                self._on_add_prim_sphere_shell,
+                "Add a hollow sphere (AddSphericalShell)",
+            ),
             (
                 "Lumped Element (R/L/C)\u2026",
                 self._on_add_prim_lumped,
@@ -8437,6 +8459,25 @@ class MainWindow(QMainWindow):
             )
             self._refresh_tree()
 
+    def _on_add_prim_cyl_shell(self) -> None:
+        from app.ui.geometry_editors import PrimitiveCylindricalShellDialog
+
+        if self._polar_prim_blocked("cylindrical_shell"):
+            return
+        dlg = PrimitiveCylindricalShellDialog(
+            self, coord_system=self.project.mesh.coord_system
+        )
+        if dlg.exec() and dlg.result:
+            pr = dlg.result
+            self.primitives = [p for p in self.primitives if p.get("name") != pr["name"]]
+            self.primitives.append(pr)
+            self._store_object_display(pr["name"], dlg.display_values())
+            self._log(
+                f"Cylindrical shell: {pr['name']} r_in={pr['radius']} "
+                f"wall={pr['shell_width']} {pr['start']}→{pr['stop']}"
+            )
+            self._refresh_tree()
+
     def _polar_prim_blocked(self, kind: str) -> bool:
         """Cylindrical mesh: refuse primitives that only exist on a cartesian grid.
 
@@ -8468,6 +8509,25 @@ class MainWindow(QMainWindow):
             self._store_object_display(pr["name"], dlg.display_values())
             self._log(
                 f"Sphere primitive: {pr['name']} r={pr['radius']} center={pr['center']}"
+            )
+            self._refresh_tree()
+
+    def _on_add_prim_sphere_shell(self) -> None:
+        from app.ui.geometry_editors import PrimitiveSphericalShellDialog
+
+        if self._polar_prim_blocked("spherical_shell"):
+            return
+        dlg = PrimitiveSphericalShellDialog(
+            self, coord_system=self.project.mesh.coord_system
+        )
+        if dlg.exec() and dlg.result:
+            pr = dlg.result
+            self.primitives = [p for p in self.primitives if p.get("name") != pr["name"]]
+            self.primitives.append(pr)
+            self._store_object_display(pr["name"], dlg.display_values())
+            self._log(
+                f"Spherical shell: {pr['name']} r_in={pr['radius']} "
+                f"wall={pr['shell_width']} center={pr['center']}"
             )
             self._refresh_tree()
 
@@ -9569,28 +9629,42 @@ class MainWindow(QMainWindow):
             if ptype in {
                 "box",
                 "cylinder",
+                "cylindrical_shell",
                 "sphere",
+                "spherical_shell",
                 "polygon",
                 "wire",
                 "curve",
                 "lumped",
             }:
-                if ptype in {"sphere", "polygon", "wire", "curve", "lumped"} and self._polar_prim_blocked(ptype):
+                if ptype in {
+                    "cylindrical_shell",
+                    "sphere",
+                    "spherical_shell",
+                    "polygon",
+                    "wire",
+                    "curve",
+                    "lumped",
+                } and self._polar_prim_blocked(ptype):
                     return
                 from app.ui.geometry_editors import (
                     PrimitiveBoxDialog,
                     PrimitiveCurveDialog,
                     PrimitiveCylinderDialog,
+                    PrimitiveCylindricalShellDialog,
                     PrimitiveLumpedElementDialog,
                     PrimitivePolygonDialog,
                     PrimitiveSphereDialog,
+                    PrimitiveSphericalShellDialog,
                     PrimitiveWireDialog,
                 )
 
                 dialog_cls = {
                     "box": PrimitiveBoxDialog,
                     "cylinder": PrimitiveCylinderDialog,
+                    "cylindrical_shell": PrimitiveCylindricalShellDialog,
                     "sphere": PrimitiveSphereDialog,
+                    "spherical_shell": PrimitiveSphericalShellDialog,
                     "polygon": PrimitivePolygonDialog,
                     "wire": PrimitiveWireDialog,
                     "curve": PrimitiveCurveDialog,

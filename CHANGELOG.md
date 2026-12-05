@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Cylindrical and spherical shell primitives** (Geometry → Add →
+  Cylindrical Shell… / Spherical Shell…). `Radius` is the inner radius; the
+  wall grows outward by `Wall thickness`. Both primitives exist in openEMS
+  0.0.36 and 0.37 and are supported by the mesh, both viewers and the STEP
+  export (real hollow solids, not just preview outlines).
+- **Capability probe foundation** (`app/simulation/capabilities.py`): detects
+  the ports, primitives and material APIs actually present in the selected
+  simulation Python with `hasattr` probes instead of version strings. This is
+  the base for adding the 0.37-only ports (coaxial, stripline, CPW, curve)
+  without forking the project format or the GUI.
+
 ## [0.13.19] - 2026-12-05
 
 ### Fixed

@@ -1824,6 +1824,24 @@ class VtkFieldViewer(QWidget):
                 tube.CappingOn()
                 mapper = vtk.vtkPolyDataMapper()
                 mapper.SetInputConnection(tube.GetOutputPort())
+            elif kind == "cylindrical_shell":
+                s = [float(v) * scale for v in pr["start"]]
+                e = [float(v) * scale for v in pr["stop"]]
+                radius = (
+                    abs(float(pr.get("radius", 0.5)))
+                    + abs(float(pr.get("shell_width", 0.0)))
+                ) * scale
+                line = vtk.vtkLineSource()
+                line.SetPoint1(*s)
+                line.SetPoint2(*e)
+                tube = vtk.vtkTubeFilter()
+                tube.SetInputConnection(line.GetOutputPort())
+                tube.SetRadius(radius)
+                tube.SetNumberOfSides(20)
+                # open ends make the hollow wall recognisable in the preview
+                tube.CappingOff()
+                mapper = vtk.vtkPolyDataMapper()
+                mapper.SetInputConnection(tube.GetOutputPort())
             elif kind == "sphere":
                 center = pr.get("center")
                 if not center:
@@ -1833,6 +1851,22 @@ class VtkFieldViewer(QWidget):
                 src = vtk.vtkSphereSource()
                 src.SetCenter(*[float(v) * scale for v in center])
                 src.SetRadius(abs(float(pr.get("radius", 0.5))) * scale)
+                src.SetThetaResolution(24)
+                src.SetPhiResolution(16)
+                mapper = vtk.vtkPolyDataMapper()
+                mapper.SetInputConnection(src.GetOutputPort())
+            elif kind == "spherical_shell":
+                center = pr.get("center")
+                if not center:
+                    s = [float(v) for v in pr.get("start", [0, 0, 0])]
+                    e = [float(v) for v in pr.get("stop", s)]
+                    center = [(s[i] + e[i]) / 2.0 for i in range(3)]
+                outer = abs(float(pr.get("radius", 0.5))) + abs(
+                    float(pr.get("shell_width", 0.0))
+                )
+                src = vtk.vtkSphereSource()
+                src.SetCenter(*[float(v) * scale for v in center])
+                src.SetRadius(outer * scale)
                 src.SetThetaResolution(24)
                 src.SetPhiResolution(16)
                 mapper = vtk.vtkPolyDataMapper()

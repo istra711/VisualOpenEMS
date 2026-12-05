@@ -151,6 +151,24 @@ def _add_primitive(prop, obj: ObjectInfo, prim: dict[str, Any], warnings: list[s
             prop.AddCylinder(start, stop, radius, priority=priority)
             return
 
+        if kind == "cylindrical_shell":
+            start = _vec3(prim["start"])
+            stop = _vec3(prim["stop"])
+            radius = float(prim.get("radius", 0.0) or 0.0)
+            width = float(prim.get("shell_width", 0.0) or 0.0)
+            if radius <= 0.0 or width <= 0.0:
+                warnings.append(
+                    f"{obj.name}: cylindrical shell needs radius and wall > 0 - skipped"
+                )
+                return
+            if np.allclose(start, stop):
+                warnings.append(
+                    f"{obj.name}: cylindrical shell has zero length - skipped"
+                )
+                return
+            prop.AddCylindricalShell(start, stop, radius, width, priority=priority)
+            return
+
         if kind == "sphere":
             center = _vec3(prim["center"])
             radius = float(prim.get("radius", 0.0) or 0.0)
@@ -158,6 +176,18 @@ def _add_primitive(prop, obj: ObjectInfo, prim: dict[str, Any], warnings: list[s
                 warnings.append(f"{obj.name}: sphere radius <= 0 - skipped")
                 return
             prop.AddSphere(center, radius, priority=priority)
+            return
+
+        if kind == "spherical_shell":
+            center = _vec3(prim["center"])
+            radius = float(prim.get("radius", 0.0) or 0.0)
+            width = float(prim.get("shell_width", 0.0) or 0.0)
+            if radius <= 0.0 or width <= 0.0:
+                warnings.append(
+                    f"{obj.name}: spherical shell needs radius and wall > 0 - skipped"
+                )
+                return
+            prop.AddSphericalShell(center, radius, width, priority=priority)
             return
 
         if kind == "polygon":

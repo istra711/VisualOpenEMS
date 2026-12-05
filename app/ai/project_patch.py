@@ -42,7 +42,9 @@ _ALLOWED_OPS = {
 _PRIMITIVE_KINDS = {
     "box",
     "cylinder",
+    "cylindrical_shell",
     "sphere",
+    "spherical_shell",
     "polygon",
     "wire",
     "curve",

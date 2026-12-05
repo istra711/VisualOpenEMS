@@ -330,12 +330,19 @@ Notes:
 ## 5. Configure the project
 
 The **Geometry** menu is grouped by task: **Add ▸** creates objects (Box,
-Cylinder, Sphere, Polygon, Wire, Curve, Lumped Element, then Material,
-Assignment, Port, Field Dump), **Import ▸** reads CAD/PCB data (Gerber, KiCad,
+Cylinder, Cylindrical Shell, Sphere, Spherical Shell, Polygon, Wire, Curve,
+Lumped Element, then Material, Assignment, Port, Field Dump), **Import ▸**
+reads CAD/PCB data (Gerber, KiCad,
 CST, port suggestions), **NF2FF ▸** holds the far-field box. Below that only
 *Edit/Duplicate/Delete Selected*, *Variables…* and *Ports / Dumps…*
 (Ctrl+Shift+D) remain — the same commands as in the project tree's right-click
 menu.
+
+**Hollow objects.** *Cylindrical Shell…* and *Spherical Shell…* create open
+tubes and spherical shells (`AddCylindricalShell` / `AddSphericalShell`).
+`Radius` is the **inner radius**; `Wall thickness` grows outward. Both
+primitives exist in openEMS 0.0.36 and 0.37 and are handled as real hollow
+bodies in the viewer, mesh and STEP export.
 
 ### 5.0 Simulation parameters (own window)
 

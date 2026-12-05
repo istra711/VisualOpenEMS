@@ -671,11 +671,41 @@ def main() -> int:
             if len(center) != 3:
                 raise ValueError(f"Sphere primitive '{name}' needs a 3D center")
             prop.AddSphere(center, float(pr.get("radius", 0.5)), priority=pri)
+        elif kind == "spherical_shell":
+            center = [f32(x) for x in pr.get("center", [])]
+            if len(center) != 3:
+                raise ValueError(
+                    f"Spherical shell primitive '{name}' needs a 3D center"
+                )
+            width = float(pr.get("shell_width", 0.0) or 0.0)
+            if width <= 0.0:
+                raise ValueError(
+                    f"Spherical shell primitive '{name}' needs a wall thickness > 0"
+                )
+            prop.AddSphericalShell(
+                center,
+                float(pr.get("radius", 0.5)),
+                width,
+                priority=pri,
+            )
         elif kind == "cylinder":
             prop.AddCylinder(
                 [f32(x) for x in pr["start"]],
                 [f32(x) for x in pr["stop"]],
                 float(pr.get("radius", 0.5)),
+                priority=pri,
+            )
+        elif kind == "cylindrical_shell":
+            width = float(pr.get("shell_width", 0.0) or 0.0)
+            if width <= 0.0:
+                raise ValueError(
+                    f"Cylindrical shell primitive '{name}' needs a wall thickness > 0"
+                )
+            prop.AddCylindricalShell(
+                [f32(x) for x in pr["start"]],
+                [f32(x) for x in pr["stop"]],
+                float(pr.get("radius", 0.5)),
+                width,
                 priority=pri,
             )
         elif kind == "rotpoly":
