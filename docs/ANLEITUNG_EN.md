@@ -471,15 +471,21 @@ preview and Help → "Mesh repair (critical cells)…").
 
 ![Port](images/dialog_port.png)
 
-**Port.** Lumped, 50 Ω, direction, mesh dirs and start/stop in mm. Example: the probe port of the GPS preset — 1 mm × 1 mm from the ground plane (z = 0) to the patch top (z = 1.6 mm).
+**Port.** Lumped, 50 Ω, excitation direction, mesh dirs and start/stop in mm. Example: the probe port of the GPS preset — 1 mm × 1 mm from the ground plane (z = 0) to the patch top (z = 1.6 mm).
 
 1. **Geometry → Add → Port…**
 2. Type: **lumped** (patch) — resistance **50**
 3. start / stop: edge of the patch (mm), e.g.
-   `start=[-1.0, 0.0, -1.0]`, `stop=[1.0, 0.0, 1.0]`
-4. Direction: `x` or `y` (parallel to the voltage drop across the port)
+   `start=[-1.0, 0.0, 0.0]`, `stop=[1.0, 0.0, 1.6]`
+4. **Excitation direction:** `z` (ground → patch top). Start and Stop must
+   differ on this axis. The x/y width (`Width (lumped sheet)`) only sets the
+   sheet width, not the port length.
 5. `excite_port = true` (port 1)
 6. Check the geometry: viewer / mesh preview
+
+> A lumped port with width in x but no length in z is **invalid**. The dialog
+> now reports the port name and axis instead of openEMS' bare
+> `start and stop may not be identical in excitation direction` exception.
 
 **Alternative (FreeCAD):** mark ports as `PORT_*` points in the FCStd — they then appear automatically on import.  
 → **[docs/FREECAD_PORTS_EN.md](FREECAD_PORTS_EN.md)**

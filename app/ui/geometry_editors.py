@@ -386,15 +386,20 @@ class PortDialog(_NarrowDialog):
         form.addRow("Name", self.ed_name)
         form.addRow("Type", self.cmb_type)
         form.addRow("Resistance (Ω)", self.spn_r)
-        form.addRow("Direction", self.cmb_dir)
+        form.addRow("Excitation direction", self.cmb_dir)
+        self.lbl_hint = QLabel()
+        self.lbl_hint.setWordWrap(True)
+        self.lbl_hint.setMaximumWidth(300)
+        self.lbl_hint.setStyleSheet("color: #666;")
+        form.addRow(self.lbl_hint)
         form.addRow("Waveguide a", self.spn_wg_a)
         form.addRow("Waveguide b", self.spn_wg_b)
         form.addRow("Waveguide radius", self.spn_wg_radius)
         form.addRow("Polarisation", self.spn_wg_pol)
         form.addRow("TE mode", self.cmb_wg_mode)
         form.addRow("Width (lumped)", self.cmb_width)
-        form.addRow("Propagation dir (MSL)", self.cmb_prop)
-        form.addRow("Excitation dir (MSL)", self.cmb_exc)
+        form.addRow("MSL line direction", self.cmb_prop)
+        form.addRow("MSL substrate direction", self.cmb_exc)
         form.addRow(self.chk_active)
         form.addRow(self.chk_excite)
         form.addRow("Excitation phase", self.spn_exc_phase)
@@ -461,11 +466,14 @@ class PortDialog(_NarrowDialog):
             self._seed_metal = str(metal)
 
     def _on_type_changed(self, kind: str) -> None:
-        """Only lumped ports have a (lumped) width - MSL uses its own axes."""
-        is_rect = str(kind) == "rect_waveguide"
-        is_circ = str(kind) == "circ_waveguide"
+        """Show only the fields that matter for the selected port type."""
+        kind = str(kind)
+        is_lumped = kind == "lumped"
+        is_msl = kind == "msl"
+        is_rect = kind == "rect_waveguide"
+        is_circ = kind == "circ_waveguide"
         is_wg = is_rect or is_circ
-        self.cmb_width.setEnabled(str(kind) == "lumped")
+        self.cmb_width.setEnabled(is_lumped)
         form = self.layout()
         if isinstance(form, QFormLayout):
             for w in (self.spn_wg_a, self.spn_wg_b):
@@ -475,6 +483,47 @@ class PortDialog(_NarrowDialog):
             form.setRowVisible(self.cmb_wg_mode, is_wg)
             # a waveguide port uses the analytic wave impedance, not R
             form.setRowVisible(self.spn_r, not is_wg)
+            # only the direction fields of the selected port type
+            form.setRowVisible(self.cmb_dir, not is_msl)
+            form.setRowVisible(self.cmb_width, is_lumped)
+            form.setRowVisible(self.cmb_prop, is_msl)
+            form.setRowVisible(self.cmb_exc, is_msl)
+            label = form.labelForField(self.cmb_dir)
+            if label is not None:
+                label.setText(
+                    "Excitation direction"
+                    if is_lumped
+                    else "Waveguide axis"
+                    if is_wg
+                    else "Direction (unused for MSL)"
+                )
+        if is_lumped:
+            self.lbl_hint.setText(
+                "<b>Excitation direction</b> is the axis the port spans: "
+                "Start and Stop must differ here (normally Z, ground → strip). "
+                "<i>Width</i> only widens the sheet across the line."
+            )
+            tip = (
+                "Axis along which the port spans the two conductors.\n"
+                "Start and Stop must differ on this axis (normally Z).\n"
+                "Width only widens the sheet across the line."
+            )
+        elif is_msl:
+            self.lbl_hint.setText(
+                "MSL: <b>line direction</b> runs along the trace; "
+                "<b>substrate direction</b> goes through the substrate "
+                "(normally Z)."
+            )
+            tip = "MSL uses the line and substrate directions below."
+        else:
+            self.lbl_hint.setText(
+                "<b>Waveguide axis</b> is normal to the port plane "
+                "(the propagation axis)."
+            )
+            tip = "Axis normal to the waveguide port plane."
+        if self._coord_system == "cylindrical":
+            tip += "\nCylindrical mesh: x=ρ, y=φ, z."
+        self.cmb_dir.setToolTip(tip)
         self.ensure_narrow_width()
 
     def _accept(self) -> None:

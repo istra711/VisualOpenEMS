@@ -482,15 +482,22 @@ Reparatur-Dialog und Help → „Mesh repair (critical cells)…").
 
 ![Port](images/dialog_port.png)
 
-**Port.** lumped, 50 Ω, Richtung, Mesh dirs und Start/Stop in mm. Beispiel: der Probe-Port des GPS-Presets — 1 mm × 1 mm von der Ground-Ebene (z = 0) bis zur Patch-Oberkante (z = 1,6 mm).
+**Port.** lumped, 50 Ω, Anregungsrichtung, Mesh dirs und Start/Stop in mm. Beispiel: der Probe-Port des GPS-Presets — 1 mm × 1 mm von der Ground-Ebene (z = 0) bis zur Patch-Oberkante (z = 1,6 mm).
 
 1. **Geometry → Add → Port…**
 2. Typ: **lumped** (Patch) — Resistanz **50**
-3. start / stop: Kante des Patches (mm), z. B.  
-   `start=[-1.0, 0.0, -1.0]`, `stop=[1.0, 0.0, 1.0]`
-4. Direction: `x` oder `y` (parallel zum Spannungsabfall am Port)
+3. start / stop: Kante des Patches (mm), z. B.  
+   `start=[-1.0, 0.0, 0.0]`, `stop=[1.0, 0.0, 1.6]`
+4. **Excitation direction:** `z` (Masse → Patch-Oberkante). Start und Stop
+   müssen auf dieser Achse verschieden sein. Die Breite in x/y
+   (`Width (lumped sheet)`) gibt nur die Sheet-Breite, keine Portlänge.
 5. `excite_port = true` (Port 1)
 6. Geometrie prüfen: Viewer / Mesh-Preview
+
+> Ein Lumped-Port mit Breite in x, aber ohne Länge in z ist **ungültig**.
+> Der Dialog meldet das jetzt mit Portname und Achse, statt openEMS'
+> rohe `start and stop may not be identical in excitation direction`-Exception
+> zu zeigen.
 
 **Alternativ (FreeCAD):** Ports als `PORT_*`-Punkte im FCStd markieren — dann erscheinen sie beim Import automatisch.  
 → **[docs/FREECAD_PORTS_DE.md](FREECAD_PORTS_DE.md)**

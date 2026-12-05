@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.18] - 2026-12-05
+
+### Changed
+
+- **Clearer port dialog direction fields.** For a lumped port the field is now
+  labelled **"Excitation direction"** with a hint that Start and Stop must
+  differ on this axis (normally Z, ground → strip); the sheet width is only
+  set by `Width (lumped)`. The MSL line/substrate direction fields appear only
+  for MSL ports, waveguide ports show "Waveguide axis", and irrelevant fields
+  are hidden by type. The German/English guide's patch-port example now uses
+  direction **Z** instead of the misleading "x or y"; the dialog screenshot is
+  updated.
+
 ## [0.13.17] - 2026-12-05
 
 ### Fixed
@@ -3553,7 +3566,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.17...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.18...HEAD
+[0.13.18]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.18
 [0.13.17]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.17
 [0.13.16]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.16
 [0.13.15]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.15

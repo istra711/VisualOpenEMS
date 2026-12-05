@@ -150,6 +150,11 @@ def main() -> int:
         exc_direction="z",
     )
     dlg = PortDialog(win, port=msl)
+    _form = dlg.layout()
+    assert _form.labelForField(dlg.cmb_dir).text().startswith("Direction (unused for MSL)")
+    assert _form.isRowVisible(dlg.cmb_dir) is False, "MSL uses its own two axes"
+    assert _form.isRowVisible(dlg.cmb_prop) is True
+    assert _form.isRowVisible(dlg.cmb_exc) is True
     assert dlg.cmb_prop.currentData() == "x", dlg.cmb_prop.currentData()
     assert dlg.cmb_exc.currentData() == "z", dlg.cmb_exc.currentData()
     dlg.cmb_prop.setCurrentIndex(dlg.cmb_prop.findData("y"))
@@ -201,6 +206,12 @@ def main() -> int:
         metal="strip",
     )
     dlg_ln = PortDialog(win, port=ln)
+    _form_ln = dlg_ln.layout()
+    assert _form_ln.labelForField(dlg_ln.cmb_dir).text() == "Excitation direction"
+    assert _form_ln.isRowVisible(dlg_ln.cmb_dir) is True
+    assert _form_ln.isRowVisible(dlg_ln.cmb_prop) is False
+    assert _form_ln.isRowVisible(dlg_ln.cmb_exc) is False
+    assert "Start and Stop must differ" in dlg_ln.lbl_hint.text()
     assert dlg_ln.cmb_width.isEnabled() is True
     assert dlg_ln.cmb_width.currentData() == "line", dlg_ln.cmb_width.currentText()
     dlg_ln.cmb_width.setCurrentIndex(dlg_ln.cmb_width.findData("y"))
