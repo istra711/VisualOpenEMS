@@ -5,6 +5,35 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.17] - 2026-12-05
+
+### Fixed
+
+- **The PCB hairpin band-pass preset runs again and has a real passband.**
+  Its explicit metal-edge lines landed 0.0011–0.0427 mm from easyMesh's
+  smoothed auto lines; the resulting micro-cells collapsed the timestep
+  (0.044 ps) and S21 read −38.5 dB. A manual line within 0.9 × min_cellsize of
+  an auto line now moves that auto line onto the exact manual coordinate
+  (manual-to-manual gaps are untouched), so the preset mesh has a 0.10 mm
+  minimum cell and a 4.6× runtime penalty instead of 319×.
+- **Hairpin layout corrected after the full 5-pole FDTD check.** The
+  side-coupled end feeds did not match the resonator chain. The preset now
+  uses tapped 50 Ω feeds at 65 % of the arm, alternating folds, a 1.14
+  arm-length scale and a 0.50 internal-gap scale. Full 2-port result:
+  S21 −0.63 dB, S11 −27.9 dB, S22 −29.3 dB and S12 −0.66 dB at 2.400 GHz;
+  −3 dB band 2.218–2.471 GHz (10.6 %); row passivity ≤ 0.995.
+- **Clear error for lumped ports with no length along the excitation axis.**
+  The Port dialog, mesh build, run-script generator and AI preflight name the
+  port and the axis instead of raising openEMS' bare
+  `start and stop may not be identical in excitation direction` deep inside
+  `AddLumpedPort`.
+
+### Tests
+
+- 625 pytest tests. New: near-duplicate manual-mesh snapping, zero-length
+  lumped-port validation; the hairpin layout tests now cover the tapped feeds,
+  alternating folds and tuned gaps.
+
 ## [0.13.16] - 2026-12-04
 
 ### Changed
@@ -3524,7 +3553,8 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 [0.5.9]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.9
 [0.5.10]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.5.10
 [0.6.0]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.6.0
-[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.16...HEAD
+[Unreleased]: https://github.com/istra711/VisualOpenEMS/compare/v0.13.17...HEAD
+[0.13.17]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.17
 [0.13.16]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.16
 [0.13.15]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.15
 [0.13.14]: https://github.com/istra711/VisualOpenEMS/releases/tag/v0.13.14

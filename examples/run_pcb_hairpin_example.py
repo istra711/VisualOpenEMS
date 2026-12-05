@@ -63,7 +63,9 @@ def design_table() -> None:
         f"  50 ohm line: {d['w50']:.3f} mm wide (eps_eff {d['eps_eff']:.3f}),  "
         f"resonator arm {d['arm']:.2f} mm, inner gap {d['inner_gap']:.2f} mm"
     )
-    for i, (z_e, z_o, s) in enumerate(zip(d["z0e"], d["z0o"], d["gaps"]), start=1):
+    for i, (z_e, z_o, s) in enumerate(
+        zip(d["z0e"], d["z0o"], d["gaps_ideal"]), start=1
+    ):
         e, o, _ee, _eo = coupled_ms_modes(u, s / d["h"], d["eps_r"])
         k_req = (z_e - z_o) / (z_e + z_o)
         k_get = (e - o) / (e + o)
@@ -71,7 +73,15 @@ def design_table() -> None:
             f"  section {i}: Z0e={z_e:6.2f} Z0o={z_o:6.2f} ohm -> "
             f"gap {s:5.3f} mm (w={d['w50']:.3f})  k {k_req:.3f} -> {k_get:.3f}"
         )
-    print(f"  layout span: {d['span']:.2f} mm (0.20 lambda_0)")
+    print(
+        "  tuned: internal gaps "
+        + " / ".join(f"{g:.3f}" for g in d["gaps"][1:-1])
+        + f" mm, tapped feeds at {d['tap_frac'] * 100:.0f} % of the arm"
+    )
+    print(
+        f"  coupled-resonator span: {d['span']:.2f} mm; "
+        "tapped feeds add 2 x 7.5 mm"
+    )
 
 
 def build_project(excite_first: bool):

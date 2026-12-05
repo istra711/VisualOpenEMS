@@ -53,21 +53,29 @@ def test_hairpin_design_is_symmetric_and_physical():
     # 50 ohm line on RT/duroid 6010 / 1.27 mm
     assert 1.0 < d["w50"] < 1.4, d["w50"]
     assert 40.0 < d["lam_g"] < 55.0, d["lam_g"]
-    # folded half-wave resonator: two arms plus the fold fit lambda_g/2
-    assert 0.5 * d["lam_g"] * 0.75 < 2.0 * d["arm"] < 0.5 * d["lam_g"], d["arm"]
+    # folded half-wave resonator: two ideal arms plus the fold fit lambda_g/2
+    assert (
+        0.5 * d["lam_g"] * 0.75
+        < 2.0 * d["arm_ideal"]
+        < 0.5 * d["lam_g"]
+    ), d["arm_ideal"]
 
     gaps = d["gaps"]
+    gaps_ideal = d["gaps_ideal"]
     assert len(gaps) == 6
     assert gaps == gaps[::-1], gaps  # symmetric filter
+    assert abs(gaps[0] - gaps_ideal[0]) < 1e-12
+    assert abs(gaps[1] - gaps_ideal[1] * d["gap_scale"]) < 1e-12
     # 5 resonators -> 4 internal couplings; the middle ones are the weakest
     assert gaps[0] < gaps[1] < gaps[2], gaps
     assert abs(gaps[2] - gaps[3]) < 1e-9, gaps
     assert gaps[3] > gaps[4] > gaps[5], gaps
     assert min(gaps) > 0.15, f"gap below a cheap PCB process: {min(gaps)}"
 
-    # the gaps really realise the requested coupling coefficients
+    # the ideal gaps really realise the requested coupling coefficients; the
+    # preset applies gap_scale on top to compensate the FDTD coupling
     u = msl_u_for_z0(50.0, d["eps_r"])
-    for z_e, z_o, s in zip(d["z0e"], d["z0o"], gaps):
+    for z_e, z_o, s in zip(d["z0e"], d["z0o"], gaps_ideal):
         e, o, _ee, _eo = coupled_ms_modes(u, s / d["h"], d["eps_r"])
         k_want = (z_e - z_o) / (z_e + z_o)
         k_get = (e - o) / (e + o)
@@ -91,9 +99,11 @@ def test_hairpin_arm_length_uses_odd_mode():
     assert abs(d["eps_eff"] - eps_eo) < 1e-12
     lam_g = C0 / (d["f0"] * math.sqrt(eps_eo)) * 1e3
     assert abs(d["lam_g"] - lam_g) < 1e-9
-    # two arms plus the centre line of the bend form a half wave
-    assert abs(2.0 * d["arm"] + d["fold_path"] - lam_g / 2.0) < 0.05
+    # two ideal arms plus the centre line of the bend form a half wave
+    assert abs(2.0 * d["arm_ideal"] + d["fold_path"] - lam_g / 2.0) < 0.05
     assert abs(d["fold_path"] - (d["w50"] + d["inner_gap"])) < 1e-12
+    # the preset lengthens the arms to compensate the tapped-feed loading
+    assert abs(d["arm"] - d["arm_ideal"] * d["arm_scale"]) < 1e-12
 
 
 def test_hairpin_layout_geometry():
@@ -130,29 +140,43 @@ def test_hairpin_layout_geometry():
         assert p["start"][0] > sub["start"][0] and p["stop"][0] < sub["stop"][0], p["name"]
         assert p["start"][1] >= sub["start"][1] and p["stop"][1] < sub["stop"][1], p["name"]
 
-    # five hairpins, each with a fold connecting its two arms at the bottom
+    # five hairpins with alternating folds: odd at the bottom, even at the top.
+    # Adjacent resonators must present opposite arm currents to each other;
+    # with all folds on one side the inter-resonator coupling changes sign and
+    # the passband collapses.
     for i in range(1, 6):
         a1, a2, fold = (box(f"res{i}_{part}") for part in ("arm1", "arm2", "fold"))
         gap = a2["start"][0] - a1["stop"][0]
         assert abs(gap - 0.8) < 1e-9, gap
         assert abs(a1["start"][0] - fold["start"][0]) < 1e-9
         assert abs(a2["stop"][0] - fold["stop"][0]) < 1e-9
-        assert fold["stop"][1] > 0.0 and fold["stop"][1] < a1["stop"][1]
+        assert abs((fold["stop"][1] - fold["start"][1]) - d["w50"]) < 1e-9
+        if i % 2 == 1:  # bottom fold
+            assert abs(fold["start"][1]) < 1e-9
+            assert abs(fold["stop"][1] - d["w50"]) < 1e-9
+        else:  # top fold
+            assert abs(fold["start"][1] - (a1["stop"][1] - d["w50"])) < 1e-9
+            assert abs(fold["stop"][1] - a1["stop"][1]) < 1e-9
         assert abs(a1["stop"][1] - a2["stop"][1]) < 1e-9
 
-    # coupling gaps between the resonators are the synthesised ones
+    # coupling gaps between the resonators are the tuned synthesis gaps
     for i in range(1, 5):
         left = box(f"res{i}_arm2")
         right = box(f"res{i + 1}_arm1")
-        assert abs((right["start"][0] - left["stop"][0])) > 0.15
+        gap = right["start"][0] - left["stop"][0]
+        assert abs(gap - d["gaps"][i]) < 1e-9, (i, gap, d["gaps"][i])
 
+    # tapped input/output: the line ends on the outer arm (no coupling gap)
     feed_in = box("feed_in")
-    assert abs(box("res1_arm1")["start"][0] - feed_in["stop"][0] - d["gaps"][0]) < 1e-9
     feed_out = box("feed_out")
-    assert (
-        abs(feed_out["start"][0] - box("res5_arm2")["stop"][0] - d["gaps"][5]) < 1e-9
-    )
-    assert feed_in["stop"][1] > box("res1_arm1")["stop"][1]  # feeds reach the port
+    arm1 = box("res1_arm1")
+    arm5 = box("res5_arm2")
+    assert abs(feed_in["stop"][0] - arm1["start"][0]) < 1e-9
+    assert abs(feed_out["start"][0] - arm5["stop"][0]) < 1e-9
+    assert abs((feed_in["stop"][1] - feed_in["start"][1]) - d["w50"]) < 1e-9
+    tap_y = 0.5 * (feed_in["start"][1] + feed_in["stop"][1])
+    assert abs(tap_y - d["tap_frac"] * d["arm"]) < 1e-9
+    assert abs(feed_in["stop"][1] - feed_out["stop"][1]) < 1e-9
 
 
 def test_hairpin_ports_and_material():
@@ -170,10 +194,16 @@ def test_hairpin_ports_and_material():
     for port in project.ports:
         assert port.resistance == 50.0
         assert port.direction == "z"
-        assert port.lumped_width == "x"  # the line runs along y
+        assert port.lumped_width == "y"  # the tapped line runs along x
+        assert port.mesh_dirs == "yz"
+        assert abs(port.start[2]) < 1e-9
         assert abs(port.stop[2] - 1.27) < 1e-9
-        assert abs((port.stop[0] - port.start[0]) - 1.186) < 5e-3  # line width
-        assert port.mesh_dirs == "xy"
+        assert abs((port.stop[1] - port.start[1]) - 1.186) < 5e-3  # line width
+        # the port plane sits at the board edge, not on the filter
+        assert abs(port.start[0] - port.stop[0]) < 1e-12
+    sub = next(p for p in prims if p["name"] == "substrate")
+    assert abs(project.ports[0].start[0] - (sub["start"][0] + 3.0)) < 1e-9
+    assert abs(project.ports[1].start[0] - (sub["stop"][0] - 3.0)) < 1e-9
 
     mats = {m.name: m for m in project.materials}
     assert "copper" in mats and mats["copper"].kind == "pec"
@@ -187,7 +217,8 @@ def test_hairpin_ports_and_material():
     assert abs(rt.kappa - 0.0023 * 2.0 * math.pi * 2.4e9 * EPS0 * 10.2) < 1e-12
 
     # mesh keeps the tight coupling gap resolved and the substrate 3 cells thick
-    assert abs(project.mesh.min_cellsize - min(d["gaps"]) / 3.0) < 1e-12
+    tight = min(d["inner_gap"], *d["gaps"][1:-1])
+    assert abs(project.mesh.min_cellsize - tight / 3.0) < 1e-12
     assert abs(project.mesh.min_cellsize_z - 1.27 / 3.0) < 1e-12
     assert project.mesh.smooth_metal_edge == "False"
     assert project.mesh.handle_closely_placed_edges is False
@@ -198,8 +229,10 @@ def test_hairpin_tuning_knobs():
     """arm_scale / gap_scale shift the resonance and the coupling."""
     from app.csxcad_builder.hairpin import hairpin_bandpass_design
 
-    base = hairpin_bandpass_design()
-    longer = hairpin_bandpass_design(arm_scale=1.05)
-    wider = hairpin_bandpass_design(gap_scale=1.2)
-    assert abs(longer["arm"] - base["arm"] * 1.05) < 1e-9
-    assert all(w > b for w, b in zip(wider["gaps"], base["gaps"]))
+    ideal = hairpin_bandpass_design(arm_scale=1.0, gap_scale=1.0)
+    longer = hairpin_bandpass_design(arm_scale=1.05, gap_scale=1.0)
+    wider = hairpin_bandpass_design(arm_scale=1.0, gap_scale=1.2)
+    assert abs(longer["arm"] - ideal["arm"] * 1.05) < 1e-9
+    assert all(
+        w > b for w, b in zip(wider["gaps"][1:-1], ideal["gaps"][1:-1])
+    )

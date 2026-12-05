@@ -161,8 +161,13 @@ HAIRPIN_BANDPASS_DESIGN: dict[str, Any] = {
     "tand": 0.0023,
     "h": 1.27,  # 50 mil RT/duroid 6010LM
     "inner_gap": 0.8,  # gap between the two arms of one hairpin
-    "arm_scale": 1.0,  # length trim (simulation tuning)
-    "gap_scale": 1.0,  # coupling gap trim (simulation tuning)
+    # FDTD-tuned layout (0.13.17): the ideal coupled-line gaps overestimated the
+    # coupling for this high-eps substrate by ~2x, and the tapped feed shifts
+    # the resonance up.  arm_scale 1.14 / gap_scale 0.50 / tap 65 % of the arm
+    # give S21 -0.6 dB, S11 -28 dB at 2.40 GHz with a 10.6 % -3 dB band.
+    "arm_scale": 1.14,  # resonator length trim (simulation tuning)
+    "gap_scale": 0.50,  # internal coupling gap trim (simulation tuning)
+    "tap_frac": 0.65,  # tapped feed position along the arm (0 = fold, 1 = open)
 }
 
 
@@ -174,6 +179,7 @@ def hairpin_bandpass_design(
     inner_gap: float | None = None,
     arm_scale: float | None = None,
     gap_scale: float | None = None,
+    tap_frac: float | None = None,
 ) -> dict[str, Any]:
     """Synthesise a 5-pole hairpin band-pass (dimensions in mm).
 
@@ -182,6 +188,8 @@ def hairpin_bandpass_design(
     Hammerstad-Jensen coupled-line model turns those into a strip width and a
     gap.  Folding every half-wave resonator into a hairpin halves the physical
     length (the arms of neighbouring hairpins form the coupled sections).
+    Adjacent hairpins are mirrored (alternating fold direction) so their
+    facing arms carry opposite currents and the couplings add up.
 
     The returned dict carries the per-section widths/gaps, the resonator arm
     length and the derived layout coordinates used by
@@ -197,6 +205,7 @@ def hairpin_bandpass_design(
     inner_gap = float(d0["inner_gap"] if inner_gap is None else inner_gap)
     arm_scale = float(d0["arm_scale"] if arm_scale is None else arm_scale)
     gap_scale = float(d0["gap_scale"] if gap_scale is None else gap_scale)
+    tap_frac = float(d0["tap_frac"] if tap_frac is None else tap_frac)
 
     n = len(HAIRPIN_G)  # 5 resonators
     g = (1.0, *HAIRPIN_G, 1.0)
@@ -224,6 +233,7 @@ def hairpin_bandpass_design(
     z0e: list[float] = []
     z0o: list[float] = []
     widths: list[float] = []
+    gaps_ideal: list[float] = []
     gaps: list[float] = []
     for x in j:
         e = wall * (1.0 + x + x * x)
@@ -232,7 +242,14 @@ def hairpin_bandpass_design(
         z0e.append(e)
         z0o.append(o)
         widths.append(w_exact)
-        gaps.append(coupled_ms_gap(u50, eps_r, e, o) * h * gap_scale)
+        gap_ideal = coupled_ms_gap(u50, eps_r, e, o) * h
+        gaps_ideal.append(gap_ideal)
+        gaps.append(gap_ideal * gap_scale)
+
+    # The two end sections are tapped feeds now, not coupled-line gaps.  Keep
+    # their ideal synthesis values as a reference instead of scaling them.
+    gaps[0] = gaps_ideal[0]
+    gaps[-1] = gaps_ideal[-1]
 
     # --- resonator arms -----------------------------------------------------
     # Folded half-wave resonator: 2 * arm + fold path == lambda_g/2.  The
@@ -241,7 +258,8 @@ def hairpin_bandpass_design(
     # also the coupled sections towards the neighbouring resonator.
     fold = 2.0 * w50 + inner_gap  # outer width of the U (layout)
     fold_path = w50 + inner_gap  # electrical length through the bend
-    arm = max(1.0, (lam_g / 2.0 - fold_path) / 2.0) * arm_scale
+    arm_ideal = max(1.0, (lam_g / 2.0 - fold_path) / 2.0)
+    arm = arm_ideal * arm_scale
 
     # --- layout along x (left to right): feed - hairpin - ... - hairpin - feed
     hairpins: list[tuple[float, float, float]] = []  # (arm1_x0, arm2_x0, arm2_x1)
@@ -265,6 +283,10 @@ def hairpin_bandpass_design(
         "w50": w50,
         "inner_gap": inner_gap,
         "arm": arm,
+        "arm_ideal": arm_ideal,
+        "arm_scale": arm_scale,
+        "gap_scale": gap_scale,
+        "tap_frac": tap_frac,
         "fold": fold,
         "fold_path": fold_path,
         "j": j,
@@ -272,6 +294,7 @@ def hairpin_bandpass_design(
         "z0o": z0o,
         "widths": widths,
         "gaps": gaps,
+        "gaps_ideal": gaps_ideal,
         "hairpins": hairpins,
         "feed_in_x0": feed_in_x0,
         "feed_out_x1": feed_out_x1,
@@ -292,6 +315,7 @@ def pcb_hairpin_primitives(
     inner_gap: float | None = None,
     arm_scale: float | None = None,
     gap_scale: float | None = None,
+    tap_frac: float | None = None,
 ) -> tuple[Project, list[dict[str, Any]]]:
     """Return (Project, primitives) for a compact 5-pole hairpin band-pass.
 
@@ -299,9 +323,14 @@ def pcb_hairpin_primitives(
     built from **five folded half-wave (hairpin) resonators** on RT/duroid 6010
     (eps_r 10.2, tan_d 0.0023, 1.27 mm, 35 um copper).  The resonators are
     edge-coupled: the facing arms of neighbouring hairpins form lambda_g/4
-    coupled-line sections, the input/output are coupled to the first/last
-    resonator over the same length — no vias, single-layer planar, and roughly
-    a quarter wavelength (~22 mm) long because every resonator is folded.
+    coupled-line sections - no vias, single-layer planar, and roughly a quarter
+    wavelength (~22 mm) long because every resonator is folded.  The fold
+    direction alternates (bottom, top, bottom, ...) so the facing arms of
+    neighbouring resonators carry opposite currents.
+
+    Input and output use **tapped** 50 ohm lines that end on the outer arms at
+    ``tap_frac`` of the arm length (the 3-pole reference layout); a side-coupled
+    feed over the full arm did not match the coupled-resonator chain.
 
     The coupled-line dimensions come from the Hammerstad-Jensen even-odd mode
     model in :func:`hairpin_bandpass_design`.  ``arm_scale`` / ``gap_scale``
@@ -332,6 +361,7 @@ def pcb_hairpin_primitives(
         inner_gap=inner_gap,
         arm_scale=arm_scale,
         gap_scale=gap_scale,
+        tap_frac=tap_frac,
     )
     f0 = des["f0"]
     eps_r = des["eps_r"]
@@ -345,15 +375,21 @@ def pcb_hairpin_primitives(
     inner_gap = des["inner_gap"]
     hairpins = des["hairpins"]
     gaps = des["gaps"]
+    tap_frac = des["tap_frac"]
     z_top = h
-    feed_len = arm + feed_extra
+    # Tapped feeds run along x from the board edge to the outer arms.
+    feed_len = feed_extra + port_margin + board_margin
+    left0 = hairpins[0][0]
+    right_last = hairpins[-1][2]
+    tap_y = tap_frac * arm
+    y_tap0 = tap_y - w50 / 2.0
+    y_tap1 = tap_y + w50 / 2.0
 
     # --- board ---------------------------------------------------------------
-    x0 = des["feed_in_x0"] - port_margin - board_margin
-    x1 = des["feed_out_x1"] + port_margin + board_margin
+    x0 = left0 - feed_len - board_margin
+    x1 = right_last + feed_len + board_margin
     y0 = -board_margin
-    y1 = feed_len + board_margin
-    hw = w50 / 2.0
+    y1 = arm + board_margin
 
     kappa = tand * 2.0 * math.pi * f0 * EPS0 * eps_r
 
@@ -366,8 +402,9 @@ def pcb_hairpin_primitives(
         target_frequency=f0,
         cells_per_wavelength=20.0,
         max_grading_ratio=2.0,
-        # three cells across the tightest coupling gap (and the hairpin arms)
-        min_cellsize=max(0.02, min(des["gaps"]) / 3.0),
+        # three cells across the tightest gap that carries coupling (the inner
+        # arm gap or an inter-resonator gap; the external feed is tapped)
+        min_cellsize=max(0.02, min(inner_gap, *gaps[1:-1]) / 3.0),
         min_cellsize_z=h / 3.0,
         # easyMesh's edge smoothing/merging can create micro cells between the
         # closely spaced coupled lines (kills the CFL step) -> keep both off
@@ -419,8 +456,8 @@ def pcb_hairpin_primitives(
             "name": "feed_in",
             "material": "copper",
             "priority": 100,
-            "start": [des["feed_in_x0"], 0.0, z_top],
-            "stop": [des["feed_in_x0"] + w50, feed_len, z_top],
+            "start": [left0 - feed_len, y_tap0, z_top],
+            "stop": [left0, y_tap1, z_top],
             "edges2grid": "xy",
         },
         {
@@ -428,12 +465,17 @@ def pcb_hairpin_primitives(
             "name": "feed_out",
             "material": "copper",
             "priority": 100,
-            "start": [des["feed_out_x1"] - w50, 0.0, z_top],
-            "stop": [des["feed_out_x1"], feed_len, z_top],
+            "start": [right_last, y_tap0, z_top],
+            "stop": [right_last + feed_len, y_tap1, z_top],
             "edges2grid": "xy",
         },
     ]
     for i, (left, right, right_end) in enumerate(hairpins, start=1):
+        # Alternate the fold direction.  Adjacent hairpins must present
+        # opposite arm currents to each other; with all folds on the same side
+        # the inter-resonator coupling changes sign and the Chebyshev passband
+        # collapses (measured: S21 below -37 dB across 1.6-3.2 GHz).
+        fold_y0 = 0.0 if i % 2 == 1 else arm - w50
         primitives += [
             {
                 "kind": "box",
@@ -458,8 +500,8 @@ def pcb_hairpin_primitives(
                 "name": f"res{i}_fold",
                 "material": "copper",
                 "priority": 100,
-                "start": [left, 0.0, z_top],
-                "stop": [right_end, w50, z_top],
+                "start": [left, fold_y0, z_top],
+                "stop": [right_end, fold_y0 + w50, z_top],
                 "edges2grid": "xy",
             },
         ]
@@ -495,29 +537,31 @@ def pcb_hairpin_primitives(
     }
 
     # --- ports ---------------------------------------------------------------
+    # The tapped feed lines end at the board edge; the port plane there spans
+    # the line width along y and the substrate height along z.
     p.ports = [
         PortDef(
             name="in1",
             type="lumped",
-            start=[des["feed_in_x0"], feed_len, 0.0],
-            stop=[des["feed_in_x0"] + w50, feed_len, z_top],
+            start=[x0 + board_margin, y_tap0, 0.0],
+            stop=[x0 + board_margin, y_tap1, z_top],
             resistance=50.0,
             direction="z",
             excite_port=True,
-            mesh_dirs="xy",
-            lumped_width="x",
+            mesh_dirs="yz",
+            lumped_width="y",
             metal="feed_in",
         ),
         PortDef(
             name="out1",
             type="lumped",
-            start=[des["feed_out_x1"] - w50, feed_len, 0.0],
-            stop=[des["feed_out_x1"], feed_len, z_top],
+            start=[x1 - board_margin, y_tap0, 0.0],
+            stop=[x1 - board_margin, y_tap1, z_top],
             resistance=50.0,
             direction="z",
             excite_port=False,
-            mesh_dirs="xy",
-            lumped_width="x",
+            mesh_dirs="yz",
+            lumped_width="y",
             metal="feed_out",
         ),
     ]
@@ -535,7 +579,7 @@ def pcb_hairpin_primitives(
         enabled=False,
         start=[x0 - 10.0, y0 - 10.0, -1.0],
         stop=[x1 + 10.0, y1 + 10.0, z_top + 10.0],
-        center=[0.0, 0.5 * (y0 + y1), z_top / 2.0],
+        center=[0.5 * (x0 + x1), 0.5 * (y0 + y1), z_top / 2.0],
         radius=1.0,
         frequencies=[f0],
         theta_steps=91,
@@ -561,10 +605,12 @@ def pcb_hairpin_primitives(
         "pcb_hairpin_primitives — 5-pole Chebyshev hairpin band-pass, 0.1 dB "
         f"ripple, on RT/duroid 6010 (eps_r {eps_r}, tan_d {tand}, "
         f"{h} mm, 35 um copper), f0={f0 / 1e9:.2f} GHz, "
-        f"{des['fbw'] * 100:.0f} % bandwidth. Arm length {arm:.2f} mm, "
-        f"50 ohm width {w50:.3f} mm, coupling gaps "
-        + "/".join(f"{s:.3f}" for s in gaps)
-        + " mm, no vias."
+        f"{des['fbw'] * 100:.0f} % bandwidth. Arm length {arm:.2f} mm "
+        f"(scale {des['arm_scale']:.2f}), 50 ohm width {w50:.3f} mm, internal "
+        "coupling gaps "
+        + "/".join(f"{s:.3f}" for s in gaps[1:-1])
+        + f" mm (scale {des['gap_scale']:.2f}), tapped feeds at "
+        f"{des['tap_frac'] * 100:.0f} % of the arm, no vias."
     )
     p.primitives = list(primitives)
     return p, primitives

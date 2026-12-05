@@ -271,35 +271,46 @@ Notes:
 **Preset: PCB Hairpin Bandpass (2.4 GHz)…** loads a 5-pole Chebyshev band-pass
 (0.1 dB ripple, 10 % bandwidth → 2.28–2.52 GHz) on **RT/duroid 6010LM**
 (1.27 mm, eps_r 10.2, tan_d 0.0023, 35 µm copper). Five **folded lambda/2
-resonators** (hairpins) couple side by side along their arms — no vias, no
-stubs, copper area only 25.1 x 14.3 mm.
+resonators** (hairpins) couple along their arms; **tapped 50 ohm feed lines**
+end on the outer arms at 65 % of the arm length. The folds alternate between
+bottom and top so facing arms of neighbouring resonators carry suitable
+currents. No vias, copper area 34.0 x 13.5 mm.
 
 | Item | Value |
 |---|---|
-| Centre frequency f0 / bandwidth | 2.40 GHz / 10 % |
+| Centre frequency f0 / bandwidth | 2.40 GHz / 10 % (simulated 10.6 %) |
 | lambda_g in the odd mode | 51.23 mm (eps_eff = 5.946) |
 | Strip width (all arms) | 1.186 mm (50 ohm) |
-| Arm length | 11.814 mm |
+| Arm length | 13.468 mm (scale 1.14) |
 | Inner gap between the U arms | 0.80 mm |
 | Fold outer / electrical | 3.172 / 1.986 mm |
-| Coupling gaps s0…s5 | 0.316 / 1.387 / 1.753 / 1.753 / 1.387 / 0.316 mm |
+| Internal coupling gaps s1…s4 | 0.694 / 0.876 / 0.876 / 0.694 mm (scale 0.50) |
+| Synthesis reference s0…s5 | 0.316 / 1.387 / 1.753 / 1.753 / 1.387 / 0.316 mm |
+| Feed tap | 65 % of the arm (8.754 mm from the fold) |
 | J-inverters (normalised) | 0.370 / 0.125 / 0.096 / 0.096 / 0.125 / 0.370 |
 | Z0e / Z0o | 75.4/38.3 · 57.1/44.5 · 55.2/45.7 ohm |
 
 Synthesis: the two arms of one hairpin carry opposite currents, so the
 resonator runs in the **odd mode** of the arm pair. The arm length therefore
 uses eps_eff,odd = 5.946 (not the single-line eps_eff — that makes the arms
-~15 % too short). The gaps come from the Hammerstad-Jensen even/odd model via
-the J-inverters of the Chebyshev prototype; the strip width stays uniform and
-only the gap sets the coupling.
+~15 % too short). The internal gaps come from the Hammerstad-Jensen even/odd
+model via the J-inverters of the Chebyshev prototype. The first design's
+side-coupled end feeds over the full arm did not match the resonator chain;
+the preset therefore uses tapped feeds. The FDTD comparison required two
+corrections: the arms are lengthened by 1.14 (the tap load shifts the resonance
+up) and the internal gaps are scaled to 0.50 (the model overestimated the
+coupling on this high-eps substrate).
 
 ```powershell
 c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe examples\run_pcb_hairpin_example.py
 ```
 
-What is verified is the **single resonator**: one hairpin (arm 11.814 mm, feed
-coupling 0.316 mm) resonates at **2.365 GHz** with **S21 = -0.16 dB** and
-**S11 = -47.6 dB**; the skirt width gives Qe ~ 12.5 (synthesis: 13.1).
+The **complete 5-pole filter** is simulated with the tapped preset:
+**S21 = -0.63 dB**, **S11 = -27.9 dB**, **S22 = -29.3 dB** and
+**S12 = -0.66 dB** at **2.400 GHz**; -3 dB band **2.218-2.471 GHz**
+(10.6 %), row passivity <= 0.995. As a cross-check, the **single resonator**
+(arm 11.814 mm, side coupling 0.316 mm) resonated at **2.365 GHz** with
+**S21 = -0.16 dB** and **S11 = -47.6 dB** (Qe ~ 12.5, synthesis 13.1).
 
 Notes:
 

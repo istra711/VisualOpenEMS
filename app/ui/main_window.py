@@ -7799,13 +7799,14 @@ class MainWindow(QMainWindow):
             "PCB hairpin band-pass PRESET loaded: 5-pole Chebyshev, 0.1 dB ripple, "
             "f0 = 2.4 GHz.",
             f"RT/duroid 6010LM: eps_r {mat['eps_r']}, tan_d {mat['tand']}, "
-            f"{mat['h']} mm, 35 um copper — five folded half-wave resonators, no vias.",
+            f"{mat['h']} mm, 35 um copper — five folded half-wave resonators "
+            "(alternating folds) with tapped 50 ohm feeds, no vias.",
             f"50 ohm line {des['w50']:.2f} mm, resonator arm {des['arm']:.2f} mm, "
-            f"coupling gaps "
-            + ", ".join(f"{g:.3f}" for g in des["gaps"])
-            + " mm.",
-            f"~{mat['fbw'] * 100:.0f} % bandwidth around 2.4 GHz; the layout is only "
-            f"{des['span']:.1f} mm long (folded resonators).",
+            "internal coupling gaps "
+            + ", ".join(f"{g:.3f}" for g in des["gaps"][1:-1])
+            + f" mm; feeds tapped at {des['tap_frac'] * 100:.0f} % of the arm.",
+            f"~{mat['fbw'] * 100:.0f} % bandwidth around 2.4 GHz; tapped feeds "
+            "and folded resonators keep the layout compact.",
             "Two lumped edge ports: one run measures one S-matrix column — "
             "examples/run_pcb_hairpin_example.py runs both and merges to S2P.",
             f"Project: {saved}",

@@ -272,35 +272,49 @@ Hinweise:
 **Preset: PCB Hairpin Bandpass (2.4 GHz)…** lädt einen 5-poligen
 Chebyshev-Bandpass (0,1 dB Welligkeit, 10 % Bandbreite → 2,28–2,52 GHz) auf
 **RT/duroid 6010LM** (1,27 mm, εr = 10,2, tanδ = 0,0023, 35 µm Kupfer). Fünf
-**gefaltete λ/2-Resonatoren** (Hairpins) sind nebeneinander über ihre Armlänge
-gekoppelt — ohne Vias, ohne Stichleitungen, Leiterbild nur 25,1 × 14,3 mm.
+**gefaltete λ/2-Resonatoren** (Hairpins) sind über ihre Armlänge gekoppelt;
+**getappte 50-Ω-Zuleitungen** enden bei 65 % der Armlänge auf den äußeren
+Armen. Die Faltungen wechseln zwischen unten und oben, damit die einander
+zugewandten Arme benachbarter Resonatoren passende Ströme führen. Ohne Vias,
+Leiterbild 34,0 × 13,5 mm.
 
 | Größe | Wert |
 |---|---|
-| Mittenfrequenz f0 / Bandbreite | 2,40 GHz / 10 % |
+| Mittenfrequenz f0 / Bandbreite | 2,40 GHz / 10 % (simuliert 10,6 %) |
 | λg im ungeradzahligen Modus | 51,23 mm (εeff = 5,946) |
 | Streifenbreite (alle Arme) | 1,186 mm (50 Ω) |
-| Armlänge | 11,814 mm |
+| Armlänge | 13,468 mm (Skalierung 1,14) |
 | Innenabstand der U-Arme | 0,80 mm |
 | Faltung außen / elektrisch | 3,172 / 1,986 mm |
-| Koppelspalte s0…s5 | 0,316 / 1,387 / 1,753 / 1,753 / 1,387 / 0,316 mm |
+| Koppelspalte innen s1…s4 | 0,694 / 0,876 / 0,876 / 0,694 mm (Skalierung 0,50) |
+| Synthese-Referenz s0…s5 | 0,316 / 1,387 / 1,753 / 1,753 / 1,387 / 0,316 mm |
+| Feed-Tap | 65 % der Armlänge (8,754 mm vom Faltungsende) |
 | J-Inverter (normiert) | 0,370 / 0,125 / 0,096 / 0,096 / 0,125 / 0,370 |
 | Z0e / Z0o | 75,4/38,3 · 57,1/44,5 · 55,2/45,7 Ω |
 
 Synthese: Die beiden Arme eines Hairpins tragen Gegenströme, der Resonator
 schwingt also im **ungeradzahligen Modus** des Arm-Paares. Die Armlänge folgt
 deshalb εeff,odd = 5,946 (nicht dem Einzelleiter-εeff — damit wären die Arme
-~15 % zu kurz). Die Spalte liefert das Hammerstad-Jensen-Modell (even/odd) über
-die J-Inverter der Chebyshev-Prototypparameter; die Streifenbreite bleibt
-einheitlich, allein der Spalt stellt die Kopplung ein.
+~15 % zu kurz). Die inneren Spalte liefert das Hammerstad-Jensen-Modell
+(even/odd) über die J-Inverter der Chebyshev-Prototypparameter. Die
+seitlich über die volle Armlänge gekoppelten Endleitungen des ersten Entwurfs
+paßten nicht zur Resonatorkette; der Preset verwendet deshalb getappte
+Zuleitungen. Der FDTD-Abgleich ergab zwei Korrekturen: Die Arme werden um
+Faktor 1,14 verlängert (Tap-Last verschiebt die Resonanz nach oben) und die
+inneren Spalte auf 0,50 skaliert (das Modell überschätzte die Kopplung auf
+diesem hoch-ε Substrat).
 
 ```powershell
 c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe examples\run_pcb_hairpin_example.py
 ```
 
-Verifiziert ist der **Einzelresonator**: ein Hairpin (Arm 11,814 mm, gespeiste
-Kopplung 0,316 mm) resoniert bei **2,365 GHz** mit **S21 = −0,16 dB** und
-**S11 = −47,6 dB**; die Flankenbreite entspricht Qe ≈ 12,5 (Synthese 13,1).
+Simuliert ist der **komplette 5-Pol-Filter** mit dem getappten Preset:
+**S21 = −0,63 dB**, **S11 = −27,9 dB**, **S22 = −29,3 dB** und
+**S12 = −0,66 dB** bei **2,400 GHz**; −3-dB-Band **2,218–2,471 GHz**
+(10,6 %), Passivität (Zeilensumme) ≤ 0,995. Als Gegenprobe resonierte der
+**Einzelresonator** (Arm 11,814 mm, seitliche Kopplung 0,316 mm) bei
+**2,365 GHz** mit **S21 = −0,16 dB** und **S11 = −47,6 dB** (Qe ≈ 12,5,
+Synthese 13,1).
 
 Hinweise:
 
