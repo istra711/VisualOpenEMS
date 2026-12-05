@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.19] - 2026-12-05
+
+### Fixed
+
+- **MSL ports now deliver physical S-parameters.** An MSL port is a
+  measurement plane, not a termination. Without a matched feed the line ended
+  open at the port in free space, reflected almost everything and produced
+  S11 ≈ 0 dB with passivity > 1. The generator now passes the port resistance
+  as `Feed_R` (normally 50 Ω), and the MSL S-parameters are referenced to that
+  resistance, like the lumped port. A straight 50 Ω line reads S11 −20.3 dB and
+  S21 −0.05 dB at 2.400 GHz (previously S11 ≈ 0 dB). The hairpin preset with
+  MSL ports reads S11 −33.4 dB, S21 −0.56 dB, S22 −31.9 dB, passivity 0.9965
+  and a −3 dB band of 2.218–2.590 GHz (15.5 %); the lumped-port variant reads
+  S11 −27.8 dB, S21 −0.63 dB and 2.218–2.471 GHz (10.6 %).
+- **The MSL port dialog** names this termination in its hint (`Feed_R`,
+  normally 50 Ω).
+
 ## [0.13.18] - 2026-12-05
 
 ### Changed

@@ -487,6 +487,14 @@ preview and Help → "Mesh repair (critical cells)…").
 > now reports the port name and axis instead of openEMS' bare
 > `start and stop may not be identical in excitation direction` exception.
 
+**MSL ports (microstrip line).** Choose type `msl` instead of `lumped`. The
+**line direction** runs along the trace; the **substrate direction** goes
+through the substrate (normally `z`). An MSL port is a measurement plane, not
+a termination: it terminates the line with its resistance (`Feed_R`, normally
+50 Ω), and the S-parameters are referenced to that resistance. Without this
+termination the line ends open in free space, almost the whole wave is
+reflected, and S11/S21 become nonphysical (S11 ≈ 0 dB).
+
 **Alternative (FreeCAD):** mark ports as `PORT_*` points in the FCStd — they then appear automatically on import.  
 → **[docs/FREECAD_PORTS_EN.md](FREECAD_PORTS_EN.md)**
 

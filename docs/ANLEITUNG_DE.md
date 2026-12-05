@@ -499,6 +499,15 @@ Reparatur-Dialog und Help → „Mesh repair (critical cells)…").
 > rohe `start and stop may not be identical in excitation direction`-Exception
 > zu zeigen.
 
+**MSL-Ports (Mikrostreifenleitung).** Typ `msl` statt `lumped` wählen. Die
+**Linienrichtung** läuft entlang der Leiterbahn, die **Substratrichtung**
+geht durch das Substrat (normalerweise `z`). Ein MSL-Port ist eine Meßebene
+und kein Abschluss: Er schließt die Leitung mit seiner Resistanz ab
+(`Feed_R`, normalerweise 50 Ω), und die S-Parameter werden auf diese
+Resistanz bezogen. Ohne diesen Abschluss endet die Leitung offen im
+Freiraum; fast die gesamte Welle wird reflektiert, und S11/S21 werden
+unphysikalisch (S11 ≈ 0 dB).
+
 **Alternativ (FreeCAD):** Ports als `PORT_*`-Punkte im FCStd markieren — dann erscheinen sie beim Import automatisch.  
 → **[docs/FREECAD_PORTS_DE.md](FREECAD_PORTS_DE.md)**
 
