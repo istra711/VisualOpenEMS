@@ -9,6 +9,13 @@ from pathlib import Path
 from app.csxcad_builder.quantize import f32
 from app.models.project import Project
 from app.models.port_coax import coaxial_port_error
+from app.models.port_lines import (
+    cpw_port_error,
+    curve_port_error,
+    resolve_cpw_axes,
+    resolve_stripline_axes,
+    stripline_port_error,
+)
 from app.models.port_width import lumped_port_direction_error
 from app.platform_tools import default_freecad_cmd
 
@@ -172,6 +179,22 @@ def generate_run_script(
         )
         if error:
             raise ValueError(error)
+    # 0.37 line ports validate their axes/radii before the mesh is written.
+    for port in project.ports:
+        if not bool(getattr(port, "active", True)):
+            continue
+        if port.type not in ("stripline", "cpw", "curve"):
+            continue
+        _start = [f32(x) for x in port.start]
+        _stop = [f32(x) for x in port.stop]
+        if port.type == "stripline":
+            error = stripline_port_error(port, start=_start, stop=_stop)
+        elif port.type == "cpw":
+            error = cpw_port_error(port, start=_start, stop=_stop)
+        else:
+            error = curve_port_error(port, start=_start, stop=_stop)
+        if error:
+            raise ValueError(error)
     # Keep paths absolute (no symlink resolution): openEMS asserts
     # os.getcwd() == os.path.realpath(sim_path) after chdir().
     project_path = Path(os.path.abspath(os.fspath(project_path)))
@@ -311,6 +334,7 @@ from app.csxcad_builder.quantize import (
 )
 from app.simulation.grid_dedupe import dedupe_grid_lines, get_domain_box
 from app.simulation.msl import extend_zero_propagation, resolve_msl_axes
+from app.models.port_lines import resolve_cpw_axes, resolve_stripline_axes
 from app.simulation.excitation import apply_excitation
 
 
@@ -798,6 +822,10 @@ def main() -> int:
     # Coaxial ports also sample the grid (measurement plane + probe boxes), so
     # they are created after the mesh as well.
     deferred_coax = []
+    # The 0.37 line/curve ports all sample the grid: defer them too.
+    deferred_strip = []
+    deferred_cpw = []
+    deferred_curve = []
     # Switched-off ports (active=False) are not written at all: openEMS numbers
     # ports consecutively, so only the active ones count (1, 2, 3, …).
     active_ports = [p for p in project.ports if bool(getattr(p, "active", True))]
@@ -848,6 +876,12 @@ def main() -> int:
             deferred_msl.append((idx, port, start, stop))
         elif port.type == "coaxial":
             deferred_coax.append((idx, port, start, stop))
+        elif port.type == "stripline":
+            deferred_strip.append((idx, port, start, stop))
+        elif port.type == "cpw":
+            deferred_cpw.append((idx, port, start, stop))
+        elif port.type == "curve":
+            deferred_curve.append((idx, port, start, stop))
         elif port.type == "rect_waveguide":
             a_wg = float(getattr(port, "wg_a", 0.0) or 0.0)
             b_wg = float(getattr(port, "wg_b", 0.0) or 0.0)
@@ -1121,6 +1155,97 @@ def main() -> int:
             f"r_i={float(port.coax_r_i):g} r_o={float(port.coax_r_o):g} "
             f"r_os={float(port.coax_r_os):g}"
         )
+    # Stripline (openEMS >= 0.37): the port adds the strip metal itself and
+    # samples the grid for its voltage/current probes.
+    for idx, port, start, stop in deferred_strip:
+        if not hasattr(FDTD, "AddStripLinePort"):
+            raise RuntimeError(
+                f"stripline port '{port.name}' requires openEMS >= 0.37, but the "
+                "selected simulation Python provides no AddStripLinePort. Switch "
+                "Settings -> Paths -> Simulation Python to the 0.37 environment "
+                "(or change the port type)."
+            )
+        prop_dir, height_axis = resolve_stripline_axes(port, start, stop)
+        b_start, b_stop = port.oriented(start, stop)
+        metal_name = str(getattr(port, "metal", "") or "copper")
+        metal = props.get(metal_name) or get_or_create_prop(
+            CSX, metal_name, project.materials
+        )
+        pobj = FDTD.AddStripLinePort(
+            idx,
+            metal,
+            b_start,
+            b_stop,
+            prop_dir,
+            height_axis,
+            float(getattr(port, "strip_height", 0.0) or 0.0),
+            excite=1.0 if port.excite_port else 0.0,
+            priority=15,
+            **_excitation_kwargs(port),
+        )
+        port_objects.append((port, pobj))
+        print(
+            f"Stripline port {idx} '{port.name}': prop={prop_dir} "
+            f"height={height_axis} h={float(port.strip_height):g}"
+        )
+    # CPW (openEMS >= 0.37): metal + slot probes are created by the port.
+    for idx, port, start, stop in deferred_cpw:
+        if not hasattr(FDTD, "AddCPWPort"):
+            raise RuntimeError(
+                f"cpw port '{port.name}' requires openEMS >= 0.37, but the "
+                "selected simulation Python provides no AddCPWPort. Switch "
+                "Settings -> Paths -> Simulation Python to the 0.37 environment "
+                "(or change the port type)."
+            )
+        prop_dir, gap_axis = resolve_cpw_axes(port, start, stop)
+        b_start, b_stop = port.oriented(start, stop)
+        metal_name = str(getattr(port, "metal", "") or "copper")
+        metal = props.get(metal_name) or get_or_create_prop(
+            CSX, metal_name, project.materials
+        )
+        pobj = FDTD.AddCPWPort(
+            idx,
+            metal,
+            b_start,
+            b_stop,
+            prop_dir,
+            gap_axis,
+            float(getattr(port, "cpw_gap", 0.0) or 0.0),
+            excite=1.0 if port.excite_port else 0.0,
+            priority=15,
+            **_excitation_kwargs(port),
+        )
+        port_objects.append((port, pobj))
+        print(
+            f"CPW port {idx} '{port.name}': prop={prop_dir} "
+            f"gap_dir={gap_axis} gap={float(port.cpw_gap):g}"
+        )
+    # Curve (openEMS >= 0.37): a one-cell 1-D port on the nearest mesh edge.
+    for idx, port, start, stop in deferred_curve:
+        if not hasattr(FDTD, "AddCurvePort"):
+            raise RuntimeError(
+                f"curve port '{port.name}' requires openEMS >= 0.37, but the "
+                "selected simulation Python provides no AddCurvePort. Switch "
+                "Settings -> Paths -> Simulation Python to the 0.37 environment "
+                "(or change the port type)."
+            )
+        b_start, b_stop = port.oriented(start, stop)
+        pobj = FDTD.AddCurvePort(
+            idx,
+            float(getattr(port, "resistance", 50.0) or 50.0),
+            b_start,
+            b_stop,
+            excite=1.0 if port.excite_port else 0.0,
+            priority=15,
+            **_excitation_kwargs(port),
+        )
+        port_objects.append((port, pobj))
+        if bool(getattr(port, "reverse", False)):
+            print(
+                f"curve port '{port.name}': 'reverse' is ignored "
+                "(its direction is the dominant Start/Stop delta)"
+            )
+        print(f"Curve port {idx} '{port.name}': R={float(port.resistance):g}")
     # Keep S-param indexing in port-number order (deferred ports were added
     # last): compute_sparams_from_ports numbers the columns by list position.
     port_objects.sort(key=lambda po: getattr(po[1], "number", 0))
@@ -1414,9 +1539,9 @@ def main() -> int:
             return 50.0
         _pdef, _pobj = _exc
         _ptype = str(getattr(_pdef, "type", ""))
-        if _ptype in ("lumped", "msl"):
+        if _ptype in ("lumped", "msl", "curve"):
             return float(getattr(_pdef, "resistance", 50.0) or 50.0)
-        if _ptype == "coaxial":
+        if _ptype in ("coaxial", "stripline", "cpw"):
             _z = getattr(_pobj, "Z_ref", None)
             if _z is not None:
                 _arr = np.asarray(_z)

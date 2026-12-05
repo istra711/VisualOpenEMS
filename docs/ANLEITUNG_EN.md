@@ -514,6 +514,18 @@ extracted from the geometry, not to a fixed 50 Ω. The mesh should resolve
 wall thickness). Coaxial ports need openEMS 0.37; with 0.36 the run is blocked
 with a clear message.
 
+**Stripline, CPW and curve (openEMS 0.37).** Choose type `stripline`, `cpw`
+or `curve`. For a **stripline**, propagation runs along the strip and the
+**height** points to the ground planes; Start and Stop must be equal on the
+height axis, the third extent is the strip width (`Strip height` = distance to
+each ground plane). For **CPW**, propagation runs along the line and the
+**gap direction** points across the two slots; the normal axis must have zero
+extent in Start/Stop (`CPW gap` = width of each slot). Both ports create only
+the centre conductor — draw the ground planes/substrate as in the real
+structure. The **curve port** is a 1-D port on one mesh edge; its direction
+follows Start/Stop and its resistance is the reference. All three require
+openEMS 0.37.
+
 **Alternative (FreeCAD):** mark ports as `PORT_*` points in the FCStd — they then appear automatically on import.  
 → **[docs/FREECAD_PORTS_EN.md](FREECAD_PORTS_EN.md)**
 

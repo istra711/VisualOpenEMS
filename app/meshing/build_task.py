@@ -20,6 +20,13 @@ from typing import Callable
 from app.csxcad_builder.quantize import f32 as _f32
 from app.csxcad_builder.quantize import inflate_sheet_box, zero_extent_axes
 from app.models.port_coax import coaxial_port_error
+from app.models.port_lines import (
+    cpw_port_error,
+    curve_port_error,
+    resolve_cpw_axes,
+    resolve_stripline_axes,
+    stripline_port_error,
+)
 from app.models.port_width import lumped_port_direction_error
 
 
@@ -375,6 +382,9 @@ def build_mesh_and_validate(
     active_ports = [p for p in project.ports if bool(getattr(p, "active", True))]
     deferred_msl_ports: list[tuple[int, object, list, list]] = []
     deferred_coax_ports: list[tuple[int, object, list, list]] = []
+    deferred_strip_ports: list[tuple[int, object, list, list]] = []
+    deferred_cpw_ports: list[tuple[int, object, list, list]] = []
+    deferred_curve_ports: list[tuple[int, object, list, list]] = []
     for idx, port in enumerate(active_ports, start=1):
         start = [_f32(x) for x in port.start]
         stop = [_f32(x) for x in port.stop]
@@ -383,6 +393,12 @@ def build_mesh_and_validate(
             deferred_msl_ports.append((idx, port, start, stop))
         elif port.type == "coaxial":
             deferred_coax_ports.append((idx, port, start, stop))
+        elif port.type == "stripline":
+            deferred_strip_ports.append((idx, port, start, stop))
+        elif port.type == "cpw":
+            deferred_cpw_ports.append((idx, port, start, stop))
+        elif port.type == "curve":
+            deferred_curve_ports.append((idx, port, start, stop))
         elif port.type == "rect_waveguide":
             try:
                 a_wg = float(getattr(port, "wg_a", 0.0) or 0.0)
@@ -571,6 +587,61 @@ def build_mesh_and_validate(
             )
         except Exception as e:  # noqa: BLE001
             _log(f"Coaxial port '{port.name}' preview failed: {e}")
+
+    # Stripline/CPW/curve preview: draw the metal the 0.37 port will add; the
+    # probes and the actual port are created only in the generated script.
+    for idx, port, start, stop in (deferred_strip_ports if build_mesh else []):
+        try:
+            error = stripline_port_error(port, start=start, stop=stop)
+            if error:
+                raise ValueError(error)
+            prop_dir, height_axis = resolve_stripline_axes(port, start, stop)
+            b_start, b_stop = port.oriented(start, stop)
+            metal_name = str(getattr(port, "metal", "") or "copper")
+            _prop_for(metal_name).AddBox(
+                start=b_start, stop=b_stop, priority=15
+            )
+            _log(
+                f"Stripline port '{port.name}' preview (prop={prop_dir}, "
+                f"height={height_axis})"
+            )
+        except Exception as e:  # noqa: BLE001
+            _log(f"Stripline port '{port.name}' preview failed: {e}")
+    for idx, port, start, stop in (deferred_cpw_ports if build_mesh else []):
+        try:
+            error = cpw_port_error(port, start=start, stop=stop)
+            if error:
+                raise ValueError(error)
+            prop_dir, gap_axis = resolve_cpw_axes(port, start, stop)
+            b_start, b_stop = port.oriented(start, stop)
+            metal_name = str(getattr(port, "metal", "") or "copper")
+            _prop_for(metal_name).AddBox(
+                start=b_start, stop=b_stop, priority=15
+            )
+            _log(
+                f"CPW port '{port.name}' preview (prop={prop_dir}, "
+                f"gap_dir={gap_axis})"
+            )
+        except Exception as e:  # noqa: BLE001
+            _log(f"CPW port '{port.name}' preview failed: {e}")
+    for idx, port, start, stop in (deferred_curve_ports if build_mesh else []):
+        try:
+            error = curve_port_error(port, start=start, stop=stop)
+            if error:
+                raise ValueError(error)
+            b_start, b_stop = port.oriented(start, stop)
+            metal_name = str(getattr(port, "metal", "") or "copper")
+            _prop_for(metal_name).AddCurve(
+                [
+                    [b_start[0], b_stop[0]],
+                    [b_start[1], b_stop[1]],
+                    [b_start[2], b_stop[2]],
+                ],
+                priority=15,
+            )
+            _log(f"Curve port '{port.name}' preview")
+        except Exception as e:  # noqa: BLE001
+            _log(f"Curve port '{port.name}' preview failed: {e}")
 
     if build_mesh:
         report = validate_mesh(

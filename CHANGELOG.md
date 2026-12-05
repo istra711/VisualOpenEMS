@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   impedance. On 0.36 the run preflight blocks with a named message instead of
   failing inside openEMS; a 20 mm air-filled coax line was generated and run
   end-to-end with openEMS 0.37 (one port, `AddCoaxialPort` + `CalcPort`).
+- **Stripline, CPW and curve ports** (openEMS 0.37): propagation/height or
+  gap axes with automatic derivation from the port box, metal selection,
+  `strip_height` / `cpw_gap`, preview metal, and the same capability gate.
+  Stripline/CPW require the user's ground planes/substrate; CurvePort is a
+  one-cell 1-D port with its resistance as reference. All three were generated
+  and executed with openEMS 0.37.
 
 ## [0.13.19] - 2026-12-05
 

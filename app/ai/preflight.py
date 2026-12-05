@@ -22,7 +22,16 @@ from app.models.variables import (
 )
 
 _ALLOWED_PORT_TYPES = {
-    "lumped", "msl", "rect_waveguide", "circ_waveguide", "waveguide", "coaxial", "probe"
+    "lumped",
+    "msl",
+    "rect_waveguide",
+    "circ_waveguide",
+    "waveguide",
+    "coaxial",
+    "stripline",
+    "cpw",
+    "curve",
+    "probe",
 }
 _METAL_KINDS = {"pec", "conducting_sheet"}
 _MATERIAL_KINDS = {"pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"}

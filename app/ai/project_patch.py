@@ -53,7 +53,16 @@ _PRIMITIVE_KINDS = {
 }
 _MATERIAL_KINDS = {"pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"}
 _PORT_TYPES = {
-    "lumped", "msl", "rect_waveguide", "circ_waveguide", "waveguide", "coaxial", "probe"
+    "lumped",
+    "msl",
+    "rect_waveguide",
+    "circ_waveguide",
+    "waveguide",
+    "coaxial",
+    "stripline",
+    "cpw",
+    "curve",
+    "probe",
 }
 
 

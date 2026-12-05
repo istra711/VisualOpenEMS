@@ -527,6 +527,18 @@ auf einen festen 50-Ω-Wert. Das Mesh sollte `r_i`, `r_o` und `r_os` auflösen
 (z. B. `min_cellsize` nicht größer als die Wandstärke). Koaxialports benötigen
 openEMS 0.37; mit 0.36 blockiert der Run mit einer klaren Meldung.
 
+**Stripline, CPW und Curve (openEMS 0.37).** Typ `stripline`, `cpw` oder
+`curve` wählen. Bei **Stripline** läuft die Ausbreitung entlang des Streifens,
+die **Höhe** zeigt zu den Ground-Ebenen; Start und Stop müssen auf der
+Höhenachse gleich sein, die dritte Ausdehnung ist die Streifenbreite
+(`Strip height` = Abstand zu jeder Ground-Ebene). Bei **CPW** läuft die
+Ausbreitung entlang der Leitung, die **Gap-Richtung** quer über die beiden
+Schlitze; die Normale muss in Start/Stop null sein (`CPW gap` = Schlitzbreite).
+Beide Ports erzeugen nur den Mittelleiter — Ground-Ebenen bzw. Substrat
+zeichnet man wie in der realen Struktur selbst. Der **Curve-Port** ist ein
+1-D-Port auf einer Mesh-Kante; seine Richtung folgt aus Start/Stop, die
+Resistanz ist die Referenz. Alle drei benötigen openEMS 0.37.
+
 **Alternativ (FreeCAD):** Ports als `PORT_*`-Punkte im FCStd markieren — dann erscheinen sie beim Import automatisch.  
 → **[docs/FREECAD_PORTS_DE.md](FREECAD_PORTS_DE.md)**
 

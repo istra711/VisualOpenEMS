@@ -81,10 +81,12 @@ Left panel (can be hidden)
   • Geometry -> Add -> Material… — PEC, dielectric, conducting sheet, lumped
     RLC, or ignore.
   • Geometry -> Add -> Port… — lumped / MSL / rectangular or circular waveguide
-    / coaxial port (also in the Ports / Dumps window). Ports need the cartesian
-    coordinate system; a coaxial port with openEMS 0.37 is also cylindrical-
-    mesh aware. Coaxial ports require openEMS 0.37 and create their conductors
-    and dielectric themselves (r_i < r_o < r_os).
+    / coaxial / stripline / CPW / curve port (also in the Ports / Dumps
+    window). Ports need the cartesian coordinate system; a coaxial port with
+    openEMS 0.37 is also cylindrical-mesh aware. Coaxial, stripline, CPW and
+    curve ports require openEMS 0.37; the coaxial port creates its conductors
+    and dielectric itself (r_i < r_o < r_os), stripline/CPW create the centre
+    conductor and need the ground planes/substrate drawn separately.
   • Geometry -> Add -> Field Dump… — region + quantity (E/H/J/…), the same
     dialog as in the Ports / Dumps window.
   • Geometry -> Import -> Gerber/Excellon… — import a PCB fabrication folder, ZIP
@@ -775,8 +777,9 @@ with live editors: changes apply immediately (no Apply/Close round-trip).
 
 Ports
   • Double-click a port (or Edit Port…) — name, type (lumped / MSL / rect or
-    circular waveguide / coaxial), resistance, direction, **Width (lumped)**,
-    start/stop, mesh dirs, **Active**, excite flag.
+    circular waveguide / coaxial / stripline / CPW / curve), resistance,
+    direction, **Width (lumped)**, start/stop, mesh dirs, **Active**, excite
+    flag.
   • **Width (lumped)** (only for lumped ports): "Line (no width)" = a 1-D port
     (Start/Stop differ only along Direction), or "Area - as wide as the metal
     (x/y/z)" = an area/sheet port widened to the metal the port was placed on

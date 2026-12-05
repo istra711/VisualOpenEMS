@@ -21,6 +21,9 @@ PortType = Literal[
     "circ_waveguide",
     "waveguide",
     "coaxial",
+    "stripline",
+    "cpw",
+    "curve",
     "probe",
 ]
 DumpType = Literal[
@@ -161,6 +164,11 @@ class PortDef:
     #: port's metal (or copper); an empty dielectric name means air.
     coax_pec_material: str = ""
     coax_dielectric_material: str = ""
+    #: stripline only (openEMS >= 0.37): distance from the strip to each
+    #: ground plane, in drawing units.
+    strip_height: float = 0.0
+    #: cpw only (openEMS >= 0.37): width of each coplanar gap, drawing units.
+    cpw_gap: float = 0.0
     #: Reverse the port: Start and Stop are swapped when the run script is
     #: generated. openEMS derives the port polarity from the sign of
     #: (stop - start) (`LumpedPort.direction` -> excitation and current probe,

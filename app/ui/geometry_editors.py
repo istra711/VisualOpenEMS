@@ -26,6 +26,11 @@ from PySide6.QtWidgets import (
 
 from app.models.project import DumpDef, GeomAssignment, MaterialDef, PortDef
 from app.models.port_coax import coaxial_port_error
+from app.models.port_lines import (
+    cpw_port_error,
+    curve_port_error,
+    stripline_port_error,
+)
 from app.models.port_width import lumped_port_direction_error
 from app.models.variables import (
     VariableError,
@@ -43,7 +48,16 @@ from app.ui.variable_field import (
 )
 
 MATERIAL_KINDS = ["pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"]
-PORT_TYPES = ["lumped", "msl", "rect_waveguide", "circ_waveguide", "coaxial"]
+PORT_TYPES = [
+    "lumped",
+    "msl",
+    "rect_waveguide",
+    "circ_waveguide",
+    "coaxial",
+    "stripline",
+    "cpw",
+    "curve",
+]
 DUMP_QTY = [
     "E", "H", "J", "Jtot", "D", "B",
     "SAR", "SAR1g", "SAR10g", "SARraw", "custom",
@@ -338,6 +352,37 @@ class PortDialog(_NarrowDialog):
             "Coaxial port only: dielectric between the conductors;\n"
             "(air) leaves the gap air-filled."
         )
+        self.spn_strip_height = VariableField(
+            float(getattr(p, "strip_height", 0.0) or 0.5),
+            variables=self._variables,
+            label="Strip height",
+            minimum=1e-4,
+            maximum=1000.0,
+        )
+        self.spn_cpw_gap = VariableField(
+            float(getattr(p, "cpw_gap", 0.0) or 0.2),
+            variables=self._variables,
+            label="CPW gap",
+            minimum=1e-4,
+            maximum=1000.0,
+        )
+        self.spn_strip_height.setToolTip(
+            "Stripline only: distance from the strip to each ground plane\n"
+            "(drawing units)."
+        )
+        self.spn_cpw_gap.setToolTip(
+            "CPW only: width of each slot beside the centre conductor\n"
+            "(drawing units)."
+        )
+        self.cmb_port_metal = QComboBox()
+        self.cmb_port_metal.setEditable(True)
+        self.cmb_port_metal.addItems(["copper", "pec", "aluminium"])
+        self.cmb_port_metal.setCurrentText(
+            str(getattr(p, "metal", "") or "copper")
+        )
+        self.cmb_port_metal.setToolTip(
+            "Stripline/CPW only: metal property for the conductor."
+        )
         expr_wg_a = _expression_for(self._expressions, "wg_a")
         expr_wg_b = _expression_for(self._expressions, "wg_b")
         expr_wg_radius = _expression_for(self._expressions, "wg_radius")
@@ -456,6 +501,9 @@ class PortDialog(_NarrowDialog):
         form.addRow("Coax outer r_os", self.spn_coax_ros)
         form.addRow("Coax PEC material", self.cmb_coax_pec)
         form.addRow("Coax dielectric", self.cmb_coax_dielectric)
+        form.addRow("Strip height", self.spn_strip_height)
+        form.addRow("CPW gap", self.spn_cpw_gap)
+        form.addRow("Line metal", self.cmb_port_metal)
         form.addRow("TE mode", self.cmb_wg_mode)
         form.addRow("Width (lumped)", self.cmb_width)
         form.addRow("MSL line direction", self.cmb_prop)
@@ -533,6 +581,10 @@ class PortDialog(_NarrowDialog):
         is_rect = kind == "rect_waveguide"
         is_circ = kind == "circ_waveguide"
         is_coax = kind == "coaxial"
+        is_strip = kind == "stripline"
+        is_cpw = kind == "cpw"
+        is_curve = kind == "curve"
+        is_line = is_strip or is_cpw
         is_wg = is_rect or is_circ
         self.cmb_width.setEnabled(is_lumped)
         form = self.layout()
@@ -549,14 +601,21 @@ class PortDialog(_NarrowDialog):
                 self.cmb_coax_dielectric,
             ):
                 form.setRowVisible(w, is_coax)
+            form.setRowVisible(self.spn_strip_height, is_strip)
+            form.setRowVisible(self.spn_cpw_gap, is_cpw)
+            form.setRowVisible(self.cmb_port_metal, is_line)
             form.setRowVisible(self.cmb_wg_mode, is_wg)
-            # waveguide and coaxial ports use their analytic impedance, not R
-            form.setRowVisible(self.spn_r, not (is_wg or is_coax))
+            # waveguide, coaxial and line ports use their analytic impedance
+            form.setRowVisible(
+                self.spn_r, not (is_wg or is_coax or is_line)
+            )
             # only the direction fields of the selected port type
-            form.setRowVisible(self.cmb_dir, not is_msl)
+            form.setRowVisible(
+                self.cmb_dir, not (is_msl or is_line or is_curve)
+            )
             form.setRowVisible(self.cmb_width, is_lumped)
-            form.setRowVisible(self.cmb_prop, is_msl)
-            form.setRowVisible(self.cmb_exc, is_msl)
+            form.setRowVisible(self.cmb_prop, is_msl or is_line)
+            form.setRowVisible(self.cmb_exc, is_msl or is_line)
             label = form.labelForField(self.cmb_dir)
             if label is not None:
                 label.setText(
@@ -566,7 +625,23 @@ class PortDialog(_NarrowDialog):
                     if is_coax
                     else "Waveguide axis"
                     if is_wg
-                    else "Direction (unused for MSL)"
+                    else "Direction (derived from Start/Stop)"
+                    if is_curve
+                    else "Direction (unused)"
+                )
+            prop_label = form.labelForField(self.cmb_prop)
+            if prop_label is not None:
+                prop_label.setText(
+                    "Propagation direction" if is_line else "MSL line direction"
+                )
+            exc_label = form.labelForField(self.cmb_exc)
+            if exc_label is not None:
+                exc_label.setText(
+                    "Height direction"
+                    if is_strip
+                    else "Gap direction"
+                    if is_cpw
+                    else "MSL substrate direction"
                 )
         if is_lumped:
             self.lbl_hint.setText(
@@ -595,6 +670,28 @@ class PortDialog(_NarrowDialog):
                 "The mesh should resolve r_i/r_o/r_os."
             )
             tip = "Coaxial port: axis along the cable (start → stop)."
+        elif is_strip:
+            self.lbl_hint.setText(
+                "Stripline: <b>propagation</b> runs along the strip; "
+                "<b>height</b> goes to the ground planes. Start and Stop must "
+                "be equal on the height axis; the third extent is the strip "
+                "width. Requires openEMS 0.37."
+            )
+            tip = "Stripline: propagation along the strip, height to the ground planes."
+        elif is_cpw:
+            self.lbl_hint.setText(
+                "CPW: <b>propagation</b> runs along the line; <b>gap direction</b> "
+                "points across the two slots. Start and Stop must be equal on "
+                "the CPW normal axis. Requires openEMS 0.37."
+            )
+            tip = "CPW: propagation along the line, gap direction across the slots."
+        elif is_curve:
+            self.lbl_hint.setText(
+                "Curve port: a 1-D port on one mesh edge. The direction comes "
+                "from the dominant Start/Stop delta; the resistance is its "
+                "reference. Requires openEMS 0.37."
+            )
+            tip = "Curve port: direction is derived from Start/Stop."
         else:
             self.lbl_hint.setText(
                 "<b>Waveguide axis</b> is normal to the port plane "
@@ -619,6 +716,8 @@ class PortDialog(_NarrowDialog):
                 float(self.spn_coax_ri.value()),
                 float(self.spn_coax_ro.value()),
                 float(self.spn_coax_ros.value()),
+                float(self.spn_strip_height.value()),
+                float(self.spn_cpw_gap.value()),
             ),
         )
         if vals is None:
@@ -632,6 +731,8 @@ class PortDialog(_NarrowDialog):
             coax_r_i,
             coax_r_o,
             coax_r_os,
+            strip_height,
+            cpw_gap,
         ) = vals
         name = self.ed_name.text().strip() or "in1"
         ptype = self.cmb_type.currentText()
@@ -648,6 +749,8 @@ class PortDialog(_NarrowDialog):
                 "coax_r_i": self.spn_coax_ri,
                 "coax_r_o": self.spn_coax_ro,
                 "coax_r_os": self.spn_coax_ros,
+                "strip_height": self.spn_strip_height,
+                "cpw_gap": self.spn_cpw_gap,
             }
         )
         self.result_port = PortDef(
@@ -669,7 +772,11 @@ class PortDialog(_NarrowDialog):
                 if ptype == "lumped"
                 else "line"
             ),
-            metal=self._seed_metal,
+            metal=(
+                self.cmb_port_metal.currentText().strip() or "copper"
+                if ptype in ("stripline", "cpw")
+                else self._seed_metal
+            ),
             wg_a=wg_a,
             wg_b=wg_b,
             wg_radius=wg_radius,
@@ -690,11 +797,19 @@ class PortDialog(_NarrowDialog):
             coax_dielectric_material=(
                 coax_dielectric if ptype == "coaxial" else ""
             ),
+            strip_height=strip_height,
+            cpw_gap=cpw_gap,
             expressions=expressions,
         )
         error = lumped_port_direction_error(self.result_port)
         if not error and ptype == "coaxial":
             error = coaxial_port_error(self.result_port)
+        if not error and ptype == "stripline":
+            error = stripline_port_error(self.result_port)
+        if not error and ptype == "cpw":
+            error = cpw_port_error(self.result_port)
+        if not error and ptype == "curve":
+            error = curve_port_error(self.result_port)
         if error and bool(self.result_port.active):
             self.result_port = None
             QMessageBox.warning(self, "Port", error)
