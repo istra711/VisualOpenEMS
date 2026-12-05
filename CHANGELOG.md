@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   simulation Python with `hasattr` probes instead of version strings. This is
   the base for adding the 0.37-only ports (coaxial, stripline, CPW, curve)
   without forking the project format or the GUI.
+- **Coaxial port** (openEMS 0.37): inner conductor, dielectric and outer
+  conductor with `r_i < r_o < r_os`, selectable materials, propagation axis,
+  preview geometry and S-parameters referenced to the extracted line
+  impedance. On 0.36 the run preflight blocks with a named message instead of
+  failing inside openEMS; a 20 mm air-filled coax line was generated and run
+  end-to-end with openEMS 0.37 (one port, `AddCoaxialPort` + `CalcPort`).
 
 ## [0.13.19] - 2026-12-05
 

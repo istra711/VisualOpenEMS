@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.models.project import DumpDef, GeomAssignment, MaterialDef, PortDef
+from app.models.port_coax import coaxial_port_error
 from app.models.port_width import lumped_port_direction_error
 from app.models.variables import (
     VariableError,
@@ -42,7 +43,7 @@ from app.ui.variable_field import (
 )
 
 MATERIAL_KINDS = ["pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"]
-PORT_TYPES = ["lumped", "msl", "rect_waveguide", "circ_waveguide"]
+PORT_TYPES = ["lumped", "msl", "rect_waveguide", "circ_waveguide", "coaxial"]
 DUMP_QTY = [
     "E", "H", "J", "Jtot", "D", "B",
     "SAR", "SAR1g", "SAR10g", "SARraw", "custom",
@@ -283,6 +284,60 @@ class PortDialog(_NarrowDialog):
         self.spn_wg_pol.setDecimals(2)
         self.spn_wg_pol.setSuffix(" °")
         self.spn_wg_pol.setValue(float(getattr(p, "wg_pol_ang", 0.0) or 0.0))
+        self.spn_coax_ri = VariableField(
+            float(getattr(p, "coax_r_i", 0.0) or 0.5),
+            variables=self._variables,
+            label="Coax inner radius",
+            minimum=1e-4,
+            maximum=1000.0,
+        )
+        self.spn_coax_ro = VariableField(
+            float(getattr(p, "coax_r_o", 0.0) or 1.5),
+            variables=self._variables,
+            label="Coax dielectric radius",
+            minimum=1e-4,
+            maximum=1000.0,
+        )
+        self.spn_coax_ros = VariableField(
+            float(getattr(p, "coax_r_os", 0.0) or 1.8),
+            variables=self._variables,
+            label="Coax outer radius",
+            minimum=1e-4,
+            maximum=1000.0,
+        )
+        self.cmb_coax_pec = QComboBox()
+        self.cmb_coax_pec.setEditable(True)
+        self.cmb_coax_pec.addItems(["copper", "pec", "aluminium"])
+        _coax_pec = str(getattr(p, "coax_pec_material", "") or "copper")
+        self.cmb_coax_pec.setCurrentText(_coax_pec)
+        self.cmb_coax_dielectric = QComboBox()
+        self.cmb_coax_dielectric.setEditable(True)
+        self.cmb_coax_dielectric.addItem("(air)", "")
+        self.cmb_coax_dielectric.addItems(["substrate", "vacuum"])
+        _coax_dielectric = str(getattr(p, "coax_dielectric_material", "") or "")
+        if _coax_dielectric:
+            self.cmb_coax_dielectric.setCurrentText(_coax_dielectric)
+        else:
+            self.cmb_coax_dielectric.setCurrentIndex(0)
+        self.spn_coax_ri.setToolTip(
+            "Coaxial port only (openEMS >= 0.37): inner-conductor radius.\n"
+            "The port creates the conductor and the dielectric itself."
+        )
+        self.spn_coax_ro.setToolTip(
+            "Coaxial port only: outer radius of the dielectric fill (between\n"
+            "inner and outer conductor)."
+        )
+        self.spn_coax_ros.setToolTip(
+            "Coaxial port only: outer radius of the outer conductor.\n"
+            "Use r_i < r_o < r_os."
+        )
+        self.cmb_coax_pec.setToolTip(
+            "Coaxial port only: metal property for the inner and outer conductor."
+        )
+        self.cmb_coax_dielectric.setToolTip(
+            "Coaxial port only: dielectric between the conductors;\n"
+            "(air) leaves the gap air-filled."
+        )
         expr_wg_a = _expression_for(self._expressions, "wg_a")
         expr_wg_b = _expression_for(self._expressions, "wg_b")
         expr_wg_radius = _expression_for(self._expressions, "wg_radius")
@@ -396,6 +451,11 @@ class PortDialog(_NarrowDialog):
         form.addRow("Waveguide b", self.spn_wg_b)
         form.addRow("Waveguide radius", self.spn_wg_radius)
         form.addRow("Polarisation", self.spn_wg_pol)
+        form.addRow("Coax inner r_i", self.spn_coax_ri)
+        form.addRow("Coax dielectric r_o", self.spn_coax_ro)
+        form.addRow("Coax outer r_os", self.spn_coax_ros)
+        form.addRow("Coax PEC material", self.cmb_coax_pec)
+        form.addRow("Coax dielectric", self.cmb_coax_dielectric)
         form.addRow("TE mode", self.cmb_wg_mode)
         form.addRow("Width (lumped)", self.cmb_width)
         form.addRow("MSL line direction", self.cmb_prop)
@@ -472,6 +532,7 @@ class PortDialog(_NarrowDialog):
         is_msl = kind == "msl"
         is_rect = kind == "rect_waveguide"
         is_circ = kind == "circ_waveguide"
+        is_coax = kind == "coaxial"
         is_wg = is_rect or is_circ
         self.cmb_width.setEnabled(is_lumped)
         form = self.layout()
@@ -480,9 +541,17 @@ class PortDialog(_NarrowDialog):
                 form.setRowVisible(w, is_rect)
             for w in (self.spn_wg_radius, self.spn_wg_pol):
                 form.setRowVisible(w, is_circ)
+            for w in (
+                self.spn_coax_ri,
+                self.spn_coax_ro,
+                self.spn_coax_ros,
+                self.cmb_coax_pec,
+                self.cmb_coax_dielectric,
+            ):
+                form.setRowVisible(w, is_coax)
             form.setRowVisible(self.cmb_wg_mode, is_wg)
-            # a waveguide port uses the analytic wave impedance, not R
-            form.setRowVisible(self.spn_r, not is_wg)
+            # waveguide and coaxial ports use their analytic impedance, not R
+            form.setRowVisible(self.spn_r, not (is_wg or is_coax))
             # only the direction fields of the selected port type
             form.setRowVisible(self.cmb_dir, not is_msl)
             form.setRowVisible(self.cmb_width, is_lumped)
@@ -493,6 +562,8 @@ class PortDialog(_NarrowDialog):
                 label.setText(
                     "Excitation direction"
                     if is_lumped
+                    else "Propagation direction"
+                    if is_coax
                     else "Waveguide axis"
                     if is_wg
                     else "Direction (unused for MSL)"
@@ -516,6 +587,14 @@ class PortDialog(_NarrowDialog):
                 "resistance (Feed_R, normally 50 Ω)."
             )
             tip = "MSL uses the line and substrate directions below."
+        elif is_coax:
+            self.lbl_hint.setText(
+                "Coaxial: <b>propagation direction</b> runs along the cable. "
+                "<b>r_i &lt; r_o &lt; r_os</b>; the port creates the inner/outer "
+                "conductor and the dielectric itself. Requires openEMS 0.37. "
+                "The mesh should resolve r_i/r_o/r_os."
+            )
+            tip = "Coaxial port: axis along the cable (start → stop)."
         else:
             self.lbl_hint.setText(
                 "<b>Waveguide axis</b> is normal to the port plane "
@@ -537,13 +616,28 @@ class PortDialog(_NarrowDialog):
                 float(self.spn_wg_a.value()),
                 float(self.spn_wg_b.value()),
                 float(self.spn_wg_radius.value()),
+                float(self.spn_coax_ri.value()),
+                float(self.spn_coax_ro.value()),
+                float(self.spn_coax_ros.value()),
             ),
         )
         if vals is None:
             return
-        start, stop, wg_a, wg_b, wg_radius = vals
+        (
+            start,
+            stop,
+            wg_a,
+            wg_b,
+            wg_radius,
+            coax_r_i,
+            coax_r_o,
+            coax_r_os,
+        ) = vals
         name = self.ed_name.text().strip() or "in1"
         ptype = self.cmb_type.currentText()
+        coax_dielectric = self.cmb_coax_dielectric.currentText().strip()
+        if coax_dielectric in ("(air)", "air"):
+            coax_dielectric = ""
         expressions = variable_field_expressions(
             {
                 **{f"start.{i}": f for i, f in enumerate(self.spn_start)},
@@ -551,6 +645,9 @@ class PortDialog(_NarrowDialog):
                 "wg_a": self.spn_wg_a,
                 "wg_b": self.spn_wg_b,
                 "wg_radius": self.spn_wg_radius,
+                "coax_r_i": self.spn_coax_ri,
+                "coax_r_o": self.spn_coax_ro,
+                "coax_r_os": self.spn_coax_ros,
             }
         )
         self.result_port = PortDef(
@@ -582,9 +679,22 @@ class PortDialog(_NarrowDialog):
                 if ptype in ("rect_waveguide", "circ_waveguide")
                 else "TE10"
             ),
+            coax_r_i=coax_r_i,
+            coax_r_o=coax_r_o,
+            coax_r_os=coax_r_os,
+            coax_pec_material=(
+                (self.cmb_coax_pec.currentText().strip() or "copper")
+                if ptype == "coaxial"
+                else ""
+            ),
+            coax_dielectric_material=(
+                coax_dielectric if ptype == "coaxial" else ""
+            ),
             expressions=expressions,
         )
         error = lumped_port_direction_error(self.result_port)
+        if not error and ptype == "coaxial":
+            error = coaxial_port_error(self.result_port)
         if error and bool(self.result_port.active):
             self.result_port = None
             QMessageBox.warning(self, "Port", error)

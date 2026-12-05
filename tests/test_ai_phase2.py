@@ -161,3 +161,36 @@ def test_patch_adds_port_and_material():
     assert not errors
     assert any(material.name == "fr4" for material in result.materials)
     assert any(port.name == "p2" for port in result.ports)
+
+
+def test_coaxial_port_patch_keeps_radii_and_material_names():
+    project = Project.new_default("coax_patch")
+    patch, errors = parse_project_patch(
+        {
+            "operations": [
+                {
+                    "op": "add_port",
+                    "fields": {
+                        "name": "coax1",
+                        "type": "coaxial",
+                        "start": [0, 0, 0],
+                        "stop": [0, 0, 10],
+                        "direction": "z",
+                        "coax_r_i": 0.5,
+                        "coax_r_o": 1.5,
+                        "coax_r_os": 1.8,
+                        "coax_pec_material": "copper",
+                        "coax_dielectric_material": "substrate",
+                    },
+                }
+            ]
+        }
+    )
+    assert not errors and patch is not None
+    result, _primitives, errors = apply_project_patch(project, [], patch)
+    assert not errors
+    port = result.ports[0]
+    assert port.type == "coaxial"
+    assert port.coax_r_i == 0.5
+    assert port.coax_r_os == 1.8
+    assert port.coax_dielectric_material == "substrate"

@@ -15,7 +15,13 @@ from app.models.sweep import SweepSpec
 
 MaterialKind = Literal["pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"]
 PortType = Literal[
-    "lumped", "msl", "rect_waveguide", "circ_waveguide", "waveguide", "probe"
+    "lumped",
+    "msl",
+    "rect_waveguide",
+    "circ_waveguide",
+    "waveguide",
+    "coaxial",
+    "probe",
 ]
 DumpType = Literal[
     "E", "H", "J", "Jtot", "D", "B", "SAR", "SAR1g", "SAR10g", "SARraw", "custom"
@@ -145,6 +151,16 @@ class PortDef:
     wg_radius: float = 0.0
     #: circ_waveguide only: polarisation angle in degrees (0 = horizontal).
     wg_pol_ang: float = 0.0
+    #: coaxial only (openEMS >= 0.37): inner-conductor radius, dielectric
+    #: outer radius and outer-conductor outer radius, all in drawing units.
+    #: The port creates the conductors itself; do not draw them as primitives.
+    coax_r_i: float = 0.0
+    coax_r_o: float = 0.0
+    coax_r_os: float = 0.0
+    #: coaxial only: material names. ``coax_pec_material`` defaults to the
+    #: port's metal (or copper); an empty dielectric name means air.
+    coax_pec_material: str = ""
+    coax_dielectric_material: str = ""
     #: Reverse the port: Start and Stop are swapped when the run script is
     #: generated. openEMS derives the port polarity from the sign of
     #: (stop - start) (`LumpedPort.direction` -> excitation and current probe,

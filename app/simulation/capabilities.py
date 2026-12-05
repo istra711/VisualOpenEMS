@@ -59,6 +59,27 @@ MATERIAL_METHODS: dict[str, str] = {
 #: Geometry handled by dedicated builder code rather than one Add* call.
 _PRIMITIVE_ALWAYS_SUPPORTED = frozenset({"lumped", "stl"})
 
+#: Port types that only exist in openEMS >= 0.37.  Projects using one of these
+#: pay for the subprocess capability probe; everything else skips it.
+EXTENDED_PORT_TYPES = frozenset({"coaxial", "stripline", "cpw", "curve"})
+
+#: Project primitive kinds that need a 0.37-only API.  MultiBox is emulated
+#: with ordinary boxes, so it is intentionally not listed here yet.
+EXTENDED_PRIMITIVE_KINDS: frozenset[str] = frozenset()
+
+
+def needs_extended_probe(project: Any) -> bool:
+    """True when a project uses a feature that is not in the 0.36 core API."""
+    for port in getattr(project, "ports", []) or []:
+        if bool(getattr(port, "active", True)) and str(
+            getattr(port, "type", "")
+        ) in EXTENDED_PORT_TYPES:
+            return True
+    for prim in getattr(project, "primitives", None) or []:
+        if str(prim.get("kind", "box")) in EXTENDED_PRIMITIVE_KINDS:
+            return True
+    return False
+
 _PROBE_SOURCE = r"""
 import json
 import sys

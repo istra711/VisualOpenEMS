@@ -19,6 +19,7 @@ from typing import Callable
 
 from app.csxcad_builder.quantize import f32 as _f32
 from app.csxcad_builder.quantize import inflate_sheet_box, zero_extent_axes
+from app.models.port_coax import coaxial_port_error
 from app.models.port_width import lumped_port_direction_error
 
 
@@ -373,12 +374,15 @@ def build_mesh_and_validate(
     # here as well so the preview mesh matches the simulated one.
     active_ports = [p for p in project.ports if bool(getattr(p, "active", True))]
     deferred_msl_ports: list[tuple[int, object, list, list]] = []
+    deferred_coax_ports: list[tuple[int, object, list, list]] = []
     for idx, port in enumerate(active_ports, start=1):
         start = [_f32(x) for x in port.start]
         stop = [_f32(x) for x in port.stop]
         excite = 1.0 if port.excite_port else 0.0
         if port.type == "msl":
             deferred_msl_ports.append((idx, port, start, stop))
+        elif port.type == "coaxial":
+            deferred_coax_ports.append((idx, port, start, stop))
         elif port.type == "rect_waveguide":
             try:
                 a_wg = float(getattr(port, "wg_a", 0.0) or 0.0)
@@ -523,6 +527,50 @@ def build_mesh_and_validate(
             )
         except Exception as e:  # noqa: BLE001
             _log(f"MSL port '{port.name}' preview failed: {e}")
+
+    # Coaxial port preview: the embedded 0.36 bindings cannot create a
+    # CoaxialPort, so draw the same conductors/dielectric the 0.37 port will
+    # add. This is visual only; the generated script creates the real port.
+    for idx, port, start, stop in (deferred_coax_ports if build_mesh else []):
+        try:
+            error = coaxial_port_error(port, start=start, stop=stop)
+            if error:
+                raise ValueError(error)
+            b_start, b_stop = port.oriented(start, stop)
+            r_i = float(getattr(port, "coax_r_i", 0.0) or 0.0)
+            r_o = float(getattr(port, "coax_r_o", 0.0) or 0.0)
+            r_os = float(getattr(port, "coax_r_os", 0.0) or 0.0)
+            pec_name = str(
+                getattr(port, "coax_pec_material", "")
+                or getattr(port, "metal", "")
+                or "copper"
+            )
+            pec = _prop_for(pec_name)
+            pec.AddCylinder(b_start, b_stop, r_i, priority=15)
+            pec.AddCylindricalShell(
+                b_start,
+                b_stop,
+                0.5 * (r_o + r_os),
+                r_os - r_o,
+                priority=15,
+            )
+            dielectric_name = str(
+                getattr(port, "coax_dielectric_material", "") or ""
+            ).strip()
+            if dielectric_name:
+                _prop_for(dielectric_name).AddCylindricalShell(
+                    b_start,
+                    b_stop,
+                    0.5 * (r_i + r_o),
+                    r_o - r_i,
+                    priority=14,
+                )
+            _log(
+                f"Coaxial port '{port.name}' preview (openEMS 0.37 creates the "
+                "port geometry at run time)"
+            )
+        except Exception as e:  # noqa: BLE001
+            _log(f"Coaxial port '{port.name}' preview failed: {e}")
 
     if build_mesh:
         report = validate_mesh(

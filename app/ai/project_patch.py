@@ -53,7 +53,7 @@ _PRIMITIVE_KINDS = {
 }
 _MATERIAL_KINDS = {"pec", "dielectric", "conducting_sheet", "lumped_rlc", "ignore"}
 _PORT_TYPES = {
-    "lumped", "msl", "rect_waveguide", "circ_waveguide", "waveguide", "probe"
+    "lumped", "msl", "rect_waveguide", "circ_waveguide", "waveguide", "coaxial", "probe"
 }
 
 
@@ -255,7 +255,17 @@ def _port_fields(payload: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
                 errors.append("Port expressions must be an object.")
             else:
                 out[key] = dict(value)
-        elif key in ("direction", "prop_direction", "exc_direction", "mesh_dirs", "lumped_width", "metal", "wg_mode"):
+        elif key in (
+            "direction",
+            "prop_direction",
+            "exc_direction",
+            "mesh_dirs",
+            "lumped_width",
+            "metal",
+            "wg_mode",
+            "coax_pec_material",
+            "coax_dielectric_material",
+        ):
             out[key] = str(value)
         else:
             try:

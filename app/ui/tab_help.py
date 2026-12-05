@@ -46,8 +46,10 @@ Left panel (can be hidden)
     Mesh Viewer visibility of the whole selection at once.
   - Hide the panel only from the narrow handle at the far left edge or via
     View -> Project / Geometry Panel (Ctrl+B).
-  • Geometry -> Add -> Box / Cylinder / Sphere / Polygon — openEMS primitives in
-    mm (project units). Polygon/sphere need the cartesian coordinate system.
+  • Geometry -> Add -> Box / Cylinder / Cylindrical Shell / Sphere / Spherical
+    Shell / Polygon — openEMS primitives in mm (project units). Shells use an
+    inner radius plus an outward wall thickness. Polygon/sphere/shells need the
+    cartesian coordinate system.
     The polygon dialog previews the outline live while you type the points
     (grid in project units, numbered vertices, extruded prisms offset).
   • Geometry -> Add -> Extruded Polygon… — the same point editor with a positive
@@ -78,8 +80,11 @@ Left panel (can be hidden)
     boundary roles.
   • Geometry -> Add -> Material… — PEC, dielectric, conducting sheet, lumped
     RLC, or ignore.
-  • Geometry -> Add -> Port… — lumped / MSL / waveguide port (also in the
-    Ports / Dumps window). Ports need the cartesian coordinate system.
+  • Geometry -> Add -> Port… — lumped / MSL / rectangular or circular waveguide
+    / coaxial port (also in the Ports / Dumps window). Ports need the cartesian
+    coordinate system; a coaxial port with openEMS 0.37 is also cylindrical-
+    mesh aware. Coaxial ports require openEMS 0.37 and create their conductors
+    and dielectric themselves (r_i < r_o < r_os).
   • Geometry -> Add -> Field Dump… — region + quantity (E/H/J/…), the same
     dialog as in the Ports / Dumps window.
   • Geometry -> Import -> Gerber/Excellon… — import a PCB fabrication folder, ZIP
@@ -769,9 +774,9 @@ Opened from Geometry menu → Ports / Dumps… (Ctrl+Shift+D) — a modeless win
 with live editors: changes apply immediately (no Apply/Close round-trip).
 
 Ports
-  • Double-click a port (or Edit Port…) — name, type (lumped / MSL / rect waveguide),
-    resistance, direction, **Width (lumped)**, start/stop, mesh dirs, **Active**,
-    excite flag.
+  • Double-click a port (or Edit Port…) — name, type (lumped / MSL / rect or
+    circular waveguide / coaxial), resistance, direction, **Width (lumped)**,
+    start/stop, mesh dirs, **Active**, excite flag.
   • **Width (lumped)** (only for lumped ports): "Line (no width)" = a 1-D port
     (Start/Stop differ only along Direction), or "Area - as wide as the metal
     (x/y/z)" = an area/sheet port widened to the metal the port was placed on

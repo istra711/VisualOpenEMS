@@ -515,6 +515,18 @@ Resistanz bezogen. Ohne diesen Abschluss endet die Leitung offen im
 Freiraum; fast die gesamte Welle wird reflektiert, und S11/S21 werden
 unphysikalisch (S11 ≈ 0 dB).
 
+**Koaxialports (openEMS 0.37).** Typ `coaxial` wählen; die
+**Ausbreitungsrichtung** läuft entlang des Kabels. Die drei Radien sind
+`r_i` (Innenleiter), `r_o` (Außenseite des Dielektrikums) und `r_os`
+(Außenseite des Außenleiters), mit `r_i < r_o < r_os`. Metall- und
+Dielektrikumsmaterial werden im Dialog gewählt; leeres Dielektrikum bedeutet
+Luft. Der Port erzeugt Innenleiter, Außenleiter und Dielektrikum **selbst** —
+diese Geometrie nicht zusätzlich als Primitive zeichnen. Die S-Parameter
+werden auf die aus der Geometrie extrahierte Leitungsimpedanz bezogen, nicht
+auf einen festen 50-Ω-Wert. Das Mesh sollte `r_i`, `r_o` und `r_os` auflösen
+(z. B. `min_cellsize` nicht größer als die Wandstärke). Koaxialports benötigen
+openEMS 0.37; mit 0.36 blockiert der Run mit einer klaren Meldung.
+
 **Alternativ (FreeCAD):** Ports als `PORT_*`-Punkte im FCStd markieren — dann erscheinen sie beim Import automatisch.  
 → **[docs/FREECAD_PORTS_DE.md](FREECAD_PORTS_DE.md)**
 

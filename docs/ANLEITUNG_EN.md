@@ -502,6 +502,18 @@ a termination: it terminates the line with its resistance (`Feed_R`, normally
 termination the line ends open in free space, almost the whole wave is
 reflected, and S11/S21 become nonphysical (S11 ≈ 0 dB).
 
+**Coaxial ports (openEMS 0.37).** Choose type `coaxial`; the **propagation
+direction** runs along the cable. The three radii are `r_i` (inner
+conductor), `r_o` (outside of the dielectric) and `r_os` (outside of the outer
+conductor), with `r_i < r_o < r_os`. Pick the metal and dielectric materials
+in the dialog; an empty dielectric means air. The port creates the inner
+conductor, outer conductor and dielectric **itself** — do not draw that
+geometry as primitives too. S-parameters are referenced to the line impedance
+extracted from the geometry, not to a fixed 50 Ω. The mesh should resolve
+`r_i`, `r_o` and `r_os` (for example with a `min_cellsize` no larger than the
+wall thickness). Coaxial ports need openEMS 0.37; with 0.36 the run is blocked
+with a clear message.
+
 **Alternative (FreeCAD):** mark ports as `PORT_*` points in the FCStd — they then appear automatically on import.  
 → **[docs/FREECAD_PORTS_EN.md](FREECAD_PORTS_EN.md)**
 

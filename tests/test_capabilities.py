@@ -8,6 +8,7 @@ from app.models.project import PortDef, Project
 from app.simulation.capabilities import (
     EngineCapabilities,
     missing_features,
+    needs_extended_probe,
     probe_external,
     probe_script,
 )
@@ -124,6 +125,18 @@ def test_inactive_ports_are_ignored() -> None:
         )
     ]
     assert _caps().missing_for_project(proj) == []
+
+
+def test_only_extended_features_trigger_the_probe() -> None:
+    proj = Project.new_default("caps")
+    proj.ports = [PortDef(name="P1", type="lumped", start=[0, 0, 0], stop=[1, 0, 0])]
+    assert needs_extended_probe(proj) is False
+    proj.ports.append(
+        PortDef(name="C1", type="coaxial", start=[0, 0, 0], stop=[0, 0, 1])
+    )
+    assert needs_extended_probe(proj) is True
+    proj.ports[-1].active = False
+    assert needs_extended_probe(proj) is False
 
 
 def test_external_probe_without_python_reports_an_error(tmp_path: Path) -> None:

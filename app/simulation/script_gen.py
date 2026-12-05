@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.csxcad_builder.quantize import f32
 from app.models.project import Project
+from app.models.port_coax import coaxial_port_error
 from app.models.port_width import lumped_port_direction_error
 from app.platform_tools import default_freecad_cmd
 
@@ -153,6 +154,18 @@ def generate_run_script(
         if port.type != "lumped" or not bool(getattr(port, "active", True)):
             continue
         error = lumped_port_direction_error(
+            port,
+            start=[f32(x) for x in port.start],
+            stop=[f32(x) for x in port.stop],
+        )
+        if error:
+            raise ValueError(error)
+    # Coaxial geometry is created by AddCoaxialPort itself; validate the
+    # radii/axis before the mesh is built so the user gets a named error.
+    for port in project.ports:
+        if port.type != "coaxial" or not bool(getattr(port, "active", True)):
+            continue
+        error = coaxial_port_error(
             port,
             start=[f32(x) for x in port.start],
             stop=[f32(x) for x in port.stop],
@@ -525,16 +538,24 @@ def main() -> int:
     if getattr(mesh, "is_cylindrical", False) and project.ports:
         # openEMS's LumpedPort is not cylindrical-mesh aware: its Capacity
         # computation returns NaN on a polar grid, which poisons the
-        # excitation and the whole field (Energy ~nan). The cylindrical-aware
-        # CoaxialPort exists only in openEMS >= 0.37; until the user upgrades
-        # we refuse to run instead of producing garbage S-params.
-        raise ValueError(
-            "Ports are not supported in cylindrical (polar) mode with this "
-            "openEMS build: the LumpedPort is not cylindrical-mesh aware and "
-            "produces NaN fields (Capacity=nan). Remove all ports "
-            "(free-response run with dumps) or switch Mesh Parameters -> "
-            "Coordinate system to cartesian."
-        )
+        # excitation and the whole field (Energy ~nan).  The cylindrical-aware
+        # CoaxialPort exists only in openEMS >= 0.37; allow it and let its
+        # runtime guard report a 0.36 engine, but keep blocking the other types.
+        _non_coax = [
+            p
+            for p in project.ports
+            if bool(getattr(p, "active", True))
+            and str(getattr(p, "type", "")) != "coaxial"
+        ]
+        if _non_coax:
+            raise ValueError(
+                "Ports are not supported in cylindrical (polar) mode except "
+                "for coaxial ports with openEMS 0.37: the LumpedPort is not "
+                "cylindrical-mesh aware and produces NaN fields "
+                "(Capacity=nan). Remove the other ports (free-response run "
+                "with dumps), use a coaxial port with openEMS 0.37, or switch "
+                "Mesh Parameters -> Coordinate system to cartesian."
+            )
 
     from openEMS import openEMS
     from CSXCAD import ContinuousStructure
@@ -774,6 +795,9 @@ def main() -> int:
     # the propagation-direction grid lines and needs >= 5 of them, and its
     # signature is AddMSLPort(nr, metal_prop, start, stop, prop_dir, exc_dir).
     deferred_msl = []
+    # Coaxial ports also sample the grid (measurement plane + probe boxes), so
+    # they are created after the mesh as well.
+    deferred_coax = []
     # Switched-off ports (active=False) are not written at all: openEMS numbers
     # ports consecutively, so only the active ones count (1, 2, 3, …).
     active_ports = [p for p in project.ports if bool(getattr(p, "active", True))]
@@ -822,6 +846,8 @@ def main() -> int:
         elif port.type == "msl":
             # the swap happens after the zero-length extension below
             deferred_msl.append((idx, port, start, stop))
+        elif port.type == "coaxial":
+            deferred_coax.append((idx, port, start, stop))
         elif port.type == "rect_waveguide":
             a_wg = float(getattr(port, "wg_a", 0.0) or 0.0)
             b_wg = float(getattr(port, "wg_b", 0.0) or 0.0)
@@ -1018,7 +1044,84 @@ def main() -> int:
         )
         port_objects.append((port, pobj))
         print(f"MSL port {idx} '{port.name}': prop_dir={prop_dir} exc_dir={exc_dir}")
-    # Keep S-param indexing in port-number order (deferred MSL ports were added
+    # Coaxial ports (openEMS >= 0.37) also need the mesh: they create their
+    # inner/outer conductors and sample the grid for the measurement plane.
+    for idx, port, start, stop in deferred_coax:
+        if not hasattr(FDTD, "AddCoaxialPort"):
+            raise RuntimeError(
+                f"coaxial port '{port.name}' requires openEMS >= 0.37, but the "
+                "selected simulation Python provides no AddCoaxialPort. Switch "
+                "Settings -> Paths -> Simulation Python to the 0.37 environment "
+                "(or change the port type)."
+            )
+        b_start, b_stop = port.oriented(start, stop)
+        pec_name = str(
+            getattr(port, "coax_pec_material", "")
+            or getattr(port, "metal", "")
+            or "copper"
+        )
+        pec_prop = props.get(pec_name) or get_or_create_prop(
+            CSX, pec_name, project.materials
+        )
+        dielectric_name = str(
+            getattr(port, "coax_dielectric_material", "") or ""
+        ).strip()
+        mat_prop = None
+        if dielectric_name:
+            mat_prop = props.get(dielectric_name) or get_or_create_prop(
+                CSX, dielectric_name, project.materials
+            )
+        # The port's Z_ref and probes are finite differences across adjacent
+        # grid lines; warn when the mesh does not resolve the conductor radii.
+        _pi = ("x", "y", "z").index(port.direction)
+        _trans = [i for i in range(3) if i != _pi]
+        _radii = [
+            float(getattr(port, "coax_r_i", 0.0) or 0.0),
+            float(getattr(port, "coax_r_o", 0.0) or 0.0),
+            float(getattr(port, "coax_r_os", 0.0) or 0.0),
+        ]
+        _missing_radii: list[str] = []
+        try:
+            _grid = CSX.GetGrid()
+            for _axis in _trans:
+                _lines = np.asarray(_grid.GetLines(_axis), dtype=float)
+                _center = float(b_start[_axis])
+                for _radius in _radii:
+                    for _coord in (_center - _radius, _center + _radius):
+                        if _lines.size and np.min(np.abs(_lines - _coord)) > 1e-6:
+                            _missing_radii.append(
+                                f"{_axis}={_coord:g}"
+                            )
+        except Exception:  # noqa: BLE001 - warning only
+            _missing_radii = []
+        if _missing_radii:
+            print(
+                f"WARNING: coaxial port '{port.name}': the mesh has no grid line "
+                f"at {', '.join(sorted(set(_missing_radii)))}. Z_ref and the "
+                "S-parameters need the radii r_i/r_o/r_os resolved; add manual "
+                "mesh lines or reduce min_cellsize."
+            )
+        pobj = FDTD.AddCoaxialPort(
+            idx,
+            pec_prop,
+            mat_prop,
+            b_start,
+            b_stop,
+            port.direction,
+            float(getattr(port, "coax_r_i", 0.0) or 0.0),
+            float(getattr(port, "coax_r_o", 0.0) or 0.0),
+            float(getattr(port, "coax_r_os", 0.0) or 0.0),
+            excite=1.0 if port.excite_port else 0.0,
+            priority=15,
+            **_excitation_kwargs(port),
+        )
+        port_objects.append((port, pobj))
+        print(
+            f"Coaxial port {idx} '{port.name}': dir={port.direction} "
+            f"r_i={float(port.coax_r_i):g} r_o={float(port.coax_r_o):g} "
+            f"r_os={float(port.coax_r_os):g}"
+        )
+    # Keep S-param indexing in port-number order (deferred ports were added
     # last): compute_sparams_from_ports numbers the columns by list position.
     port_objects.sort(key=lambda po: getattr(po[1], "number", 0))
 
@@ -1297,16 +1400,37 @@ def main() -> int:
     )
     s_table = {}
     written = {}
-    # S-params are referenced to the port's own resistance (openEMS default when
-    # CalcPort gets no ref_impedance): a 73 Ω port then yields a 73 Ω-referenced
-    # S11. Use the excited port's R for the Touchstone header.
+    # S-params are referenced to the port's own termination: R for a lumped
+    # port, Feed_R for MSL, and the extracted geometry impedance for a coax
+    # port.  Use that value for the Touchstone header as well.
     _exc = next(
         (po for po in port_objects if getattr(po[0], "excite_port", False)),
         port_objects[0] if port_objects else None,
     )
-    ref_z = float(getattr(_exc[0], "resistance", 50.0)) if _exc else 50.0
+    ref_z = 50.0
+
+    def _reference_z() -> float:
+        if not _exc:
+            return 50.0
+        _pdef, _pobj = _exc
+        _ptype = str(getattr(_pdef, "type", ""))
+        if _ptype in ("lumped", "msl"):
+            return float(getattr(_pdef, "resistance", 50.0) or 50.0)
+        if _ptype == "coaxial":
+            _z = getattr(_pobj, "Z_ref", None)
+            if _z is not None:
+                _arr = np.asarray(_z)
+                if np.iscomplexobj(_arr):
+                    _arr = _arr.real
+                _arr = _arr.astype(float).ravel()
+                _arr = _arr[np.isfinite(_arr) & (_arr > 0.0)]
+                if _arr.size:
+                    return float(np.median(_arr))
+        return float(getattr(_pdef, "resistance", 50.0) or 50.0)
+
     try:
         s_table = sp.compute_sparams_from_ports(out_dir, port_objects, freqs)
+        ref_z = _reference_z()
         print(f"S-param reference impedance: {ref_z:g} ohm")
         print("S-param keys:", list(s_table.keys()))
         finite_ok = False

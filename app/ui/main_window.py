@@ -132,6 +132,8 @@ class MainWindow(QMainWindow):
         self.runner = SimulationRunner(settings, app_root=APP_ROOT)
         #: one-shot new-project hint when 0.37 is available but 0.36 is active
         self._engine_hint_shown = False
+        #: (settings key, EngineCapabilities) cache for the run preflight
+        self._capabilities_cache: tuple[tuple[str, str], object] | None = None
         self._current_file_path: Path | None = None
         # signature of the project state the Mesh Viewer's CSX was built from
         self._mesh_sig: str | None = None
@@ -8333,6 +8335,8 @@ class MainWindow(QMainWindow):
         if self.runner.is_running() or self._multi_plans is not None:
             QMessageBox.warning(self, "Busy", "A simulation is already running.")
             return
+        if not self._check_engine_capabilities():
+            return
         if not self._confirm_replace_staged_run():
             return
         self._discard_result_state("new variable sweep")
@@ -10196,6 +10200,69 @@ class MainWindow(QMainWindow):
         )
         return True
 
+    def _check_engine_capabilities(self) -> bool:
+        """Block a run when the selected engine cannot provide used features.
+
+        Most projects use the shared 0.36/0.37 API and skip the probe entirely.
+        Only projects with extended ports pay for the subprocess probe; the
+        result is cached until the engine paths change.
+        """
+        from app.simulation.capabilities import needs_extended_probe
+
+        if not needs_extended_probe(self.project):
+            return True
+        key = (
+            str(self.settings.simulation_python or ""),
+            str(self.settings.openems_root or ""),
+        )
+        caps = None
+        if self._capabilities_cache is not None and self._capabilities_cache[0] == key:
+            caps = self._capabilities_cache[1]
+        if caps is None:
+            from app.simulation.capabilities import probe_external
+
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                caps = probe_external(
+                    self.settings.simulation_python, self.settings.openems_root
+                )
+            finally:
+                QApplication.restoreOverrideCursor()
+            self._capabilities_cache = (key, caps)
+
+        error = str(getattr(caps, "error", "") or "")
+        if error:
+            self._log(f"Engine capability probe failed: {error}")
+            QMessageBox.warning(
+                self,
+                "openEMS capability check failed",
+                "The project uses a port that needs openEMS 0.37, but the "
+                "selected simulation Python could not be probed:\n\n"
+                f"{error}\n\n"
+                "Check Settings → Paths → Simulation Python and the openEMS "
+                "root, then use Settings → Simulation engine → Check "
+                "environment….",
+            )
+            return False
+
+        missing = caps.missing_for_project(self.project)
+        if missing:
+            self._log("Run blocked: " + ", ".join(missing))
+            QMessageBox.warning(
+                self,
+                "openEMS 0.37 required",
+                "This project uses features that the selected simulation "
+                "engine cannot provide:\n\n"
+                + "\n".join(f"• {item}" for item in missing)
+                + "\n\nSelected engine: "
+                + caps.summary()
+                + "\n\nSwitch Settings → Simulation engine to openEMS 0.37, "
+                "or change the port type.",
+            )
+            return False
+        self._log(f"Engine capabilities: {caps.summary()}")
+        return True
+
     def _generate_script(self, work: Path) -> Path:
         """Write ``work/project_run.py`` without touching the project file.
 
@@ -10339,6 +10406,8 @@ class MainWindow(QMainWindow):
         self._sync_project_from_form()
         if self.runner.is_running() or self._multi_plans is not None:
             QMessageBox.warning(self, "Busy", "A simulation is already running.")
+            return
+        if not self._check_engine_capabilities():
             return
         if not self._confirm_replace_staged_run():
             return
@@ -10571,6 +10640,8 @@ class MainWindow(QMainWindow):
         self._sync_project_from_form()
         if self.runner.is_running() or self._multi_plans is not None:
             QMessageBox.warning(self, "Busy", "A simulation is already running.")
+            return
+        if not self._check_engine_capabilities():
             return
         nports = len(self.project.ports)
         if nports < 2:
