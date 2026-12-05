@@ -211,7 +211,7 @@ PORT_SPECS: dict[str, PortSpec] = {
             "Coaxial: <b>propagation direction</b> runs along the cable. "
             "<b>r_i &lt; r_o &lt; r_os</b>; the port creates the inner/outer "
             "conductor and the dielectric itself. Requires openEMS 0.37. "
-            "The mesh should resolve r_i/r_o/r_os."
+            "The mesh alignment inserts lines at r_i/r_o/r_os."
         ),
         direction_tip="Coaxial port: axis along the cable (start → stop).",
     ),

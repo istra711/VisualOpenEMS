@@ -485,7 +485,7 @@ preview and Help → "Mesh repair (critical cells)…").
 3. start / stop: edge of the patch (mm), e.g.
    `start=[-1.0, 0.0, 0.0]`, `stop=[1.0, 0.0, 1.6]`
 4. **Excitation direction:** `z` (ground → patch top). Start and Stop must
-   differ on this axis. The x/y width (`Width (lumped sheet)`) only sets the
+   differ on this axis. The x/y width (`Width (lumped)`) only sets the
    sheet width, not the port length.
 5. `excite_port = true` (port 1)
 6. Check the geometry: viewer / mesh preview
@@ -501,6 +501,8 @@ a termination: it terminates the line with its resistance (`Feed_R`, normally
 50 Ω), and the S-parameters are referenced to that resistance. Without this
 termination the line ends open in free space, almost the whole wave is
 reflected, and S11/S21 become nonphysical (S11 ≈ 0 dB).
+
+![Coaxial port](images/dialog_port_coax.png)
 
 **Coaxial ports (openEMS 0.37).** Choose type `coaxial`; the **propagation
 direction** runs along the cable. The three radii are `r_i` (inner

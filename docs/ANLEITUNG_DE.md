@@ -497,7 +497,7 @@ Reparatur-Dialog und Help → „Mesh repair (critical cells)…").
    `start=[-1.0, 0.0, 0.0]`, `stop=[1.0, 0.0, 1.6]`
 4. **Excitation direction:** `z` (Masse → Patch-Oberkante). Start und Stop
    müssen auf dieser Achse verschieden sein. Die Breite in x/y
-   (`Width (lumped sheet)`) gibt nur die Sheet-Breite, keine Portlänge.
+   (`Width (lumped)`) gibt nur die Sheet-Breite, keine Portlänge.
 5. `excite_port = true` (Port 1)
 6. Geometrie prüfen: Viewer / Mesh-Preview
 
@@ -514,6 +514,8 @@ und kein Abschluss: Er schließt die Leitung mit seiner Resistanz ab
 Resistanz bezogen. Ohne diesen Abschluss endet die Leitung offen im
 Freiraum; fast die gesamte Welle wird reflektiert, und S11/S21 werden
 unphysikalisch (S11 ≈ 0 dB).
+
+![Coaxial port](images/dialog_port_coax.png)
 
 **Koaxialports (openEMS 0.37).** Typ `coaxial` wählen; die
 **Ausbreitungsrichtung** läuft entlang des Kabels. Die drei Radien sind
