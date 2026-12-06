@@ -1087,7 +1087,7 @@ Unter `Settings` → **Viewer settings…** liegen alle Field-Viewer-Defaults (A
 | `AssertionError` in `openEMS.Run` | `project_run.py` hat relative Pfade (`WORK_DIR=…`) → Skript neu erzeugen (Pfade werden absolut gespeichert) |
 | Warnung `outside the field domain` | Dump/NF2FF-Box zu klein → **Fit NF2FF to Geometry**; das Skript warnt und klemmt die Box in den FDTD-Bereich |
 | Domain (schwarzer Rahmen) zu groß/klein | **Air margin** in Sim Params → Boundary conditions (auto = λ/4 bei Stop-Frequenz, sonst mm-Wert für alle Flächen) → danach **Build Mesh** + **Fit NF2FF** (siehe 5.6) |
-| S11 flach bei ≈ 0 dB, Prad ≈ 0 | Port kurzgeschlossen — bei der Yagi der Boom: Preset setzt `gfrp` (Dielektrikum, Assignment `boom`), nicht `copper` |
+| S11 flach bei ≈ 0 dB, Prad ≈ 0 | Port kurzgeschlossen — bei der Yagi der Boom: Preset setzt `gfrp` (Dielektrikum, Assignment `boom`) mit Priorität 5, also unter dem Lumped-Port (15), nicht `copper` |
 | Eigenes Skript nach dem Run „weg" | `project_run.py` wird bei jedem Run neu erzeugt — deine Fassung liegt in `project_run_edited.py`; die GUI fragt vorher (neu erzeugen oder Skript so ausführen) |
 | Bei 2-Port fehlen S12/S22 | ein Lauf = eine Spalte → zweiter Lauf mit anderem `excite_port`, danach zusammenführen (`examples\run_pcb_filter_example.py`) |
 

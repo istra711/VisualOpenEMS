@@ -613,7 +613,7 @@ or `PATH`) and starts the GUI without a console window. Set
 | **Presets → PCB Filter…** | Microstrip notch filter | 2-port, dual-excitation |
 | **Presets → PCB Bandpass (5.6 GHz)…** | 5-pole Chebyshev stub band-pass on PTFE | 2-port, no vias |
 | **Presets → PCB Hairpin Bandpass (2.4 GHz)…** | Compact 5-pole hairpin band-pass on RT/duroid 6010 | 2-port, no vias |
-| **Presets → Yagi Antenna…** | 3-element Yagi | Directional antenna |
+| **Presets → Yagi Antenna…** | 5-element Yagi | Directional antenna |
 | **Presets → WR62 Waveguide (10 GHz)…** | Straight WR62, 100 mm, TE10 | 2-port, E/H/J field dumps |
 
 ### Import your own geometry

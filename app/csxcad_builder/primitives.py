@@ -348,14 +348,15 @@ def yagi_antenna_primitives(
         center=nf2ff_center,
         radius=1.0,
         frequencies=[f0],
+        freq_mode="list",
         theta_steps=91,
         phi_steps=181,
     )
     p.sim = SimSpec(
-        end_criteria=1e-5,
-        # Short default run (~3 min @ ~150 TS/s); end_criteria stops earlier when
-        # converged. Raise max_timesteps if S11/NF2FF look truncated.
-        max_timesteps=25_000,
+        # Let the end criterion stop the run; 200k is a safe cap for this
+        # ~250k-cell thin-wire model (converges around 70-80k).
+        end_criteria=1e-3,
+        max_timesteps=200_000,
         nf2ff_enabled=True,
         field_dumps_enabled=True,
     )
