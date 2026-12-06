@@ -28,7 +28,7 @@ from pathlib import Path
 def _write_stl(tris, path: Path) -> None:
     n = len(tris)
     with open(path, "wb") as f:
-        f.write(b"FreeCAD openEMS export".ljust(80, b" ")[:80])
+        f.write(b"VisualopenEMS export".ljust(80, b" ")[:80])
         f.write(struct.pack("<I", n))
         for t in tris:
             ax, ay, az = t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]

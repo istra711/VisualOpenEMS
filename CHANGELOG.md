@@ -3616,7 +3616,7 @@ bundling PySide6, openEMS 0.0.36, CSXCAD 0.6.3 and easyMesh4openEMS.
 - Regression tests: `dipol_mesh_gap` ✓, `dipol_stability` ✓,
   `yagi_mesh_ends` ✓, `mesh_params_flow` (only the known pre-existing
   `max_grading_ratio` FAIL).
-- PyInstaller one-file build: `dist/FreeCAD_OpenEMS_GUI.exe` (146.5 MB),
+- PyInstaller one-file build: `dist/VisualopenEMS.exe` (146.5 MB),
   launches and responds.
 
 ### Known limitations (pre-alpha)

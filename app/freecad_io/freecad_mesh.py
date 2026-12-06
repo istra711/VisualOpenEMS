@@ -86,7 +86,7 @@ def _tris_from_shape(shape, defl):
 
 def _write_stl(tris, path):
     n = len(tris)
-    header = b"FreeCAD OpenEMS tessellation"
+    header = b"VisualopenEMS tessellation"
     with open(path, "wb") as f:
         f.write(header.ljust(80, b" ")[:80])
         f.write(struct.pack("<I", n))
