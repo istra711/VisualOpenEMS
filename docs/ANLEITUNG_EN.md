@@ -90,6 +90,12 @@ C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 python app\main.py
 ```
 
+**Windows quick start:** double-click `VisualOpenEMS.bat` in the project
+folder. It finds a `pythonw.exe` with PySide6 (local `.venv`, the WinPython
+installation used here, or `PATH`) and starts the GUI without a console
+window. Set `VISUALOPENEMS_PYTHON=C:\path\to\pythonw.exe` to override the
+interpreter.
+
 **Menu bar:** `File` (New/Open/Save, Import Geometry, Open Work Folder, Exit),
 `Project` (Presets), `Geometry` (Box/Cylinder/Port/Dump, Ports / Dumps… = **Ctrl+Shift+D**, Edit/Duplicate/Delete Selected = **Ctrl+D**/**Del**, Fit NF2FF — the same via right-click on a tree entry),
 `Mesh` (`Build CSX + Mesh + Validate` = **Ctrl+M**), `Simulation` (`Run Simulation` = **Ctrl+R**, Script,

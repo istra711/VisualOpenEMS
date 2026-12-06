@@ -92,6 +92,12 @@ C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 python app\main.py
 ```
 
+**Windows-Schnellstart:** `VisualOpenEMS.bat` im Projektordner doppelklicken.
+Die BAT sucht ein `pythonw.exe` mit PySide6 (lokale `.venv`, die WinPython-
+Installation dieses Projekts oder `PATH`) und startet die GUI ohne
+Konsolenfenster. Mit `VISUALOPENEMS_PYTHON=C:\pfad\pythonw.exe` lässt sich der
+Interpreter überschreiben.
+
 **Menüleiste:** `File` (New/Open/Save, Import Geometry, Open Work Folder, Exit),
 `Project` (Presets), `Geometry` (Box/Cylinder/Port/Dump, Ports / Dumps… = **Strg+Umschalt+D**, Edit/Duplicate/Delete Selected = **Strg+D**/**Entf**, Fit NF2FF — das Gleiche per Rechtsklick auf einen Tree-Eintrag),
 `Mesh` (`Build CSX + Mesh + Validate` = **Strg+M**), `Simulation` (`Run Simulation` = **Ctrl+R**, Script,

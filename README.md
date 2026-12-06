@@ -599,6 +599,11 @@ python main.py
 
 `python app/main.py` starts the same application and is still supported.
 
+On Windows, double-click `VisualOpenEMS.bat` instead. It finds a `pythonw.exe`
+that can import PySide6 (local `.venv`, the WinPython installation used here,
+or `PATH`) and starts the GUI without a console window. Set
+`VISUALOPENEMS_PYTHON=C:\path\to\pythonw.exe` to override the interpreter.
+
 ### Load a preset
 
 | Menu | Preset | Description |
