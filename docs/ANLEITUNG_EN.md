@@ -69,7 +69,7 @@ Step-by-step: **[docs/FREECAD_PORTS_EN.md](FREECAD_PORTS_EN.md)**
 1. **File → Export…**
 2. Type: **STEP** (`*.step` / `*.stp`) — recommended
 3. Save to e.g.
-   `C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\freecad_export\antenna.step`
+   `C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\freecad_export\antenna.step`
 4. Optionally also save **FCStd** or export **STL**
 
 ---
@@ -86,7 +86,7 @@ name. It follows New / Open / Save As automatically.
 
 
 ```text
-C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 python app\main.py
 ```
 
@@ -122,7 +122,7 @@ messages disappear.
 | FreeCAD GUI | `c:\FreeCAD_1.1.4-Windows-x86_64\bin\FreeCAD.exe` |
 | Simulation Python | `c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe` |
 | openEMS root | `c:\openEMS` |
-| Work dir | `C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work` |
+| Work dir | `C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work` |
 
 > **Linux:** the paths above are Windows examples. On Linux use e.g.
 > `.venv/bin/python`, `/usr/bin/FreeCADCmd` and `~/opt/openEMS-0.37`; the

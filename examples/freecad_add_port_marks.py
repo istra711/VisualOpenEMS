@@ -20,7 +20,7 @@ def main() -> int:
     import Part
 
     src = os.environ.get("FREECAD_SOURCE", "")
-    out_dir = Path(os.environ.get("FREECAD_OUT_DIR", r"C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\freecad_export"))
+    out_dir = Path(os.environ.get("FREECAD_OUT_DIR", r"C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\freecad_export"))
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if src:

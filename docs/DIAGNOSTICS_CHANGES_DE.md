@@ -551,7 +551,7 @@ available for the cylindrical mesher“. V2 wirkt nur, wenn `Min cell size` (ode
 
 ```powershell
 $PY = "c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe"
-cd c:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+cd c:\Users\istra\Documents\claude_ps\VisualOpenEMS
 
 # 1) komplette Suite (enthält die neuen Tests)
 & $PY -m pytest tests -q                     # erwartet: 290 passed

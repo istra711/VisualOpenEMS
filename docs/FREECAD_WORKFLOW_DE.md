@@ -122,7 +122,7 @@ PORT-Punkte werden **nicht** als Meshes tesselliert (nur als Marker gelesen).
 
 1. **File → Save As…** → `*.FCStd`
 2. Pfad, z. B.
-   `C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\freecad_export\antenne.FCStd`
+   `C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\freecad_export\antenne.FCStd`
 3. Optional zusätzlich: **File → Export…** → **STEP** (`*.step`) — reine Geometrie
    für andere Werkzeuge, aber **ohne** Ports.
 
@@ -133,7 +133,7 @@ PORT-Punkte werden **nicht** als Meshes tesselliert (nur als Marker gelesen).
 GUI starten:
 
 ```text
-C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 python app\main.py
 ```
 

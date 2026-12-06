@@ -22,7 +22,7 @@ UI language: **English**. FreeCAD-OpenEMS macros are reference only.
 Project root:
 
 ```
-C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 ```
 
 ---
@@ -269,7 +269,7 @@ End criteria must not fire before Gaussian excitation ends (~6621 TS at f0=2.45 
 ## 5. How to run / verify
 
 ```bat
-cd C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+cd C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 set PYTHONIOENCODING=utf-8
 set QT_QPA_PLATFORM=offscreen
 
@@ -285,7 +285,7 @@ c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe tests\menu_smoke.py
 GUI:
 
 ```bat
-cd C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+cd C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe main.py
 ```
 

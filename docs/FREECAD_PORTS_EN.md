@@ -111,7 +111,7 @@ Geometry: half-wave dipole, wire Ã˜2 mm, gap 2 mm, port `in1` across the gap (âˆ
 **FCStd only (FreeCADCmd):**
 
 ```text
-set DIPOLE_OUT_DIR=C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\dipole_ports
+set DIPOLE_OUT_DIR=C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\dipole_ports
 FreeCADCmd examples\freecad_dipole_ports.py
 ```
 
@@ -130,7 +130,7 @@ Env (optional):
 
 ```text
 set FREECAD_SOURCE=C:\...\my_model.FCStd
-set FREECAD_OUT_DIR=C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\freecad_export
+set FREECAD_OUT_DIR=C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\freecad_export
 ```
 
 ---

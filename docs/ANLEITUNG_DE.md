@@ -71,7 +71,7 @@ Schritt-für-Schritt: **[docs/FREECAD_PORTS_DE.md](FREECAD_PORTS_DE.md)**
 1. **File → Export…**
 2. Typ: **STEP** (`*.step` / `*.stp`) — empfohlen
 3. Speichern unter z. B.  
-   `C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\freecad_export\antenne.step`
+   `C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\freecad_export\antenne.step`
 4. Optional zusätzlich: **FCStd** speichern oder **STL** exportieren
 
 ---
@@ -88,7 +88,7 @@ aktuellen Projektnamen. Er folgt New / Open / Save As automatisch.
 
 
 ```text
-C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 python app\main.py
 ```
 
@@ -123,7 +123,7 @@ zurück: alte Fortschrittsbalken, Laufzeit/ETA und Meldungen verschwinden.
 | FreeCAD GUI | `c:\FreeCAD_1.1.4-Windows-x86_64\bin\FreeCAD.exe` |
 | Simulation Python | `c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe` |
 | openEMS root | `c:\openEMS` |
-| Work dir | `C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work` |
+| Work dir | `C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work` |
 
 > **Linux:** Die Pfade oben sind Windows-Beispiele. Unter Linux liegen die
 > Programme z. B. in `.venv/bin/python`, `/usr/bin/FreeCADCmd` und

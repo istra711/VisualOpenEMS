@@ -190,7 +190,7 @@ zu `sparams/sparams.s2p`.
 ## 5. Reproduktion
 
 ```powershell
-cd C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+cd C:\Users\istra\Documents\claude_ps\VisualOpenEMS
 
 # nur die Synthesetabelle
 c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe examples\run_pcb_hairpin_3pol_example.py --design

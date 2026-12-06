@@ -113,7 +113,7 @@ Geometrie: Halbwellen-Dipol, Draht Ø2 mm, Lücke 2 mm, Port `in1` quer durch di
 **Nur FCStd erzeugen (FreeCADCmd):**
 
 ```text
-set DIPOLE_OUT_DIR=C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\dipole_ports
+set DIPOLE_OUT_DIR=C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\dipole_ports
 FreeCADCmd examples\freecad_dipole_ports.py
 ```
 
@@ -132,7 +132,7 @@ Env (optional):
 
 ```text
 set FREECAD_SOURCE=C:\...\meine.FCStd
-set FREECAD_OUT_DIR=C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\freecad_export
+set FREECAD_OUT_DIR=C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\freecad_export
 ```
 
 ---

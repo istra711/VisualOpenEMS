@@ -88,7 +88,7 @@ def main() -> int:
     import Import
 
     src = os.environ.get("FREECAD_SOURCE", "")
-    out = Path(os.environ.get("FREECAD_OUT_DIR", r"C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work\freecad_export"))
+    out = Path(os.environ.get("FREECAD_OUT_DIR", r"C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work\freecad_export"))
     defl = float(os.environ.get("FREECAD_DEFLECTION", "0.1"))
     out.mkdir(parents=True, exist_ok=True)
 

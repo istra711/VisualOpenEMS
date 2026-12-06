@@ -528,7 +528,7 @@ when `Min cell size` (or `Min cell size (Z)`) is set.
 
 ```powershell
 $PY = "c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe"
-cd c:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI
+cd c:\Users\istra\Documents\claude_ps\VisualOpenEMS
 
 # 1) full suite (contains the new tests)
 & $PY -m pytest tests -q                     # expect: 290 passed
