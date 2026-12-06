@@ -15,6 +15,13 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 
 ### Fixed
 
+- **False "end criteria not met" warning.** openEMS 0.37 prints
+  `end-criteria of -32.00dB reached after … timesteps` (without "was"); the
+  report parser only accepted the older `was reached` wording. A converged run
+  whose energy reached −32.1 dB against a −32 dB criterion was therefore
+  reported as "requested end criteria was not met". Both wordings are parsed
+  now, and the measured energy is compared with the requested criterion as a
+  numeric fallback.
 - **Yagi preset pattern and match.** Two independent bugs distorted the
   pattern: the GFRP boom sat at priority 40 above the lumped port (15) and
   masked the 50 Ω termination in the feed gap; and the 0.440/0.415/0.390 λ

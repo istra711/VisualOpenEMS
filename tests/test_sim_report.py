@@ -40,6 +40,14 @@ FDTD timestep is: 5.00e-13 s; Nyquist rate: 313 timesteps @3.19633e+09 Hz
 Excitation signal length is: 5000 timesteps (2.5e-09s)
 Max. number of timesteps: 50000 ( --> 10.0 * Excitation signal length)
 [@        9s] Timestep:        45000 || Speed:   70.0 MC/s (1.000e-03 s/TS) || Energy: ~1.00e-20 (- 62.0dB)
+RunFDTD: end-criteria of -50dB reached after 45000 timesteps (-62.0dB)
+"""
+
+#: Older engines (and the pre-0.37 log wording) spell out "was reached".
+LOG_CONVERGED_LEGACY = """\
+Timestep (s)\t\t: 5.00e-13
+Max. number of timesteps: 50000 ( --> 10.0 * Excitation signal length)
+[@        9s] Timestep:        45000 || Speed:   70.0 MC/s (1.000e-03 s/TS) || Energy: ~1.00e-20 (- 62.0dB)
 RunFDTD: end-criteria of -50dB was reached after 45000 timesteps.
 """
 
@@ -78,6 +86,41 @@ def test_converged_run_is_recognised() -> None:
     assert f.end_criteria_db == pytest.approx(-50.0)
     assert f.max_ts_reached is False
     assert f.steps == 45000
+
+
+def test_converged_run_legacy_wording_is_recognised() -> None:
+    f = parse_engine_log(LOG_CONVERGED_LEGACY)
+    assert f.end_criteria_hit is True
+    assert f.end_criteria_db == pytest.approx(-50.0)
+
+
+def test_energy_below_the_criterion_is_not_reported_as_missed() -> None:
+    """openEMS 0.37 prints "-32.1dB" against a "-32dB" criterion: that is met."""
+    log = (
+        "[@        9s] Timestep:        45000 || Speed:   70.0 MC/s "
+        "(1.000e-03 s/TS) || Energy: ~1.00e-20 (- 32.1dB)\n"
+        "RunFDTD: end-criteria of -32.00dB reached after 45000 timesteps (-32.10dB)\n"
+    )
+    rep = build_report(
+        log_text=log,
+        exit_code=0,
+        sparams=_sparams(s11_db=[-20.0] * 11, s21_db=[-3.0] * 11),
+        end_criteria=10 ** (-32 / 10),
+    )
+    assert rep.facts.end_criteria_hit is True
+    assert rep.converged is True
+    assert "energy_vs_criteria" not in [f.code for f in rep.findings]
+
+
+def test_energy_above_the_criterion_still_warns() -> None:
+    log = (
+        "[@        9s] Timestep:        45000 || Speed:   70.0 MC/s "
+        "(1.000e-03 s/TS) || Energy: ~1.00e-20 (- 20.0dB)\n"
+    )
+    rep = build_report(log_text=log, exit_code=0, end_criteria=10 ** (-32 / 10))
+    finding = next(f for f in rep.findings if f.code == "energy_vs_criteria")
+    assert "energy reached -20.0 dB" in finding.message
+    assert "-32 dB" in finding.message
 
 
 def test_scan_log_filters_benign_nan_and_collects_warnings() -> None:

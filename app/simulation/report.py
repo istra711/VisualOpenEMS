@@ -58,7 +58,7 @@ _RE_ENERGY = re.compile(r"Energy:\s*~\s*\S+\s*\(\s*(-?\s*[\d.]+)\s*dB\)")
 _RE_SPEED = re.compile(r"Speed:\s*([\d.]+)\s*MC/s")
 _RE_ELAPSED = re.compile(r"\[@\s*(\d+)s\]")
 _RE_END_CRIT = re.compile(
-    r"end-criteria of\s*(-?[\d.]+)\s*dB was reached", re.IGNORECASE
+    r"end-criteria of\s*(-?[\d.]+)\s*dB\s+(?:was\s+)?reached", re.IGNORECASE
 )
 _RE_END_CRIT_BEFORE = re.compile(
     r"Max\. number of timesteps was reached before the end-criteria", re.IGNORECASE
@@ -521,13 +521,24 @@ def build_report(
                 "expected: the densest material reduces it",
             )
         )
-    if end_criteria and rep.facts.energy_db is not None and not rep.facts.end_criteria_hit:
+    target_db = 10 * np.log10(end_criteria) if end_criteria else None
+    energy_met = (
+        target_db is not None
+        and rep.facts.energy_db is not None
+        and rep.facts.energy_db <= target_db
+    )
+    if (
+        target_db is not None
+        and rep.facts.energy_db is not None
+        and not rep.facts.end_criteria_hit
+        and not energy_met
+    ):
         rep.findings.append(
             Finding(
                 "warning",
                 "energy_vs_criteria",
                 f"energy reached {rep.facts.energy_db:.1f} dB, the requested end "
-                f"criteria ({10 * np.log10(end_criteria):.0f} dB) was not met",
+                f"criteria ({target_db:.0f} dB) was not met",
             )
         )
 
