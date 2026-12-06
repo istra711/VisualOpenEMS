@@ -205,15 +205,15 @@ def yagi_antenna_primitives(
     if reflector_len is None:
         reflector_len = 0.500 * lam_mm
     if driven_len is None:
-        driven_len = 0.475 * lam_mm
+        driven_len = 0.470 * lam_mm
     if dir1_len is None:
-        dir1_len = 0.440 * lam_mm
+        dir1_len = 0.430 * lam_mm
     if dir2_len is None:
-        dir2_len = 0.415 * lam_mm
+        dir2_len = 0.400 * lam_mm
     if dir3_len is None:
-        dir3_len = 0.390 * lam_mm
+        dir3_len = 0.370 * lam_mm
     if reflector_y is None:
-        reflector_y = -0.25 * lam_mm
+        reflector_y = -0.200 * lam_mm
     if dir1_y is None:
         dir1_y = 0.20 * lam_mm
     if dir2_y is None:
@@ -292,8 +292,8 @@ def yagi_antenna_primitives(
             object_name="boom",
             role="dielectric",
             material="gfrp",
-            priority=40,
-            notes="glass-fibre boom — must not short the feed gap",
+            priority=5,
+            notes="glass-fibre boom - priority below the lumped port (15), must not mask the feed gap",
         )
     ]
 
@@ -378,12 +378,13 @@ def yagi_antenna_primitives(
         }
 
     # Boom: dielectric GFRP (see p.materials) — a metal boom runs through the
-    # feed gap at y=0 and would short the port. Priority below copper (50) so
-    # the element/boom junctions stay metal.
+    # feed gap at y=0 and would short the port.  Priority 5 keeps it below the
+    # lumped port (15) and below copper (50): the port is not masked, and the
+    # element/boom junctions stay metal.
     boom = {
         "kind": "cylinder",
         "material": "gfrp",
-        "priority": 40,
+        "priority": 5,
         "radius": boom_radius,
         "start": [0.0, float(boom_y0), 0.0],
         "stop": [0.0, float(boom_y1), 0.0],
