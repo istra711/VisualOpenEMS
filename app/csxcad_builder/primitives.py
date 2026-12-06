@@ -197,7 +197,8 @@ def yagi_antenna_primitives(
     a dielectric GFRP rod: a metal boom passes through y=0 (x∈[-1.5,1.5]) and
     would short the feed gap.
 
-    Default design: 2.45 GHz ISM (λ≈122.4 mm), classic Yagi ratios.
+    Default design: 2.45 GHz ISM (λ≈122.4 mm), tuned for a forward
+    pattern and ≈50 Ω at the lumped feed (R ≈ 35 Ω, X ≈ −2 Ω, S11 ≈ −15 dB).
     """
     from openEMS.physical_constants import C0, EPS0
 
@@ -205,15 +206,15 @@ def yagi_antenna_primitives(
     if reflector_len is None:
         reflector_len = 0.500 * lam_mm
     if driven_len is None:
-        driven_len = 0.470 * lam_mm
+        driven_len = 0.425 * lam_mm
     if dir1_len is None:
-        dir1_len = 0.430 * lam_mm
+        dir1_len = 0.4085 * lam_mm
     if dir2_len is None:
-        dir2_len = 0.400 * lam_mm
+        dir2_len = 0.3800 * lam_mm
     if dir3_len is None:
-        dir3_len = 0.370 * lam_mm
+        dir3_len = 0.3515 * lam_mm
     if reflector_y is None:
-        reflector_y = -0.200 * lam_mm
+        reflector_y = -0.250 * lam_mm
     if dir1_y is None:
         dir1_y = 0.20 * lam_mm
     if dir2_y is None:

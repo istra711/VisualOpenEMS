@@ -33,15 +33,15 @@ ELEM_R = 1.0  # element wire radius [mm] → Ø 2 mm
 BOOM_R = 1.5  # boom radius [mm] → Ø 3 mm
 GAP = 2.0  # feed gap at driven element [mm]
 
-# Classic Yagi ratios × λ (tuned; the longer 0.440/0.415/0.390 set backfired)
+# Tuned Yagi ratios × λ: forward pattern and S11 ≈ −15 dB at 2.45 GHz
 REF_LEN = 0.500 * LAMBDA_MM
-DRV_LEN = 0.470 * LAMBDA_MM
-DIR1_LEN = 0.430 * LAMBDA_MM
-DIR2_LEN = 0.400 * LAMBDA_MM
-DIR3_LEN = 0.370 * LAMBDA_MM
+DRV_LEN = 0.425 * LAMBDA_MM
+DIR1_LEN = 0.4085 * LAMBDA_MM
+DIR2_LEN = 0.3800 * LAMBDA_MM
+DIR3_LEN = 0.3515 * LAMBDA_MM
 
 # Spacings along boom (Y); driven at y=0
-REF_Y = -0.20 * LAMBDA_MM
+REF_Y = -0.25 * LAMBDA_MM
 DRV_Y = 0.0
 DIR1_Y = 0.20 * LAMBDA_MM
 DIR2_Y = 0.39 * LAMBDA_MM

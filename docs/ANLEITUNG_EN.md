@@ -63,6 +63,10 @@ Step-by-step: **[docs/FREECAD_PORTS_EN.md](FREECAD_PORTS_EN.md)**
 - **Preset: Yagi Antenna…** in the GUI (reference, 2.45 GHz) or FreeCAD cylinders / Part tools
 - Yagi coordinate system: **X = elements, Y = boom, Z = up**
 - Driven dipole with a gap → the port sits there
+- Preset geometry: reflector 0.500 λ at y = −0.25 λ, driven 0.425 λ
+  (2 mm gap), directors 0.4085/0.3800/0.3515 λ at y = 0.20/0.39/0.58 λ
+- Validated run (openEMS 0.37, −30 dB end criterion): **S11 −14.8 dB**,
+  **Dmax 8.47 dBi** at θ = 90°, φ ≈ 100° (+Y, forward), **η ≈ 67 %**
 
 ### 2.4 FreeCAD export
 
@@ -418,7 +422,7 @@ Mesh parameters (see §5.0):
 | stop_frequency | 2.7e9 | 2.7e9 |
 | target_frequency | 2.45e9 | 2.45e9 |
 | drawing_unit | mm | mm |
-| max_timesteps | 150000+ | 25000 (preset) |
+| max_timesteps | 150000+ | 200000 (preset, -30 dB end criterion) |
 
 **Coordinate alignment (default: on).** *Mesh Parameters* has "Align coordinates
 (float32 grid)": every geometry coordinate then sits on the same float32 grid

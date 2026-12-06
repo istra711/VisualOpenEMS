@@ -83,18 +83,18 @@ def main() -> int:
 
     # Yagi element positions (from primitives.py defaults, mm)
     lam = 122.4  # approx
-    # reflector at y=-0.20*lam, len=0.5*lam -> ends at x=±(0.5*lam/2)=±30.6
-    # directors: dir1 0.43*lam/2=±26.3, dir2 0.40*lam/2=±24.5, dir3 0.37*lam/2=±22.6
+    # reflector at y=-0.25*lam, len=0.5*lam -> ends at x=±(0.5*lam/2)=±30.6
+    # directors: dir1 0.4085*lam/2=±25.0, dir2 0.38*lam/2=±23.3, dir3 0.3515*lam/2=±21.5
     # With r=1.0, cylinder end edges at end_x ± 1.0
     ends = {
         "reflector_left": -(0.500 * lam / 2),
         "reflector_right": +(0.500 * lam / 2),
-        "dir1_left": -(0.430 * lam / 2),
-        "dir1_right": +(0.430 * lam / 2),
-        "dir2_left": -(0.400 * lam / 2),
-        "dir2_right": +(0.400 * lam / 2),
-        "dir3_left": -(0.370 * lam / 2),
-        "dir3_right": +(0.370 * lam / 2),
+        "dir1_left": -(0.4085 * lam / 2),
+        "dir1_right": +(0.4085 * lam / 2),
+        "dir2_left": -(0.3800 * lam / 2),
+        "dir2_right": +(0.3800 * lam / 2),
+        "dir3_left": -(0.3515 * lam / 2),
+        "dir3_right": +(0.3515 * lam / 2),
     }
 
     r = 1.0  # element_radius
@@ -116,7 +116,7 @@ def main() -> int:
         print(f"{label:<18} {ex:>10.2f} {total:>10}  ({n_left}+{n_right})  {status}")
 
     # Show actual lines near one director end for debugging
-    d1r = 0.430 * lam / 2
+    d1r = 0.4085 * lam / 2
     near = x_lines[(x_lines > d1r - 3) & (x_lines < d1r + 3)]
     print(f"\nLines within ±3 mm of dir1 right end ({d1r:.2f}):")
     for v in near:

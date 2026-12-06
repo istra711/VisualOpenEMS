@@ -65,6 +65,10 @@ Schritt-für-Schritt: **[docs/FREECAD_PORTS_DE.md](FREECAD_PORTS_DE.md)**
 - **Preset: Yagi Antenna…** in der GUI (referenced, 2,45 GHz) oder FreeCAD-Zylinder/Part-Tools
 - Koordinaten-System Yagi: **X = Elemente, Y = Boom, Z = oben**
 - Treiber-Dipol mit Lücke → dort Port
+- Geometrie des Presets: Reflektor 0,500 λ bei y = −0,25 λ, Treiber 0,425 λ
+  (2 mm Lücke), Directoren 0,4085/0,3800/0,3515 λ bei y = 0,20/0,39/0,58 λ
+- Validierter Lauf (openEMS 0.37, Endkriterium −30 dB): **S11 −14,8 dB**,
+  **Dmax 8,47 dBi** bei θ = 90°, φ ≈ 100° (+Y, vorwärts), **η ≈ 67 %**
 
 ### 2.4 FreeCAD-Export
 
@@ -425,7 +429,7 @@ Mesh-Parameter (siehe §5.0):
 | stop_frequency | 2.7e9 | 2.7e9 |
 | target_frequency | 2.45e9 | 2.45e9 |
 | drawing_unit | mm | mm |
-| max_timesteps | 150000+ | 25000 (Preset) |
+| max_timesteps | 150000+ | 200000 (Preset, Endkriterium -30 dB) |
 
 **Koordinaten-Ausrichtung (Standard: an).** In *Mesh Parameters* steht
 „Align coordinates (float32 grid)". Damit liegen **alle** Geometriekoordinaten

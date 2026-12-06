@@ -15,15 +15,17 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 
 ### Fixed
 
-- **Yagi preset radiation pattern.** Two independent bugs distorted it:
-  the GFRP boom sat at priority 40 above the lumped port (15) and masked the
-  50 Ω termination in the feed gap; and the 0.440/0.415/0.390 λ directors were
-  long enough to send the main lobe backwards. The boom is now priority 5,
-  and the element set uses 0.470 λ driven, 0.430/0.400/0.370 λ directors and
-  0.20 λ reflector spacing. The 2.45 GHz pattern now points forward (+Y,
-  azimuth ≈ 100°) instead of the symmetric four-lobe dipole pattern; Dmax is
-  7.3 dBi and the GFRP boom accounts for the remaining loss (η ≈ 46 %).
-  Regression tests cover the boom/port priority and the element ratios.
+- **Yagi preset pattern and match.** Two independent bugs distorted the
+  pattern: the GFRP boom sat at priority 40 above the lumped port (15) and
+  masked the 50 Ω termination in the feed gap; and the 0.440/0.415/0.390 λ
+  directors were long enough to send the main lobe backwards. The boom is now
+  priority 5. The element set was then tuned for a 50 Ω match:
+  0.425 λ driven (2 mm gap), 0.4085/0.3800/0.3515 λ directors and 0.25 λ
+  reflector spacing. A converged 2.45 GHz run (openEMS 0.37, −30 dB end
+  criterion, 125 500 timesteps) gives S11 −14.8 dB, Dmax 8.47 dBi at
+  θ = 90°, φ ≈ 100° (+Y, forward) and η ≈ 67 %; the GFRP boom accounts for
+  the remaining loss. Regression tests cover the boom/port priority, the
+  tuned lengths and the reflector spacing.
 
 ## [0.14.0] - 2026-12-05
 
