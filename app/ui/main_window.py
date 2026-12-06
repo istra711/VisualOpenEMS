@@ -12512,6 +12512,8 @@ class MainWindow(QMainWindow):
         import os
         import subprocess
 
+        from app.platform_tools import native_library_env
+
         python = Path(str(python_path or "").strip())
         if not python.is_file():
             QMessageBox.warning(
@@ -12519,16 +12521,20 @@ class MainWindow(QMainWindow):
                 "Simulation environment",
                 "Simulation Python not found:\n"
                 f"{python_path or '(empty)'}\n\n"
-                "Set Tools → Settings… → Paths → Simulation Python. For openEMS "
-                "0.37 use …\\venv313\\Scripts\\python.exe; see docs/OPENEMS_037.md (Help → Documentation download).",
+                "Set Tools → Settings… → Paths → Simulation Python. On Linux "
+                "use <repo>/.venv/bin/python; for openEMS 0.37 on Windows use "
+                "…\\venv313\\Scripts\\python.exe. See docs/LINUX.md or "
+                "docs/OPENEMS_037.md (Help → Documentation download).",
             )
             return
 
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
-        root = Path(str(openems_root or "").strip())
-        if root.is_dir():
+        root_text = str(openems_root or "").strip()
+        root = Path(root_text) if root_text else None
+        if root is not None and root.is_dir():
             env["PATH"] = str(root) + os.pathsep + env.get("PATH", "")
+        env = native_library_env(root, env)
 
         probe = (
             "import json, sys\n"

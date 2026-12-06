@@ -95,6 +95,10 @@ def _python_candidates(root: Path) -> list[Path]:
         root / "venv313" / "Scripts" / "python.exe",
         root / "venv" / "Scripts" / "python.exe",
         root / "Scripts" / "python.exe",
+        root / "venv313" / "bin" / "python",
+        root / "venv" / "bin" / "python",
+        root / ".venv" / "bin" / "python",
+        root / "bin" / "python3",
         root / "bin" / "python",
         root / "python.exe",
     ]
@@ -102,11 +106,18 @@ def _python_candidates(root: Path) -> list[Path]:
 
 def _looks_like_openems(root: Path) -> bool:
     try:
-        return (root / "python" / "openEMS").is_dir() or (
+        if (root / "python" / "openEMS").is_dir() or (
             root / "openEMS.dll"
-        ).is_file()
+        ).is_file():
+            return True
+        if (root / "bin" / "openEMS").is_file():
+            return True
+        for lib_dir in (root / "lib", root / "lib64"):
+            if any(lib_dir.glob("libopenEMS.so*")):
+                return True
     except OSError:
         return False
+    return False
 
 
 def candidate_roots(near_root: str | Path | None = None) -> list[Path]:

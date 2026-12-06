@@ -198,11 +198,53 @@ def default_simulation_python() -> Path:
         legacy = Path(r"c:\Python\WPy64-31150\python-3.11.5.amd64\python.exe")
         if legacy.is_file():
             return legacy
+    elif not getattr(sys, "frozen", False):
+        # Native Linux/macOS source runs: the GUI interpreter is normally the
+        # same venv that contains openEMS/CSXCAD.  Picking "python3" from PATH
+        # here would silently select the system Python when the app was
+        # started as .venv/bin/python (its bin directory need not be on PATH).
+        return Path(sys.executable)
     for name in ("python3", "python", "python3.11"):
         found = which_any([name])
         if found is not None:
             return found
     return Path(sys.executable)
+
+
+def native_library_env(
+    openems_root: str | Path | None,
+    base_env: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Environment for a child Python with a custom openEMS prefix.
+
+    Windows finds the DLLs through ``PATH``; Linux/macOS search
+    ``LD_LIBRARY_PATH`` (or ``DYLD_LIBRARY_PATH`` on macOS).  A source build
+    that was installed to ``~/opt/openEMS`` needs its ``lib``/``lib64``
+    directories there, otherwise importing the extension fails with
+    ``libopenEMS.so: cannot open shared object file``.
+    """
+    env = dict(os.environ if base_env is None else base_env)
+    text = str(openems_root or "").strip()
+    if IS_WINDOWS or not text:
+        return env
+    try:
+        root = Path(text).expanduser()
+    except (OSError, ValueError):
+        return env
+    lib_dirs = []
+    for candidate in (root, root / "lib", root / "lib64"):
+        try:
+            if candidate.is_dir():
+                lib_dirs.append(str(candidate))
+        except OSError:
+            continue
+    if not lib_dirs:
+        return env
+    key = "DYLD_LIBRARY_PATH" if IS_MAC else "LD_LIBRARY_PATH"
+    current = env.get(key, "")
+    parts = lib_dirs + ([current] if current else [])
+    env[key] = os.pathsep.join(parts)
+    return env
 
 
 def appcsxcad_candidates(openems_root: str | Path | None = None) -> list[Path]:

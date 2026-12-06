@@ -40,7 +40,8 @@ below. The GUI starts and builds the CSX with its embedded 0.36 either way.
 | Component | Python | openEMS / CSXCAD | Status |
 |---|---|---|---|
 | GUI EXE 0.14.0 (current) | **3.11.5** (bundled) | **0.0.36 / 0.6.3** | current; docs separate, MP4 needs system FFmpeg |
-| GUI from source | **3.11** (Linux guide: 3.10–3.11, 3.11 recommended) | 0.0.36 / 0.6.3 | supported |
+| GUI from source (Windows) | **3.11** | 0.0.36 / 0.6.3 | supported |
+| GUI from source (Linux) | **3.10–3.12**, 3.11 recommended; 3.12 with bindings built for it | 0.0.36/0.6.3 or 0.37/0.7.0 | supported; see [LINUX.md](LINUX.md) |
 | Simulation with 0.36 | **3.11** | 0.0.36 / 0.6.3 | supported, fallback |
 | Simulation with 0.37 | **3.13** (validated) | **0.37.0 / 0.7.0** | recommended |
 | P0 toolkit | 3.13 with 0.37; 3.11 with 0.36 | both | supported |
@@ -52,8 +53,9 @@ Notes:
   (`cp311`) or 0.37 (`cp313`/`cp314`); it is not a supported simulation target.
 - **Python 3.14** wheels exist for openEMS 0.37, but the validated and
   documented environment is 3.13.
-- **Python 3.9/3.10** are not the release target for the GUI; the Linux guide
-  mentions 3.10–3.11 as a source minimum, with 3.11 recommended.
+- The Windows GUI release target is Python 3.11. The Linux source install
+  supports 3.10–3.12 (3.11 recommended, 3.12 with openEMS bindings built for
+  that interpreter); see [LINUX.md](LINUX.md).
 - Do **not** install openEMS 0.37 into the GUI's Python 3.11 runtime. The GUI's
   0.36 and the external 0.37 environment stay separate.
 - The GUI's bundled 0.36 is enough for the GUI/CSX builder; an **external

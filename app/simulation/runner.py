@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
+from app.platform_tools import native_library_env
 from app.settings import AppSettings
 from app.winproc import hidden_console_kwargs
 
@@ -42,10 +43,11 @@ class SimulationRunner:
             raise FileNotFoundError(
                 "Simulation python not found:\n"
                 f"{py_str or '(empty)'}\n\n"
-                "Set Tools → Settings… → Paths → Simulation Python. For "
-                "openEMS 0.37 use …\\venv313\\Scripts\\python.exe and set "
-                "openEMS root to the same 0.37 installation; see "
-                "docs/OPENEMS_037.md (Help → Documentation download)."
+                "Set Tools → Settings… → Paths → Simulation Python. On Linux "
+                "use the same venv as the GUI (<repo>/.venv/bin/python); for "
+                "openEMS 0.37 on Windows use …\\venv313\\Scripts\\python.exe. "
+                "See docs/LINUX.md or docs/OPENEMS_037.md "
+                "(Help → Documentation download)."
             )
         env = os.environ.copy()
         # Do NOT put APP_ROOT on PYTHONPATH: the onefile bundle contains
@@ -56,10 +58,13 @@ class SimulationRunner:
         # Unbuffered child stdout: otherwise the post-processing prints sit in an
         # 8 kB block buffer and the log looks frozen until the process exits.
         env["PYTHONUNBUFFERED"] = "1"
-        # ensure openEMS can find DLLs
-        openems = Path(self.settings.openems_root)
-        if openems.exists():
+        # ensure openEMS can find its shared libraries (DLLs on Windows,
+        # .so files through LD_LIBRARY_PATH on Linux)
+        root_text = str(self.settings.openems_root or "").strip()
+        openems = Path(root_text) if root_text else None
+        if openems is not None and openems.exists():
             env["PATH"] = str(openems) + os.pathsep + env.get("PATH", "")
+        env = native_library_env(openems, env)
 
         self._log_cb = log_cb
         self.last_exit = None

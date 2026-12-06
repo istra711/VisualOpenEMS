@@ -124,6 +124,11 @@ messages disappear.
 | openEMS root | `c:\openEMS` |
 | Work dir | `C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work` |
 
+> **Linux:** the paths above are Windows examples. On Linux use e.g.
+> `.venv/bin/python`, `/usr/bin/FreeCADCmd` and `~/opt/openEMS-0.37`; the
+> complete source installation (venv, PEP 668, openEMS 0.37, easyMesh) is in
+> **[LINUX.md](LINUX.md)**.
+
 ### 3.1 openEMS 0.0.36 and 0.37 (side-by-side)
 
 VisualopenEMS uses two openEMS environments:

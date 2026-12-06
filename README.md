@@ -415,7 +415,7 @@ VisualopenEMS/
 
 | Component | Version / Path | Source |
 |-----------|---------------|--------|
-| **Python** | 3.11.5 | [WinPython](https://www.winpython.org/) |
+| **Python** | Windows: 3.11.5 (bundle); Linux: 3.10–3.12 in a venv (3.11 recommended) | [WinPython](https://www.winpython.org/) / distribution Python |
 | **openEMS** (Python) | 0.0.36 (GUI bundle/preview); **0.37.0 recommended for simulations** | [openems.de](https://openems.de/) |
 | **CSXCAD** (Python) | 0.6.3 (bundle); 0.7.0 with 0.37 | [openems.de](https://openems.de/) |
 | **FreeCAD** | 1.1.4 | [freecad.org](https://www.freecad.org/) |
@@ -471,29 +471,35 @@ wheels (not part of the validated matrix); Python 3.12 has no official Windows
 wheels for 0.36 or 0.37. Full matrix:
 [docs/OPENEMS_037.md](docs/OPENEMS_037.md#11-python-and-openems-support-matrix).
 
-**Linux:** the Python/Qt/VTK GUI is cross-platform. Native openEMS/CSXCAD, a
-Linux-built easyMesh and—for FCStd/STEP—FreeCAD must be installed separately.
-See [Running on Linux](docs/LINUX.md) for prerequisites, Settings paths,
-environment variables and the `build_linux.sh` packaging script.
+**Linux:** there is no Linux release asset, but the Python/Qt/VTK GUI runs
+natively from source. Native openEMS/CSXCAD, a Linux-built easyMesh and - for
+FCStd/STEP - FreeCAD must be installed separately. Use a project `.venv`;
+`pip` against the system Python fails with
+`externally-managed-environment` (PEP 668). See
+[Running on Linux](docs/LINUX.md) for the complete install (venv, openEMS
+0.37, easyMesh, Settings paths, troubleshooting) and the `build_linux.sh`
+packaging script, or run `install_linux.sh`.
 
 ---
 
 ## Installation
 
-### 1. Clone the repository
+### Windows
+
+#### 1. Clone the repository
 
 ```bash
 git clone --recurse-submodules https://github.com/istra711/VisualOpenEMS.git
 cd VisualOpenEMS
 ```
 
-### 2. Install Python dependencies
+#### 2. Install Python dependencies
 
 ```powershell
 pip install -r requirements.txt
 ```
 
-### 3. Install openEMS / CSXCAD Python wheels (GUI preview: 0.0.36)
+#### 3. Install openEMS / CSXCAD Python wheels (GUI preview: 0.0.36)
 
 Download from [openems.de](https://openems.de/index.php/Downloads.html) or use local wheels:
 
@@ -508,19 +514,66 @@ point **Settings → Paths → Simulation Python** at it. The GUI bundle stays o
 0.0.36. Exact commands and caveats:
 [docs/OPENEMS_037.md](docs/OPENEMS_037.md).
 
-### 4. Install easyMesh4openEMS
+#### 4. Install easyMesh4openEMS
 
 ```powershell
 pip install .\third_party\easyMesh4openEMS
 ```
 
-### 5. Verify installation
+#### 5. Verify installation
 
 ```powershell
 python tests\verify_imports.py
 ```
 
-### 6. Optional: install OpenCode for AI features
+### Linux (native, from source)
+
+There is **no Linux release binary**. The `VisualopenEMS.exe` in the Releases
+is a Windows build and does not run on Linux; install from source instead.
+The complete guide - PEP 668 / `externally-managed-environment`, system
+packages, openEMS 0.37 source build, easyMesh, FreeCAD, Settings paths and
+troubleshooting - is **[docs/LINUX.md](docs/LINUX.md)**.
+
+Quick start for Ubuntu/Debian:
+
+```bash
+# Qt 6 / OpenGL runtime and a compiler for native Python extensions
+sudo apt update
+sudo apt install -y git build-essential python3 python3-venv python3-dev \
+  libgl1 libglib2.0-0 libegl1 libxkbcommon-x11-0 libxcb-cursor0 \
+  libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+  libxcb-randr0 libxcb-render-util0 libxcb-shape0 libx11-xcb1 \
+  libdbus-1-3 libfontconfig1
+
+git clone --recurse-submodules https://github.com/istra711/VisualOpenEMS.git
+cd VisualOpenEMS
+bash install_linux.sh
+source .venv/bin/activate
+```
+
+`install_linux.sh` creates `.venv`, installs the GUI requirements and
+easyMesh, and checks that Qt starts. It does **not** install
+openEMS/CSXCAD: add the distribution packages or build openEMS 0.37 into the
+same venv as described in [docs/LINUX.md](docs/LINUX.md). The GUI starts
+without them, but meshing and simulation need them.
+
+Start the GUI (editing works before openEMS is installed):
+
+```bash
+python main.py
+```
+
+After installing openEMS/CSXCAD, verify the complete stack with
+`python tests/verify_imports.py`. Missing FreeCAD or the openEMS C++ executable
+is only a warning; missing openEMS/CSXCAD **Python modules** fail because
+meshing and simulation need them.
+
+If you see `error: externally-managed-environment`, pip is running against the
+system Python. Activate `.venv` (`source .venv/bin/activate`) and use
+`python -m pip`, not bare `pip`. Do not use `sudo pip` or
+`--break-system-packages`; the Linux guide explains why and how to fix it.
+
+### Optional: install OpenCode for AI features
 
 The deterministic AI diagnosis, safe fixes, templates, patch validation,
 preflight and local knowledge retrieval work without any provider. For
@@ -528,7 +581,7 @@ natural-language explanations and AI proposals, install the
 [OpenCode CLI](https://opencode.ai) using its official instructions and sign in
 once. Check that the command resolves:
 
-```powershell
+```bash
 opencode --version
 ```
 
@@ -540,9 +593,11 @@ If it is not on `PATH`, set the full executable path in **AI → AI settings…*
 
 ### Launch the GUI
 
-```powershell
-python app\main.py
+```bash
+python main.py
 ```
+
+`python app/main.py` starts the same application and is still supported.
 
 ### Load a preset
 
@@ -1090,7 +1145,7 @@ opens the online copy.
 | [docs/ANLEITUNG_DE.md](docs/ANLEITUNG_DE.md) | Full guide (DE) |
 | [docs/AI_IMPLEMENTATION_EN.md](docs/AI_IMPLEMENTATION_EN.md) | AI implementation: architecture, data flow, safety gates, backend, patches, preflight, tests, extension guide (EN) |
 | [docs/AI_IMPLEMENTATION_DE.md](docs/AI_IMPLEMENTATION_DE.md) | KI-Implementierung: Architektur, Datenfluss, Sicherheitsschranken, Backend, Patches, Preflight, Tests, Erweiterungen (DE) |
-| [docs/LINUX.md](docs/LINUX.md) | Linux prerequisites, path configuration and native build |
+| [docs/LINUX.md](docs/LINUX.md) | Linux install from source: venv/PEP 668, openEMS 0.37, easyMesh, FreeCAD, path configuration and native build |
 | [docs/OPENEMS_037.md](docs/OPENEMS_037.md) | Detailed openEMS 0.37 installation: Python 3.13 venv, wheels, DLLs, GUI paths, first run, troubleshooting and switch-back |
 | [docs/P0-ENGINE-COMPARISON.md](docs/P0-ENGINE-COMPARISON.md) | openEMS 0.37 vs 0.0.36: patch, Wilkinson, Hairpin and Horn benchmarks, limits and reproduction |
 | [docs/RESONANCE_Q.md](docs/RESONANCE_Q.md) | S-parameter resonance / loaded-Q method, UI, synthetic and real WR-90 cavity validation, limits (openEMS#487) |

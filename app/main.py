@@ -58,8 +58,12 @@ def main() -> int:
     _set_windows_app_id()
     app = QApplication(sys.argv)
     app.setApplicationName("VisualopenEMS")
-    # window/taskbar icon (same asset PyInstaller embeds as the EXE icon)
-    icon_path = app_root() / "assets" / "app_icon.ico"
+    # window/taskbar icon (same asset PyInstaller embeds as the EXE icon).
+    # Linux desktop themes handle PNG better than Windows .ico files.
+    assets = app_root() / "assets"
+    icon_path = assets / ("app_icon.ico" if sys.platform == "win32" else "app_icon.png")
+    if not icon_path.is_file():
+        icon_path = assets / "app_icon.png"
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
     settings = AppSettings.load()

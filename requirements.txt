@@ -1,8 +1,11 @@
 # FreeCAD → openEMS GUI — Python 3.11.5 (WinPython)
-# Install: pip install -r requirements.txt
-# Then: pip install ./third_party/easyMesh4openEMS
-# Linux: use a native Python 3.11 venv and a Linux-built easyMesh;
-#        see docs/LINUX.md. openEMS/CSXCAD are system/built packages.
+# Windows: pip install -r requirements.txt
+# Then:    pip install .\third_party\easyMesh4openEMS
+# Linux:   activate the project venv first, then use "python -m pip".
+#          Never run pip with sudo or --break-system-packages: Debian/Ubuntu
+#          reject that with "externally-managed-environment" (PEP 668).
+#          See docs/LINUX.md and install_linux.sh. openEMS/CSXCAD are
+#          system or source-built packages, not part of this file.
 
 numpy>=1.26
 matplotlib>=3.8

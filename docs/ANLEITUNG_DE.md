@@ -125,6 +125,11 @@ zurück: alte Fortschrittsbalken, Laufzeit/ETA und Meldungen verschwinden.
 | openEMS root | `c:\openEMS` |
 | Work dir | `C:\Users\istra\Documents\claude_ps\FreeCAD_OpenEMS_GUI\work` |
 
+> **Linux:** Die Pfade oben sind Windows-Beispiele. Unter Linux liegen die
+> Programme z. B. in `.venv/bin/python`, `/usr/bin/FreeCADCmd` und
+> `~/opt/openEMS-0.37`; die vollständige Installation (venv, PEP 668,
+> openEMS 0.37, easyMesh) steht in **[LINUX.md](LINUX.md)**.
+
 ### 3.1 openEMS 0.0.36 und 0.37 (Side-by-Side)
 
 VisualopenEMS nutzt zwei openEMS-Umgebungen:

@@ -151,6 +151,17 @@ def configure_imageio_ffmpeg() -> Path | None:
 
 def ffmpeg_install_hint() -> str:
     """Plain-text hint (CLI/diagnostics) for a missing system FFmpeg."""
+    if sys.platform.startswith("linux"):
+        return (
+            "MP4 export requires FFmpeg, but it was not found on this system.\n"
+            "Install it with your package manager and make sure 'ffmpeg' is on\n"
+            "PATH, or set IMAGEIO_FFMPEG_EXE to the ffmpeg path.\n\n"
+            "Debian/Ubuntu: sudo apt install ffmpeg\n"
+            "Fedora:        sudo dnf install ffmpeg\n"
+            "Arch:          sudo pacman -S ffmpeg\n\n"
+            f"Download: {FFMPEG_DOWNLOAD_URL}\n\n"
+            "GIF export works without FFmpeg."
+        )
     return (
         "MP4 export requires FFmpeg, but it was not found on this system.\n"
         "Install FFmpeg and make sure ffmpeg.exe is on PATH, or set\n"
