@@ -656,7 +656,7 @@ Operationsnamen werden abgelehnt. Erlaubt sind:
 
 | Operation | Payload |
 |-----------|---------|
-| `set` | `path`, `value` für ein sicheres skalares Projektfeld |
+| `set` | `path`, `value` für ein sicheres skalares Projektfeld (`field` als Alias wird akzeptiert; ein fehlender Pfad wird mit Operationsnummer gemeldet) |
 | `set_variable` | `name`, `value`, optional `expression`, `comment` |
 | `remove_variable` | `name` |
 | `set_port` | `index` oder `name`, `fields` |
@@ -674,6 +674,11 @@ Operationsnamen werden abgelehnt. Erlaubt sind:
 
 ### 9.2 Feldvalidierung
 
+- Der Prompt-/Datenblatt-Pfad (`allow_full_set=True`) erlaubt `set` für jedes
+  existierende skalare Projektfeld, z. B. `mesh.start_frequency` oder
+  `boundary.xmin`; Listen/Objekte und Kommando-/Pfadfelder bleiben gesperrt und
+  müssen über `set_mesh`/`set_boundary`/`set_nf2ff`/`set_sim` laufen. Der
+  normale Edit-Pfad behält die kleine Allow-Liste des Fehlerassistenten.
 - Portfelder nutzen `PortDef`-Dataclass-Namen. `start`/`stop` müssen drei
   endliche Zahlen sein; Bools müssen Bools sein; numerische Felder müssen Zahlen
   sein; `type` muss `lumped`, `msl`, `rect_waveguide`, `waveguide` oder `probe`

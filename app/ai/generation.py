@@ -227,6 +227,8 @@ Allowed operations:
   dataclass field names only.
 
 Rules:
+- For op "set" use exactly "path" and "value"; never "field", "key" or
+  "name" instead of "path".
 - Prefer changing variables and existing parameters over rebuilding geometry.
 - Never use shell commands, file paths for writing, Python code or comments
   outside the JSON.
@@ -286,17 +288,21 @@ Return ONLY one JSON object with this shape:
   "risk": "low" | "medium" | "high",
   "assumptions": ["<assumption>"],
   "operations": [
+    {{"op":"set","path":"name","value":"144 MHz horizontal dipole"}},
     {{"op":"add_material","fields":{{"name":"fr4_custom","kind":"dielectric","epsilon":4.4,"tand":0.02}}}},
     {{"op":"add_primitive","fields":{{"kind":"box","name":"ground","material":"copper","start":[-30,-20,0],"stop":[30,20,0.035]}}}},
     {{"op":"add_port","fields":{{"name":"in1","type":"lumped","start":[-5,-20,0.035],"stop":[-5,-18,0.035],"direction":"y","excite_port":true}}}},
-    {{"op":"set_mesh","fields":{{"start_frequency":2400000000.0,"stop_frequency":2500000000.0,"target_frequency":2450000000.0}}}},
+    {{"op":"set_mesh","fields":{{"start_frequency":144000000.0,"stop_frequency":150000000.0,"target_frequency":144000000.0}}}},
     {{"op":"set_boundary","fields":{{"xmin":"PML","xmax":"PML","ymin":"PML","ymax":"PML","zmin":"PEC","zmax":"PML"}}}}
   ]
 }}
 
 Allowed operations (use the existing dataclass field names):
-- set: name, notes, mesh.* / sim.* / nf2ff.* / boundary.* scalar fields
-  (for example "mesh.target_frequency", "sim.max_timesteps").
+- set: exactly the keys "path" and "value". "path" must name an existing
+  scalar field, e.g. "name", "notes", "mesh.start_frequency",
+  "mesh.stop_frequency", "mesh.target_frequency", "boundary.xmin",
+  "sim.max_timesteps". Do not use "field", "key" or "name" instead of "path".
+  For grouped fields use set_mesh / set_sim / set_nf2ff / set_boundary below.
 - set_variable / remove_variable: name, value, expression, comment.
 - add_port / set_port / remove_port: PortDef fields. For a rectangular
   waveguide port set type="rect_waveguide", direction, wg_a, wg_b, wg_mode

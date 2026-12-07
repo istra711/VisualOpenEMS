@@ -640,7 +640,7 @@ are rejected. Allowed operations:
 
 | Operation | Payload |
 |-----------|---------|
-| `set` | `path`, `value` for a safe scalar project field |
+| `set` | `path`, `value` for a safe scalar project field (`field` is accepted as an alias; a missing path is reported with its operation number) |
 | `set_variable` | `name`, `value`, optional `expression`, `comment` |
 | `remove_variable` | `name` |
 | `set_port` | `index` or `name`, `fields` |
@@ -658,6 +658,11 @@ are rejected. Allowed operations:
 
 ### 9.2 Field validation
 
+- The prompt/datasheet path (`allow_full_set=True`) lets `set` address any
+  existing scalar project field, e.g. `mesh.start_frequency` or
+  `boundary.xmin`; lists/objects and command/path fields stay blocked and must
+  use `set_mesh`/`set_boundary`/`set_nf2ff`/`set_sim`. The normal edit path keeps
+  the small error-assistant allow-list.
 - Port fields use `PortDef` dataclass names. `start`/`stop` must be three finite
   numbers; bools must be bools; numeric fields must be numbers; `type` must be
   one of `lumped`, `msl`, `rect_waveguide`, `waveguide`, `probe`;

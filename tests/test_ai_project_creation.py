@@ -110,6 +110,49 @@ def test_ai_patch_builds_a_preflighted_project():
     assert result.ports[0].excite_port
 
 
+def test_create_set_accepts_field_alias_and_mesh_frequency():
+    blank = Project.new_default("blank")
+    patch, errors = parse_patch_suggestion(
+        {
+            "title": "144 MHz dipole",
+            "operations": [
+                {"op": "set", "field": "name", "value": "144 MHz dipole"},
+                {
+                    "op": "set",
+                    "field": "mesh.start_frequency",
+                    "value": 144000000.0,
+                },
+                {
+                    "op": "set",
+                    "field": "mesh.stop_frequency",
+                    "value": 150000000.0,
+                },
+            ],
+        }
+    )
+    assert patch is not None, errors
+    result, _primitives, apply_errors = apply_project_patch(
+        blank, [], patch, allow_full_set=True
+    )
+    assert not apply_errors, apply_errors
+    assert result.name == "144 MHz dipole"
+    assert result.mesh.start_frequency == 144000000.0
+    assert result.mesh.stop_frequency == 150000000.0
+
+
+def test_set_without_path_names_the_missing_key():
+    blank = Project.new_default("blank")
+    patch, errors = parse_patch_suggestion(
+        {"operations": [{"op": "set", "value": 123}]}
+    )
+    assert patch is not None, errors
+    _result, _primitives, apply_errors = apply_project_patch(
+        blank, [], patch, allow_full_set=True
+    )
+    assert apply_errors
+    assert "needs a non-empty 'path'" in apply_errors[0], apply_errors
+
+
 def test_preflight_requires_waveguide_dimensions():
     project = Project.new_default("waveguide")
     project.ports = [

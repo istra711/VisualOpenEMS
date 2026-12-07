@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass, fields
 from typing import Any
 
-from app.ai.fixes import FixChange, apply_changes, get_value
+from app.ai.fixes import FixChange, _resolve, apply_changes, get_value
 from app.ai.types import FixProposal
 from app.models.project import (
     MaterialDef,
@@ -424,12 +424,68 @@ def _set_dataclass_fields(obj: Any, raw: Any) -> list[str]:
     return errors
 
 
+def _apply_scalar_path(clone: Project, path: str, value: Any) -> str:
+    """Set one existing scalar project field (create-mode ``set``).
+
+    Unlike the strict error-assistant allow-list, this accepts any existing
+    scalar field (e.g. ``mesh.start_frequency`` or ``boundary.xmin``) but never
+    lists/dicts, file references or non-matching types.  Collections and
+    file-backed fields still have to use ``set_mesh``/``set_boundary``/
+    ``set_nf2ff``/``set_sim`` or are rejected.
+    """
+    resolved = _resolve(clone, path)
+    if resolved is None:
+        return f"{path}: field not found"
+    parent, attr = resolved
+    if str(attr).endswith("_file") or attr in ("path", "source"):
+        return f"{path}: file references are not changed by an AI patch"
+    low_attr = str(attr).lower()
+    if any(
+        token in low_attr
+        for token in ("cmd", "python", "root", "dir", "path", "file", "source")
+    ):
+        return f"{path}: command/path fields are not changed by an AI patch"
+    current = getattr(parent, attr, None)
+    if isinstance(current, bool):
+        if not isinstance(value, bool):
+            return f"{path}: expected true/false, got {value!r}"
+    elif isinstance(current, int):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return f"{path}: expected an integer, got {value!r}"
+        value = int(value)
+    elif isinstance(current, float):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return f"{path}: expected a number, got {value!r}"
+        value = float(value)
+    elif isinstance(current, str):
+        if not isinstance(value, str):
+            return f"{path}: expected text, got {value!r}"
+    elif current is None:
+        if isinstance(value, (list, dict)):
+            return f"{path}: lists/objects are not set through 'set'"
+    else:
+        return f"{path}: only scalar fields can be set through 'set'"
+    try:
+        setattr(parent, attr, value)
+    except Exception as exc:  # noqa: BLE001
+        return f"{path}: {exc}"
+    return ""
+
+
 def apply_project_patch(
     project: Project,
     primitives: list[dict] | None,
     patch: ProjectPatch,
+    *,
+    allow_full_set: bool = False,
 ) -> tuple[Project, list[dict], list[str]]:
-    """Apply a patch to a copy.  The caller decides whether to publish it."""
+    """Apply a patch to a copy.  The caller decides whether to publish it.
+
+    ``allow_full_set`` is used by the prompt/datasheet project-creation path:
+    it lets ``set`` address any existing scalar project field (including
+    ``mesh.start_frequency`` and ``boundary.xmin``), still with strict type
+    checks.  The normal edit path keeps the small error-assistant allow-list.
+    """
     clone = copy.deepcopy(project)
     prims = copy.deepcopy(list(primitives if primitives is not None else (project.primitives or [])))
     errors: list[str] = []
@@ -441,8 +497,20 @@ def apply_project_patch(
         before = len(errors)
         try:
             if op == "set":
-                path = str(payload.get("path") or "").strip()
-                if path in ("name", "notes"):
+                path = str(
+                    payload.get("path") or payload.get("field") or ""
+                ).strip()
+                if not path:
+                    errors.append(
+                        f"Operation {index}: set needs a non-empty 'path' "
+                        f"(keys: {', '.join(sorted(payload)) or 'none'})"
+                    )
+                    continue
+                if allow_full_set:
+                    error = _apply_scalar_path(clone, path, payload.get("value"))
+                    if error:
+                        errors.append(f"Operation {index}: {error}")
+                elif path in ("name", "notes"):
                     setattr(clone, path, str(payload.get("value") or ""))
                 else:
                     scalar_changes.append(

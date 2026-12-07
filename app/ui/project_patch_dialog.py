@@ -447,7 +447,10 @@ class ProjectPatchDialog(QDialog):
             return
         try:
             result_project, result_primitives, apply_errors = apply_project_patch(
-                self.project, self.primitives, patch
+                self.project,
+                self.primitives,
+                patch,
+                allow_full_set=self.create_mode,
             )
         except Exception as exc:  # noqa: BLE001 - never crash on a bad proposal
             self.patch = None
