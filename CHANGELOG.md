@@ -51,6 +51,12 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 
 ### Fixed
 
+- **Mesh Viewer refresh after preset/project load.** If the Mesh Viewer tab was
+  already open, loading a preset or an old project cleared the viewer and the
+  new geometry only appeared after switching to another tab and back (the
+  tab-change handler was the only refresh path). The viewer now loads the
+  recorded mesh or rebuilds immediately when that tab is current; when another
+  tab is current the refresh stays deferred to the normal tab entry.
 - **Repair floor vs. float32 grid lines.** CSXCAD stores grid lines as float32,
   so a nominal 1 mm cell can be 0.9999995 mm. The repair floor tolerance was
   1e-9 and treated such a cell as "below the floor", removing a line that was

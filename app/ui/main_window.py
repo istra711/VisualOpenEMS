@@ -154,6 +154,10 @@ class MainWindow(QMainWindow):
         # user deleted the mesh -> suppress the automatic rebuild until the next
         # explicit Build Mesh
         self._mesh_deleted = False
+        #: a preset must build a fresh mesh instead of trusting a leftover
+        #: csx.xml in its work folder; a project load may restore its recorded
+        #: mesh. Read by the Mesh Viewer tab-entry handler.
+        self._mesh_prefer_recorded = True
         # background mesh build (worker thread) state
         self._mesh_building = False
         self._mesh_thread = None
@@ -2804,7 +2808,9 @@ class MainWindow(QMainWindow):
         title = self._current_tab_title()
         # opening the Mesh Viewer shows the last mesh (recorded or generated)
         if _index == getattr(self, "mesh_viewer_tab_index", -1):
-            self._ensure_mesh_viewer_content()
+            self._ensure_mesh_viewer_content(
+                prefer_recorded=getattr(self, "_mesh_prefer_recorded", True)
+            )
             first_visit = not getattr(self, "_mesh_viewer_auto_max_done", False)
             try:
                 # The first visit always fits; later visits only correct a
@@ -5143,12 +5149,14 @@ class MainWindow(QMainWindow):
         self._mesh_sig = None
         self._viewer_geometry_sig = None
         self._mesh_deleted = False
+        self._mesh_prefer_recorded = False
         self._allow_auto_results = False
         self._allow_auto_nf2ff = False
         self._reset_ai_project_state()
         self._discard_result_state(reason, include_mesh=True)
         self._reset_status_bar()
         self._update_run_actions()
+        self._schedule_mesh_viewer_refresh(prefer_recorded=False)
 
     def _confirm_replace_staged_run(self) -> bool:
         """A new run replaces only an *uncommitted* staging folder."""
@@ -5187,6 +5195,7 @@ class MainWindow(QMainWindow):
         self._mesh_sig = None
         self._viewer_geometry_sig = None
         self._mesh_deleted = False
+        self._mesh_prefer_recorded = True
         self._allow_auto_results = False
         self._allow_auto_nf2ff = False
         self._last_sim_report_text = ""
@@ -5228,6 +5237,7 @@ class MainWindow(QMainWindow):
             self._sweep_work = None
             self._project_store_obj = None
             self._mesh_sig = None  # different project -> loaded CSX is unknown
+            self._mesh_prefer_recorded = True
             self.project = Project.load(path)
             self._reset_ai_project_state()
             self._reset_status_bar()
@@ -5304,6 +5314,7 @@ class MainWindow(QMainWindow):
             self._load_last_results()
             self._mark_project_saved()
             self._update_run_actions()
+            self._schedule_mesh_viewer_refresh()
             try:
                 if QApplication.platformName().lower() not in ("offscreen", "minimal"):
                     self._recover_staged_runs()
@@ -6155,13 +6166,17 @@ class MainWindow(QMainWindow):
         blob = _json.dumps(payload, sort_keys=True, default=str)
         return hashlib.sha1(blob.encode("utf-8")).hexdigest()
 
-    def _ensure_mesh_viewer_content(self) -> None:
+    def _ensure_mesh_viewer_content(self, prefer_recorded: bool = True) -> None:
         """Show the last mesh when the Mesh Viewer is opened.
 
         Rebuilds when the loaded CSX no longer matches the project (geometry,
         ports, dumps or mesh parameters changed); otherwise keeps it. Prefers
         recorded results only when nothing is loaded at all. The view type, slice
         plane and zoom the user set are kept across such a rebuild.
+
+        ``prefer_recorded=False`` forces a fresh build (used after a preset
+        replaces the project, so an old ``csx.xml`` in the preset's work folder
+        cannot be shown as if it belonged to the new geometry).
         """
         try:
             current = self._mesh_signature()
@@ -6172,7 +6187,11 @@ class MainWindow(QMainWindow):
             return
         if self.mesh_viewer._csx is not None and self._mesh_sig == current:
             return  # up to date
-        if self.mesh_viewer._csx is None and self._load_recorded_csx():
+        if (
+            prefer_recorded
+            and self.mesh_viewer._csx is None
+            and self._load_recorded_csx()
+        ):
             return
         if not (self.primitives or self.project.geometry_files):
             self._log("Mesh Viewer: nothing to show yet (no geometry/primitives)")
@@ -6188,6 +6207,31 @@ class MainWindow(QMainWindow):
             self._log(f"Mesh Viewer: automatic meshing failed: {e}")
         finally:
             self._auto_mesh_build = False
+
+    def _schedule_mesh_viewer_refresh(self, *, prefer_recorded: bool = True) -> None:
+        """Refresh an already-open Mesh Viewer after a project replacement.
+
+        The tab-change handler only runs when the user *enters* the Mesh Viewer.
+        A preset/open while that tab is already current used to leave the
+        cleared viewer blank until the user switched away and back.
+        """
+        QTimer.singleShot(
+            0,
+            lambda p=prefer_recorded: self._refresh_open_mesh_viewer(p),
+        )
+
+    def _refresh_open_mesh_viewer(self, prefer_recorded: bool = True) -> None:
+        idx = getattr(self, "mesh_viewer_tab_index", None)
+        if idx is None or idx < 0 or self.tabs.currentIndex() != idx:
+            return
+        if getattr(self, "_mesh_building", False):
+            return
+        self._ensure_mesh_viewer_content(prefer_recorded=prefer_recorded)
+        try:
+            self.mesh_viewer.fit_if_stale()
+        except Exception as e:  # noqa: BLE001 - a refresh must not block the load
+            print("mesh viewer refresh after project change failed:", e)
+        QTimer.singleShot(0, self.mesh_viewer.sync_canvas)
 
     def _maybe_refresh_viewer_geometry(self) -> None:
         """Show geometry edits in the Mesh Viewer right away (no mesh rebuild).

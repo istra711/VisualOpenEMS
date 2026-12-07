@@ -202,8 +202,10 @@ Navigation
     height (Restore or leaving the tab brings it back), and **Pop-out…** opens
     a **maximized** separate window. The **first** Mesh Viewer visit in a
     session maximizes automatically; later visits keep the layout you chose.
-  • Project change — the next mesh is fitted automatically. A deliberate
-    zoom/pan survives a normal mesh rebuild; **Fit** resets it at any time.
+  • Project change — a preset/open while the Mesh Viewer tab is already open
+    loads or rebuilds the new mesh immediately; otherwise the next tab entry
+    does. The next mesh is fitted automatically. A deliberate zoom/pan
+    survives a normal mesh rebuild; **Fit** resets it at any time.
   • Slice slider — move the cutting plane (normally snaps to the nearest mesh
     line on the slice axis). 2000 steps across the domain; hold **Ctrl** while
     dragging for 10× finer steps (20000) **and free positioning** (no snapping)
