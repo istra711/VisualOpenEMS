@@ -46,6 +46,7 @@ class AiBackend:
         model: str = "",
         timeout_s: int = 180,
         cwd: Path | str | None = None,
+        files: list[Path] | None = None,
         on_text: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
     ) -> AiReply:
@@ -143,6 +144,7 @@ class OpenCodeBackend(AiBackend):
         model: str = "",
         timeout_s: int = 180,
         cwd: Path | str | None = None,
+        files: list[Path] | None = None,
         on_text: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
     ) -> AiReply:
@@ -172,6 +174,10 @@ class OpenCodeBackend(AiBackend):
             args.extend(["--session", str(session_id)])
         if model:
             args.extend(["--model", str(model)])
+        for item in files or []:
+            path = Path(item)
+            if path.is_file():
+                args.extend(["--file", str(path)])
         # Keep the command line below the Windows CreateProcess limit.
         text = str(prompt or "")
         if len(text) > 28000:

@@ -21,7 +21,7 @@
 
 A standalone desktop GUI that takes 3D structures from **FreeCAD**, builds an **openEMS/CSXCAD** simulation model, runs **FDTD** simulations via Python bindings, and post-processes **S-parameters**, **field dumps**, and **NF2FF far-field patterns**.
 
-An optional AI assistant diagnoses failed runs, proposes validated fixes, generates projects from templates and applies structured project patches — always under explicit user review, without autonomous file writes or solver runs.
+An optional AI assistant diagnoses failed runs, proposes validated fixes, generates projects from templates, prompts and datasheets/images, and applies structured project patches - always under explicit user review, without autonomous file writes or solver runs.
 
 Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
 
@@ -214,11 +214,17 @@ Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
   fields can be changed. Every proposal shows an exact field diff, is validated
   on a deep copy (JSON round-trip plus variable/port resolution) and is applied
   only on an explicit click. **AI → Undo AI change** restores one level.
-- **Project generation** — **AI → Generate project…** builds a new project from
+- **Project generation** - **AI → Generate project…** builds a new project from
   seven validated templates (patch, Yagi, microstrip notch, open-stub
   band-pass, hairpin band-pass, GPS L1 patch, WR62 waveguide), with a parameter
   form, optional OpenCode JSON suggestion and structural preflight.
-- **Structured project edits** — **AI → Edit project with AI…** asks for a
+- **Prompt/datasheet projects** - **AI → Generate from prompt / datasheet…**
+  (also a button in the AI dock) builds a complete project from a natural-language
+  description and/or an attached PDF datasheet or image. PDF text is extracted
+  locally; images are attached with OpenCode `--file` and need a vision-capable
+  model. The structured patch is preflighted and shown as a diff before it
+  replaces the editor; nothing is saved automatically.
+- **Structured project edits** - **AI → Edit project with AI…** asks for a
   declarative patch (variables, ports, materials, primitives, mesh/solver
   fields), rejects unknown operations and fields, applies it to a copy and
   shows a diff plus preflight before Apply. No free-form Python and no

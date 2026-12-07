@@ -39,6 +39,7 @@ class AiAssistantPanel(QWidget):
     help_requested = Signal()
     explain_requested = Signal()
     clear_requested = Signal()
+    create_project_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -96,6 +97,17 @@ class AiAssistantPanel(QWidget):
         self.btn_sources.clicked.connect(self.show_sources)
         preview_row.addWidget(self.btn_sources)
         root.addLayout(preview_row)
+
+        self.btn_create_project = QPushButton(
+            "New project from prompt / datasheet\u2026"
+        )
+        self.btn_create_project.setToolTip(
+            "Describe a simulation or attach a datasheet/image; OpenCode "
+            "proposes a complete project, preflighted and shown for review "
+            "before it replaces the current one."
+        )
+        self.btn_create_project.clicked.connect(self.create_project_requested)
+        root.addWidget(self.btn_create_project)
 
         split = QSplitter(Qt.Orientation.Vertical)
         root.addWidget(split, 1)
@@ -257,6 +269,7 @@ class AiAssistantPanel(QWidget):
         self.btn_send.setEnabled(not self._busy)
         self.btn_stop.setEnabled(self._busy)
         self.btn_explain.setEnabled(not self._busy)
+        self.btn_create_project.setEnabled(not self._busy)
         self.btn_apply.setEnabled(
             not self._busy and self.fix_list.currentRow() >= 0
         )

@@ -1,0 +1,166 @@
+"""AI project creation from a prompt/datasheet: prompt, patch and dialog."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from app.ai.generation import (  # noqa: E402
+    parse_patch_suggestion,
+    project_creation_prompt,
+)
+from app.ai.preflight import preflight  # noqa: E402
+from app.ai.project_patch import apply_project_patch  # noqa: E402
+from app.models.project import PortDef, Project  # noqa: E402
+
+
+def _patch_payload() -> dict:
+    return {
+        "title": "Prompt-created patch antenna",
+        "summary": "2.45 GHz probe-fed patch on the default substrate.",
+        "risk": "medium",
+        "assumptions": ["FR4-like default substrate", "50 ohm feed"],
+        "operations": [
+            {
+                "op": "add_primitive",
+                "fields": {
+                    "kind": "box",
+                    "name": "ground",
+                    "material": "copper",
+                    "start": [-20.0, -15.0, -1.6],
+                    "stop": [20.0, 15.0, 0.0],
+                },
+            },
+            {
+                "op": "add_primitive",
+                "fields": {
+                    "kind": "box",
+                    "name": "patch",
+                    "material": "copper",
+                    "start": [-8.0, -6.0, 1.524],
+                    "stop": [8.0, 6.0, 1.559],
+                },
+            },
+            {
+                "op": "add_port",
+                "fields": {
+                    "name": "feed",
+                    "type": "lumped",
+                    "start": [0.0, -15.0, -1.6],
+                    "stop": [0.0, -13.0, -1.6],
+                    "direction": "y",
+                    "excite_port": True,
+                    "resistance": 50.0,
+                },
+            },
+            {
+                "op": "set_mesh",
+                "fields": {
+                    "start_frequency": 2.4e9,
+                    "stop_frequency": 2.5e9,
+                    "target_frequency": 2.45e9,
+                },
+            },
+            {
+                "op": "set_boundary",
+                "fields": {
+                    "xmin": "PML",
+                    "xmax": "PML",
+                    "ymin": "PML",
+                    "ymax": "PML",
+                    "zmin": "PEC",
+                    "zmax": "PML",
+                },
+            },
+        ],
+    }
+
+
+def test_creation_prompt_contains_description_and_schema():
+    blank = Project.new_default("blank")
+    prompt = project_creation_prompt(
+        blank,
+        "WR62 waveguide at 10 GHz",
+        source_text="a = 15.7988 mm",
+        attached_name="wr62.pdf",
+    )
+    assert "WR62 waveguide at 10 GHz" in prompt
+    assert "a = 15.7988 mm" in prompt
+    assert "wr62.pdf" in prompt
+    assert '"op":"add_primitive"' in prompt
+    assert "add_port" in prompt
+    assert "set_mesh" in prompt
+
+
+def test_ai_patch_builds_a_preflighted_project():
+    blank = Project.new_default("blank")
+    patch, errors = parse_patch_suggestion(_patch_payload())
+    assert patch is not None, errors
+    result, primitives, apply_errors = apply_project_patch(blank, [], patch)
+    assert not apply_errors, apply_errors
+    report = preflight(result, primitives)
+    assert report.ok, report.text()
+    assert result.name
+    assert len(primitives) == 2
+    assert len(result.ports) == 1
+    assert result.ports[0].excite_port
+
+
+def test_preflight_requires_waveguide_dimensions():
+    project = Project.new_default("waveguide")
+    project.ports = [
+        PortDef(
+            name="wg",
+            type="rect_waveguide",
+            start=[0.0, 0.0, 10.0],
+            stop=[2.0, 15.7988, 7.8994],
+            direction="x",
+            excite_port=True,
+        )
+    ]
+    report = preflight(project, [])
+    assert not report.ok
+    assert any("wg_a" in issue.message for issue in report.errors), report.text()
+
+
+def test_opencode_backend_passes_attached_file(monkeypatch, tmp_path):
+    import subprocess
+
+    from app.ai.backend import OpenCodeBackend
+
+    source = tmp_path / "datasheet.pdf"
+    source.write_bytes(b"%PDF-1.4\n")
+    captured: dict = {}
+
+    class FakeProc:
+        stdout = iter(
+            ['{"type":"text","part":{"type":"text","text":"ok"}}\n']
+        )
+        stderr = None
+
+        def poll(self):
+            return 0
+
+        def wait(self, timeout=None):
+            return 0
+
+        def terminate(self):
+            pass
+
+    def fake_popen(args, **kwargs):
+        captured["args"] = list(args)
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(
+        OpenCodeBackend, "resolved_command", lambda self: "opencode.exe"
+    )
+    reply = OpenCodeBackend().run("prompt", files=[source])
+    assert reply.text == "ok"
+    args = captured["args"]
+    assert "--file" in args
+    assert str(source) in args

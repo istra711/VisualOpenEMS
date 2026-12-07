@@ -67,7 +67,8 @@ Sicherheitsschranken liegen.
 - Keine autonomen Simulationsläufe, Mesh-Builds, Commits oder Dateischreibvorgänge.
 - Keine beliebige FreeCAD-/STEP-Generierung aus einem Prompt.
 - Keine Mehrvariablen-Optimierung, kein Study-Objekt, kein Parameter-Optimierer.
-- Keine Bild-/Screenshot-Analyse.
+- Keine lokale OCR: Bilder werden an OpenCode angehängt und benötigen ein
+  vision-fähiges Modell; PDF-Text wird lokal extrahiert.
 - Keine Garantie, dass eine KI-Erklärung physikalisch korrekt ist.
 
 ---
@@ -124,7 +125,18 @@ build_template()                    project_patch_prompt()
         ▼                                     ▼
 preflight(candidate)                JSON-Patch parsen -> auf Kopie anwenden
         │                                     │
-        └──────────────┬──────────────────────┘
+        │            Prompt / Datenblatt / Bild
+        │                     │
+        │                     ▼
+        │            project_creation_prompt()
+        │                     │
+        │                     ▼
+        │            OpenCode (+ --file) -> JSON-Patch
+        │                     │
+        │                     ▼
+        │            auf leere Kopie anwenden
+        │                     │
+        └──────────────┬──────┘
                        ▼
              preflight(candidate)
                        │
@@ -152,6 +164,7 @@ preflight(candidate)                JSON-Patch parsen -> auf Kopie anwenden
 | `app/ai/preflight.py` | Strukturelle Kandidatenprüfung; kein Mesh-Build und kein Solver. |
 | `app/ai/project_patch.py` | Deklarative Patch-Operationen, strikte Schema-Prüfung, Diff-Text und Copy-on-Write-Anwendung. |
 | `app/ai/generation.py` | Defensives JSON-Extrahieren/-Validieren für Vorlagenvorschläge und Projekt-Patches sowie Prompt-Builder. |
+| `app/ai/documents.py` | PDF-Textextraktion (PyMuPDF/pypdf), Dateigrößen-/Typgrenzen und Bild-Notizen für die Projektgenerierung. |
 | `app/ui/ai_panel.py` | Rechtes Dock: Diagnoseansicht, Fix-Liste, Diff, Chat, Wissensstatus, Quellen und Prompt-Vorschau. |
 | `app/ui/ai_settings_dialog.py` | Provider, Kommando, Modell, Timeout, Sprache, Kontext- und Wissenschafts-Einstellungen. |
 | `app/ui/project_generator.py` | Vorlagenformular, KI-Vorschlag, Vorschau/Preflight, Erzeugen. |
@@ -162,6 +175,9 @@ preflight(candidate)                JSON-Patch parsen -> auf Kopie anwenden
 | `tests/test_ai_assistant.py` | Phase-1-Unit-Tests: Diagnose, Fixes, Kontext, Backend-Parsing. |
 | `tests/test_ai_phase2.py` | Phase-2-Unit-Tests: Vorlagen, Preflight, Patch-Schema, JSON-Extraktion. |
 | `tests/test_ai_knowledge.py` | Wissenstests: Wurzeln, sicherer Scan, Chunking, Ranking, Budget, Cache, Versionen, deutsche Aliase und Prompt-Zitate. |
+| `tests/test_ai_documents.py` | PDF-Text, Bild-Notiz und Ablehnung nicht unterstützter Dateitypen. |
+| `tests/test_ai_project_creation.py` | Prompt-Schema, KI-Patch auf ein leeres Projekt, Preflight und Patch-Anwendung. |
+| `tests/ai_project_creation_smoke.py` | Offscreen-Smoke für den Create-Dialog, PDF-Text im Prompt und die Dateiweitergabe an den Worker. |
 | `tests/ai_assistant_smoke.py` | Offscreen-GUI-Smoke für AI-Dock, Diagnose, Apply/Undo, lokales Wissen und Prompt-Vorschau. |
 | `tests/project_generator_smoke.py` | Offscreen-GUI-Smoke für Generator-Vorschau, Installation, Patch-Apply/Undo und beide KI-Dialoge. |
 
@@ -274,7 +290,8 @@ bestehende Anmeldung/Subskription. VisualopenEMS speichert keinen API-Key.
 ### 5.1 Kommando
 
 ```text
-opencode run --format json --title <title> [--session <id>] [--model <id>] <prompt>
+opencode run --format json --title <title> [--session <id>] [--model <id>] \
+  [--file <datasheet.pdf|image.png>] <prompt>
 ```
 
 Der Prompt wird als ein Argument übergeben. Unter Windows ist der npm-Launcher
@@ -329,7 +346,7 @@ class AiBackend:
     name = "backend"
     def is_available(self) -> bool: ...
     def run(self, prompt, *, title, session_id, model, timeout_s, cwd,
-            on_text, should_stop) -> AiReply: ...
+            files, on_text, should_stop) -> AiReply: ...
     def cancel(self) -> None: ...
 ```
 
@@ -578,7 +595,35 @@ ab, validiert `choice`-Werte, konvertiert Zahlen und begrenzt Annahmen auf 20
 Einträge. Das Formular wird nur bei einer gültigen Antwort gefüllt.
 **Preview / preflight** bleibt eine separate Nutzeraktion.
 
-### 8.3 Vorschau und Erzeugen
+### 8.3 Prompt, Datenblatt und Bild
+
+`AI → Generate from prompt / datasheet…` (und der Knopf im AI-Dock) nutzt
+denselben Patch-Pfad, startet aber von `Project.new_default(...)` statt von
+einem bestehenden Projekt. Der Dialog ist `ProjectPatchDialog(create_mode=True)`:
+
+- Prompt-Feld für die freie Beschreibung,
+- optionale Dateiauswahl (PDF, PNG, JPG, BMP, TIFF, WebP; max. 25 MB),
+- read-only-Vorschau des extrahierten PDF-Textes bzw. der Bild-Notiz,
+- **What AI sees** zeigt den exakten Prompt inklusive Dateiname und Text,
+- **Generate project proposal** startet `AiWorker` mit `files=[...]`,
+- **Create project** ist nur nach fehlerfreiem Preflight aktiv.
+
+`app/ai/documents.py` liest PDFs lokal mit PyMuPDF (`fitz`) und fällt auf
+`pypdf` zurück; der Text wird auf 12.000 Zeichen begrenzt. Bilder werden nicht
+lokal OCR-t, sondern per `--file` an OpenCode angehängt und brauchen ein
+vision-fähiges Modell. `OpenCodeBackend.run(..., files=[...])` hängt für jede
+Datei `--file <pfad>` an; `AiWorker` reicht die Liste durch.
+
+`project_creation_prompt()` in `app/ai/generation.py` beschreibt das leere
+Projekt, die Nutzerbeschreibung, den Datenblatttext, die angehängte Datei und
+das vollständige Patch-Schema (Materialien, Primitives, Ports, Mesh, Boundary,
+Solver). Es gelten dieselben Regeln wie für Projekt-Patches: keine Dateipfade
+zum Schreiben, kein Python, keine Shell-Kommandos; fehlende Maße müssen unter
+`assumptions` stehen. Der Patch wird auf eine leere Kopie angewendet und mit
+`preflight()` geprüft. Der Preflight prüft bei KI-Projekten zusätzlich
+Wellenleiter-Portmaße (`wg_a`/`wg_b`, `wg_radius`, Koax-Radien).
+
+### 8.4 Vorschau und Erzeugen
 
 Der Generator-Dialog baut den Kandidaten mit `template.build()`, führt
 `preflight()` aus und zeigt:
@@ -814,9 +859,10 @@ Nur wenn der Nutzer **Explain last run**, **Send**, **AI suggest** oder
   (nur wenn lokales Wissen aktiviert ist),
 - bei der Generierung: Vorlagenkatalog/Schema oder Projektdigest und Anweisung.
 
-Keine Projektdatei wird hochgeladen. Kein Arbeitsverzeichnis wird gemountet.
-OpenCode läuft in einem neutralen temporären Verzeichnis mit deaktiviertem
-`stdin`.
+Keine Projektdatei wird hochgeladen. Ein vom Nutzer ausgewähltes Datenblatt
+oder Bild wird per `--file` an OpenCode angehängt. Kein Arbeitsverzeichnis wird
+gemountet. OpenCode läuft in einem neutralen temporären Verzeichnis mit
+deaktiviertem `stdin`.
 
 ### Datenschutz der lokalen Wissenssuche
 
@@ -1005,7 +1051,8 @@ Test mit einem synthetischen Report ergänzen.
 - Keine beliebige FreeCAD-/STEP-Generierung.
 - Keine Mehrvariablen-Optimierung, kein Study-Objekt, keine autonome Run-Schleife
   und kein Parameter-Optimierer.
-- Keine Bild-/Screenshot-Eingabe.
+- Bilder werden nur als Datei an OpenCode angehängt; es gibt keine lokale OCR
+  und keine Garantie, dass das gewählte Modell Bilder lesen kann.
 - OpenCode-Berechtigungen liegen außerhalb der Kontrolle von VisualopenEMS.
 
 ### Später geplant (nicht implementiert)

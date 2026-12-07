@@ -15,6 +15,17 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 
 ### Added
 
+- **AI projects from a prompt, datasheet or image.** New **AI → Generate from
+  prompt / datasheet…** action (and a button in the AI Assistant dock) creates
+  a complete project from natural language and/or an attached PDF/image.
+  OpenCode returns a structured project patch (materials, primitives, ports,
+  mesh/boundary/solver fields), which is applied to a copy, preflighted and
+  shown as a diff before **Create project**. PDF text is extracted locally with
+  PyMuPDF/pypdf and included in the prompt; the file is also attached with
+  OpenCode's `--file`. Images are attached as-is and need a vision-capable
+  model. The existing template generator and `AI suggest` remain unchanged.
+  The preflight now also checks waveguide-port dimensions (`wg_a`/`wg_b`,
+  `wg_radius`, coax radii) for AI-created projects.
 - **Log category filters.** The simulator-log toolbar now has **Errors**,
   **Warnings**, **Status** and **Simulation** check boxes, so routine openEMS
   output (timestep progress, operator/mesh setup dumps) can be hidden while

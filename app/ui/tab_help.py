@@ -1544,12 +1544,39 @@ Limitations and troubleshooting
 
 What it is
   • AI -> Generate project... creates a new project from a validated template.
+  • AI -> Generate from prompt / datasheet... builds a complete project from a
+    natural-language description and/or an attached PDF datasheet or image.
   • AI -> Edit project with AI... asks OpenCode for a structured patch to the
     current project.
   • Both paths are review-first: the candidate is built on a copy, checked by
     the structural preflight, shown as a diff/summary, and only then applied.
   • The current project is never overwritten silently. A generated project
     replaces the editor only after a confirmation when unsaved changes exist.
+
+Prompt / datasheet project
+  • AI -> Generate from prompt / datasheet... (also the button in the AI
+    Assistant dock) opens one dialog with a prompt field and an optional
+    datasheet/image picker.
+  • Prompt: describe the simulation in words, e.g. "2.45 GHz probe-fed patch on
+    FR4, 1.6 mm, 50 ohm, S11 below -10 dB around 2.4-2.5 GHz". The AI returns a
+    complete structured project patch: materials, primitives, ports, mesh,
+    boundary and solver settings.
+  • Datasheet/image: choose a PDF, PNG, JPG, BMP, TIFF or WebP (up to 25 MB).
+    PDF text is extracted locally with PyMuPDF/pypdf and included in the prompt;
+    the file is also attached to the OpenCode request with --file. Images are
+    attached as-is and need a vision-capable model; without one, paste the
+    relevant dimensions into the prompt.
+  • The prompt starts from an empty project. The AI must add every material,
+    primitive and active port, use mm and Hz, and list missing/ambiguous
+    dimensions in "assumptions". The result is applied to a copy and preflighted;
+    the dialog shows the operation diff, assumptions and preflight result.
+  • Create project is enabled only when the preflight has no errors. The project
+    is new editor content, not a saved file; use File -> Save As afterwards.
+  • If the model answers with one of the validated templates instead of a
+    free-form patch, the dialog uses the template fallback and shows its summary
+    and preflight result.
+  • Use What AI sees to inspect the exact prompt (including extracted datasheet
+    text and the attached file name) before sending it.
 
 Templates (Generate project)
   • Probe-fed patch, Yagi-Uda, microstrip notch filter, open-stub band-pass,
@@ -1593,6 +1620,8 @@ Preflight checks
   • duplicate/missing primitive, port and material names
   • primitive and port bounds against the estimated FDTD domain
   • port geometry, type and endpoint contact with metal (warning)
+  • waveguide-port dimensions (wg_a/wg_b for rect, wg_radius for circ, coax
+    radii ordering) for AI-created projects
   • active/excited port presence
   • start/target/stop frequencies, mesh cells and timestep settings
   • dump/NF2FF expression resolution
@@ -1621,9 +1650,12 @@ Limitations
 Typical workflow
   1. AI -> Generate project..., choose template or describe the design.
   2. Review parameters, press Preview / preflight, then Create project.
-  3. Save the new project with File -> Save As.
-  4. Build Mesh, then Run Simulation.
-  5. For later edits use AI -> Edit project with AI..., inspect the diff and
+  3. Or AI -> Generate from prompt / datasheet..., describe the simulation or
+     attach a datasheet/image, press Generate project proposal, review the
+     diff/preflight, then Create project.
+  4. Save the new project with File -> Save As.
+  5. Build Mesh, then Run Simulation.
+  6. For later edits use AI -> Edit project with AI..., inspect the diff and
      preflight, Apply, then rebuild/rerun.
 """,
     "AI Implementation": """AI IMPLEMENTATION — architecture, safety gates and data flow
@@ -1664,6 +1696,8 @@ Data flow (error assistant)
 
 Data flow (generation and edits)
   Template form or AI suggestion -> template.build() -> preflight()
+  Prompt/datasheet -> project_creation_prompt() -> OpenCode (+ --file)
+    -> project patch JSON -> apply on copy -> preflight()
   Project instruction -> project patch JSON -> apply on copy -> preflight()
   Both -> diff/summary dialog -> explicit Create project / Apply
 
@@ -1679,6 +1713,7 @@ Module map
   app/ai/project_patch.py  declarative patch operations and validation
   app/ai/preflight.py      structural checks (no mesh, no solver)
   app/ai/generation.py     defensive JSON extraction and prompt builders
+  app/ai/documents.py      PDF text extraction and datasheet/image metadata
   app/ui/ai_panel.py       right-hand dock (diagnosis, chat, prompt preview)
   app/ui/ai_settings_dialog.py
   app/ui/project_generator.py

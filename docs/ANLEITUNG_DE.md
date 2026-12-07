@@ -904,6 +904,36 @@ Ungültige Templates, unbekannte Parameter oder kaputte Werte werden abgelehnt; 
 Werte und startest selbst die Vorschau. Im Offline-Modus bleibt das manuelle
 Formular verfügbar.
 
+**AI → Generate from prompt / datasheet…** (auch der Knopf im AI-Assistant-Dock)
+erzeugt ein **komplettes Projekt aus einer Beschreibung und/oder einem
+Datenblatt/Bild**. Der Dialog hat ein Prompt-Feld und eine optionale Dateiauswahl:
+
+* **Prompt:** z. B. „2,45-GHz-Patch auf FR4, 1,6 mm, 50 Ohm, S11 unter −10 dB
+  von 2,4–2,5 GHz“. OpenCode liefert einen strukturierten Projekt-Patch mit
+  Materialien, Primitives, Ports, Mesh-, Boundary- und Solver-Einstellungen.
+* **Datenblatt/Bild:** PDF, PNG, JPG, BMP, TIFF oder WebP bis 25 MB. PDF-Text
+  wird lokal mit PyMuPDF/pypdf extrahiert und in den Prompt übernommen; die
+  Datei wird zusätzlich per `--file` an OpenCode angehängt. Bilder werden
+  unverändert angehängt und brauchen ein **vision-fähiges Modell**; sonst die
+  relevanten Maße in den Prompt schreiben.
+* Der Prompt startet von einem leeren Projekt. Der AI-Patch muss alle
+  Materialien, Primitives und mindestens einen aktiven Port anlegen, mm und Hz
+  verwenden und fehlende/unklare Maße unter „assumptions“ nennen.
+* Der Patch wird auf eine Kopie angewendet und durch den Preflight geprüft;
+  der Dialog zeigt Operations-Diff, Annahmen und Preflight. **Create project**
+  ist nur ohne Fehler aktiv. Das neue Projekt ist ungespeichert; danach
+  **File → Save As**.
+* Antwortet das Modell statt mit einem freien Patch mit einer der validierten
+  Vorlagen, nutzt der Dialog den Template-Fallback und zeigt dessen
+  Zusammenfassung/Preflight.
+* **What AI sees** zeigt den exakten Prompt inklusive extrahiertem
+  Datenblatttext und Dateinamen. PDF-Text wird lokal gelesen; die angehängte
+  Datei geht an den konfigurierten OpenCode-Provider. Keine Datei wird vom
+  Assistenten geschrieben oder ausgeführt.
+* Beispiel WR-62: Datenblatt-PDF mit `a = 15.7988 mm`, `b = 7.8994 mm`
+  anhängen, Prompt „WR62, 10 GHz, TE10, 100 mm“ ergänzen; der Preflight prüft
+  u. a. die Wellenleiter-Portmaße (`wg_a`, `wg_b`).
+
 **AI → Edit project with AI…** fragt nach einer Änderung und erwartet einen
 strukturierten Projekt-Patch, keinen freien Python-Code:
 
@@ -926,6 +956,8 @@ Der Preflight prüft u. a.:
 * doppelte/fehlende Namen von Primitives, Ports und Materialien
 * Primitives/Ports gegen die geschätzte FDTD-Domain
 * Portgeometrie, Porttyp und Metallkontakt (Warnung)
+* Wellenleiter-Portmaße für KI-Projekte (`wg_a`/`wg_b` bei Rechteck,
+  `wg_radius` bei Rund, Radienreihenfolge bei Koaxial)
 * aktiven/erregten Port
 * Start-/Ziel-/Stopfrequenz, Mesh-Zellen und Timestep-Budget
 * Dump-/NF2FF-Ausdrücke

@@ -1458,6 +1458,7 @@ class MainWindow(QMainWindow):
         panel.undo_requested.connect(self._on_ai_undo)
         panel.settings_requested.connect(self._on_ai_settings)
         panel.preview_requested.connect(self._on_ai_preview)
+        panel.create_project_requested.connect(self._on_ai_create_from_source)
         panel.help_requested.connect(self._on_ai_help)
         panel.explain_requested.connect(self._on_ai_explain_last_run)
         panel.clear_requested.connect(self._on_ai_clear)
@@ -2158,6 +2159,14 @@ class MainWindow(QMainWindow):
             slot=self._on_ai_generate_project,
             tip="Choose a template, optionally let OpenCode fill its parameters, "
             "then review the preflight before creating a new project",
+        )
+        add_action(
+            amenu,
+            "Generate from prompt / datasheet\u2026",
+            slot=self._on_ai_create_from_source,
+            tip="Describe the simulation or attach a datasheet/image; OpenCode "
+            "proposes a complete structured project, which is preflighted and "
+            "shown for review before it replaces the current project",
         )
         add_action(
             amenu,
@@ -11406,6 +11415,45 @@ class MainWindow(QMainWindow):
         )
         return reply == QMessageBox.StandardButton.Yes
 
+    def _on_ai_create_from_source(self) -> None:
+        """Create a complete project from a prompt and/or datasheet/image."""
+        from app.ai.templates import GeneratedProject
+        from app.models.project import Project
+        from app.ui.project_patch_dialog import ProjectPatchDialog
+
+        if not self._confirm_replace_project(
+            "Create project from prompt / datasheet",
+            "The generated project will replace the current editor content. "
+            "It is not saved automatically; use File -> Save As afterwards.",
+        ):
+            return
+        blank = Project.new_default("AI generated project")
+        dlg = ProjectPatchDialog(
+            blank, [], self.settings, self, create_mode=True
+        )
+        if not dlg.exec():
+            return
+        if (
+            dlg.patch is None
+            or dlg.result_project is None
+            or dlg.result_primitives is None
+        ):
+            return
+        notes = list(dlg.patch.assumptions or [])
+        if dlg.patch.summary:
+            notes.insert(0, dlg.patch.summary)
+        generated = GeneratedProject(
+            template_id="ai_source",
+            title=dlg.patch.title or "AI generated project",
+            project=dlg.result_project,
+            primitives=list(dlg.result_primitives),
+            parameters={},
+            notes=notes,
+            source="prompt / datasheet",
+        )
+        self._install_generated_project(generated, dlg.preflight_report)
+        self._log("AI project generated from prompt/datasheet")
+
     def _on_ai_generate_project(self) -> None:
         from app.ui.project_generator import ProjectGeneratorDialog
 
@@ -11465,8 +11513,8 @@ class MainWindow(QMainWindow):
             text += "\n\n" + report.text()
         self.geom_info.setPlainText(text)
         self._log(
-            f"Generated project '{generated.title}' from template "
-            f"'{generated.template_id}'"
+            f"Generated project '{generated.title}' from "
+            + (generated.source or f"template '{generated.template_id}'")
         )
         for line in text.splitlines()[:30]:
             self._log(line)

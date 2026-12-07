@@ -868,6 +868,35 @@ JSON object:
 Unknown templates/parameters or malformed values are rejected; use **What AI sees** to inspect the prompt first. The form is filled only for a valid answer. Review the values and start the preview
 yourself. Offline mode keeps the manual template form.
 
+**AI → Generate from prompt / datasheet…** (also the button in the AI Assistant
+dock) creates a **complete project from a description and/or a datasheet or
+image**. The dialog has a prompt field and an optional file picker:
+
+* **Prompt:** e.g. "2.45 GHz probe-fed patch on FR4, 1.6 mm, 50 ohm, S11 below
+  −10 dB from 2.4–2.5 GHz". OpenCode returns a structured project patch with
+  materials, primitives, ports, mesh, boundary and solver settings.
+* **Datasheet/image:** PDF, PNG, JPG, BMP, TIFF or WebP up to 25 MB. PDF text is
+  extracted locally with PyMuPDF/pypdf and added to the prompt; the file is also
+  attached to the OpenCode request with `--file`. Images are attached as-is and
+  need a **vision-capable model**; otherwise paste the relevant dimensions into
+  the prompt.
+* The prompt starts from an empty project. The AI patch must add every material,
+  primitive and at least one active port, use mm and Hz, and list missing or
+  ambiguous dimensions under "assumptions".
+* The patch is applied to a copy and preflighted; the dialog shows the operation
+  diff, assumptions and preflight result. **Create project** is enabled only
+  without errors. The new project is unsaved; use **File → Save As** afterwards.
+* If the model answers with one of the validated templates instead of a
+  free-form patch, the dialog uses the template fallback and shows its summary
+  and preflight result.
+* **What AI sees** shows the exact prompt including extracted datasheet text and
+  the attached file name. PDF text is read locally; the attached file is sent to
+  the configured OpenCode provider. The assistant never writes or executes a
+  file.
+* WR-62 example: attach a datasheet PDF with `a = 15.7988 mm`,
+  `b = 7.8994 mm`, add the prompt "WR62, 10 GHz, TE10, 100 mm"; the preflight
+  checks the waveguide-port dimensions (`wg_a`, `wg_b`) among other things.
+
 **AI → Edit project with AI…** asks for a change and expects a structured
 project patch, not free-form Python:
 
@@ -890,6 +919,8 @@ The preflight checks include:
 * duplicate/missing primitive, port and material names
 * primitives/ports against the estimated FDTD domain
 * port geometry, type and metal contact (warning)
+* waveguide-port dimensions for AI projects (`wg_a`/`wg_b` for rectangular,
+  `wg_radius` for circular, radius ordering for coaxial)
 * active/excited port
 * start/target/stop frequency, mesh cells and timestep budget
 * dump/NF2FF expressions
