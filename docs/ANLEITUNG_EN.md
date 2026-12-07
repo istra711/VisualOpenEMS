@@ -121,15 +121,18 @@ scene information). In the log's button row the **Errors**, **Warnings**,
 **Status** and **Simulation** check boxes filter the view: errors, warnings,
 status/result messages and routine openEMS output (timestep progress, setup
 dumps). Every line stays in the buffer, the counter shows `visible / total`,
-and the selection is remembered. **Clear** empties the buffer, **Save log…**
+and the selection is remembered. The **Auto-scroll**, **Timestamps** and
+**Word wrap** check boxes follow the newest line, prefix new lines with
+`[HH:MM:SS.mmm]` and wrap long lines at the panel width; timestamps and word
+wrap are remembered. **Clear** empties the buffer, **Save log…**
 writes the visible lines, **Save full log…** in the right-click menu writes all
 lines. **Right-click anywhere in the log area** (text, tab bar, button row,
 line counter or the divider above it) for the log options: show/hide the Log
-and the Project / Geometry panel, pick a log tab, auto-scroll, log filters,
-Save log…, Save full log…, Pop out log…. In the text, Copy / Select All are
-above them. The same menu sits on the status bar at the bottom edge. New Project, opening a project
-and geometry imports reset the status line: old progress bars, runtime/ETA and
-messages disappear.
+and the Project / Geometry panel, pick a log tab, word wrap, auto-scroll, log
+filters, Save log…, Save full log…, Pop out log…. In the text, Copy / Select
+All are above them. The same menu sits on the status bar at the bottom edge.
+New Project, opening a project and geometry imports reset the status line: old
+progress bars, runtime/ETA and messages disappear.
 
 **Settings…** (once):
 

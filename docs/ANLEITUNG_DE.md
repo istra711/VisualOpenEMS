@@ -122,14 +122,17 @@ Mesh-Viewers). In der Knopfzeile filtern die Checkboxen **Errors**, **Warnings**
 **Status** und **Simulation** die Ansicht: Fehler, Warnungen,
 Status-/Ergebnismeldungen und die normale openEMS-Ausgabe (Timestep-Fortschritt,
 Setup-Dumps). Alle Zeilen bleiben im Hintergrund erhalten, der Zähler zeigt
-`sichtbar / gesamt`, und die Auswahl wird gespeichert. **Clear** leert den
+`sichtbar / gesamt`, und die Auswahl wird gespeichert. Die Checkboxen
+**Auto-scroll**, **Timestamps** und **Word wrap** schalten das Mitlaufen ans
+Ende, Zeitstempel `[HH:MM:SS.mmm]` vor neuen Zeilen und den Zeilenumbruch an der
+Panelbreite; Timestamps und Word wrap werden gespeichert. **Clear** leert den
 Puffer, **Save log…** speichert die sichtbaren Zeilen, **Save full log…** im
 Rechtsklickmenü alle Zeilen. **Rechtsklick im gesamten Log-Bereich** (Text,
 Tab-Leiste, Knopfzeile, Zeilenzähler oder der Trenner darüber) öffnet die
 Log-Optionen: Log-Panel und Projekt-/Geometrie-Panel ein-/ausblenden, Log-Tab
-wählen, Auto-scroll, Log-Filter, Save log…, Save full log…, Pop out log…. Im
-Text stehen darüber zusätzlich Copy / Select All. Das gleiche Menü liegt auf der
-Statuszeile ganz unten.
+wählen, Word wrap, Auto-scroll, Log-Filter, Save log…, Save full log…, Pop out
+log…. Im Text stehen darüber zusätzlich Copy / Select All. Das gleiche Menü
+liegt auf der Statuszeile ganz unten.
 New Project, Projekt öffnen und Geometrie-Importe setzen die Statuszeile
 zurück: alte Fortschrittsbalken, Laufzeit/ETA und Meldungen verschwinden.
 

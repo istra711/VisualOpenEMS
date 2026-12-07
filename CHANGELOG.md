@@ -21,7 +21,9 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
   errors, warnings and result/status messages stay visible. Every line remains
   in the background buffer, the counter shows `visible / total`, the choice is
   saved in the settings, and the right-click menu offers the same filters plus
-  **Save full log…** for the complete buffer.
+  **Save full log…** for the complete buffer. **Auto-scroll** and
+  **Timestamps** are compact check boxes too, and a new **Word wrap** check box
+  wraps long lines at the panel width; the wrap setting is remembered.
 
 ### Fixed
 

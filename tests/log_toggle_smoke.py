@@ -21,6 +21,8 @@ def main() -> int:
     settings = AppSettings.load()
     settings.log_panel_visible = True
     settings.log_filters = {}  # deterministic: all categories visible
+    settings.log_timestamps = False
+    settings.log_word_wrap = False
     settings.current_tab = "Geometry"  # Mesh Viewer auto-maximizes and hides the log
     win = MainWindow(settings)
     win.show()
@@ -76,6 +78,20 @@ def main() -> int:
     app.processEvents()
     assert "Timestep: 12345" in win.log_view.toPlainText()
     assert win.settings.log_filters.get("engine") is True
+
+    # Auto-scroll, timestamps and word wrap are compact check boxes as well.
+    assert win.btn_log_autoscroll.isChecked()
+    assert not win.btn_log_timestamps.isChecked()
+    assert not win.chk_log_wrap.isChecked()
+    assert win.log_view.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap
+    win.chk_log_wrap.setChecked(True)
+    app.processEvents()
+    assert win.log_view.lineWrapMode() == QPlainTextEdit.LineWrapMode.WidgetWidth
+    assert win.settings.log_word_wrap is True
+    win.chk_log_wrap.setChecked(False)
+    app.processEvents()
+    assert win.log_view.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap
+    assert win.settings.log_word_wrap is False
 
     win._clear_logs()
     app.processEvents()

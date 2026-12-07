@@ -55,6 +55,8 @@ class AppSettings:
     log_panel_visible: bool = True  # simulator log panel under the tabs
     #: prefix each new simulator-log block with [HH:MM:SS.mmm] (optional)
     log_timestamps: bool = False
+    #: wrap long simulator-log lines at the panel width (optional)
+    log_word_wrap: bool = False
     #: visible simulator-log categories (error/warning/status/engine);
     #: missing keys default to visible
     log_filters: dict = field(default_factory=dict)

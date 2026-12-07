@@ -241,3 +241,15 @@ def test_log_filters_default_and_roundtrip(tmp_path):
     legacy = tmp_path / "legacy.json"
     legacy.write_text('{"work_dir": "x"}', encoding="utf-8")
     assert AppSettings.load(legacy).log_filters == {}
+
+
+def test_log_word_wrap_default_and_roundtrip(tmp_path):
+    assert AppSettings().log_word_wrap is False
+    path = tmp_path / "gui_settings.json"
+    s = AppSettings()
+    s.log_word_wrap = True
+    s.save(path)
+    assert AppSettings.load(path).log_word_wrap is True
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text('{"work_dir": "x"}', encoding="utf-8")
+    assert AppSettings.load(legacy).log_word_wrap is False

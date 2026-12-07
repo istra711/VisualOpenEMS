@@ -1014,20 +1014,27 @@ class MainWindow(QMainWindow):
         self.btn_log_save.setToolTip(
             "Save the log lines currently shown (the category filters apply)."
         )
-        self.btn_log_autoscroll = QPushButton("Auto-scroll: ON")
-        self.btn_log_autoscroll.setCheckable(True)
+        self.btn_log_autoscroll = QCheckBox("Auto-scroll")
         self.btn_log_autoscroll.setChecked(True)
-        self.btn_log_timestamps = QPushButton("Timestamps: OFF")
-        self.btn_log_timestamps.setCheckable(True)
+        self.btn_log_autoscroll.setToolTip(
+            "Keep the log scrolled to the newest line."
+        )
+        self.btn_log_timestamps = QCheckBox("Timestamps")
         self.btn_log_timestamps.setToolTip(
             "Prefix new log messages with [HH:MM:SS.mmm].\n"
             "Optional; the setting is remembered between sessions."
+        )
+        self.chk_log_wrap = QCheckBox("Word wrap")
+        self.chk_log_wrap.setToolTip(
+            "Wrap long lines at the panel width instead of scrolling sideways.\n"
+            "The setting is remembered between sessions."
         )
         log_bar.addWidget(self.btn_log_clear)
         log_bar.addWidget(self.btn_log_pop)
         log_bar.addWidget(self.btn_log_save)
         log_bar.addWidget(self.btn_log_autoscroll)
         log_bar.addWidget(self.btn_log_timestamps)
+        log_bar.addWidget(self.chk_log_wrap)
 
         # Category switches: every line stays in the buffer, the view shows
         # only the enabled classes.  All categories start visible.
@@ -1334,6 +1341,7 @@ class MainWindow(QMainWindow):
         self.btn_log_pop.clicked.connect(self._pop_out_log)
         self.btn_log_autoscroll.toggled.connect(self._toggle_autoscroll)
         self.btn_log_timestamps.toggled.connect(self._toggle_log_timestamps)
+        self.chk_log_wrap.toggled.connect(self._set_log_word_wrap)
         self.btn_log_toggle.toggled.connect(self._toggle_log_panel)
         self.btn_project_toggle.toggled.connect(self._toggle_project_panel)
         self._log_autoscroll = True
@@ -1343,9 +1351,11 @@ class MainWindow(QMainWindow):
         self.btn_log_timestamps.blockSignals(True)
         self.btn_log_timestamps.setChecked(self._log_timestamps)
         self.btn_log_timestamps.blockSignals(False)
-        self.btn_log_timestamps.setText(
-            "Timestamps: ON" if self._log_timestamps else "Timestamps: OFF"
-        )
+        self._log_word_wrap = bool(getattr(self.settings, "log_word_wrap", False))
+        self.chk_log_wrap.blockSignals(True)
+        self.chk_log_wrap.setChecked(self._log_word_wrap)
+        self.chk_log_wrap.blockSignals(False)
+        self._apply_log_word_wrap(self._log_word_wrap)
         self._script_dialog: object | None = None  # ScriptEditorDialog (modeless)
 
         # Mesh form ↔ Sim Params computed readout
@@ -3268,14 +3278,10 @@ class MainWindow(QMainWindow):
 
     def _toggle_autoscroll(self, checked: bool) -> None:
         self._log_autoscroll = checked
-        self.btn_log_autoscroll.setText("Auto-scroll: ON" if checked else "Auto-scroll: OFF")
 
     def _toggle_log_timestamps(self, checked: bool) -> None:
         """Enable/disable [HH:MM:SS.mmm] prefixes for new log messages."""
         self._log_timestamps = bool(checked)
-        self.btn_log_timestamps.setText(
-            "Timestamps: ON" if checked else "Timestamps: OFF"
-        )
         self.settings.log_timestamps = bool(checked)
         try:
             self.settings.save()
@@ -3484,8 +3490,7 @@ class MainWindow(QMainWindow):
         """Right-click on the Project / Geometry pane → panel options."""
         self._build_project_panel_menu().exec(QCursor.pos())
 
-    def _set_log_word_wrap(self, on: bool) -> None:
-        """Wrap the log views at the widget width, or keep long lines."""
+    def _apply_log_word_wrap(self, on: bool) -> None:
         mode = (
             QPlainTextEdit.LineWrapMode.WidgetWidth
             if on
@@ -3496,6 +3501,21 @@ class MainWindow(QMainWindow):
                 view.setLineWrapMode(mode)
             except Exception:  # noqa: BLE001 - a missing view must not break it
                 pass
+
+    def _set_log_word_wrap(self, on: bool) -> None:
+        """Wrap the log views at the widget width, or keep long lines."""
+        self._log_word_wrap = bool(on)
+        self._apply_log_word_wrap(self._log_word_wrap)
+        # Keep the toolbar check box and the context-menu action in sync.
+        if self.chk_log_wrap.isChecked() != self._log_word_wrap:
+            self.chk_log_wrap.blockSignals(True)
+            self.chk_log_wrap.setChecked(self._log_word_wrap)
+            self.chk_log_wrap.blockSignals(False)
+        self.settings.log_word_wrap = self._log_word_wrap
+        try:
+            self.settings.save()
+        except Exception as e:  # noqa: BLE001
+            print("save log_word_wrap failed:", e)
 
     # ----- log area (panel + bottom edge) menu ---------------------------
     def _add_log_area_actions(self, menu: QMenu) -> None:
@@ -3648,7 +3668,7 @@ class MainWindow(QMainWindow):
         view = QPlainTextEdit()
         view.setReadOnly(True)
         view.setFont(self.log_view.font())
-        view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        view.setLineWrapMode(self.log_view.lineWrapMode())
         view.setPlainText(self.log_view.toPlainText())
         v.addWidget(view, 1)
 
