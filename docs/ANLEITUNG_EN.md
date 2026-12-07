@@ -114,13 +114,20 @@ The **Project / Geometry panel** on the left (the tree) can be hidden and shown
 again with a **right-click** on the empty area below the tree or via `View` →
 **Project / Geometry Panel** (**Ctrl+B**); the state is remembered.
 
-The **log panel** (below the tabs, toggled with **Ctrl+L**) has two
-tabs: **Log** (openEMS/app log) and **Mesh Report** (the mesh-check report,
-single source after a build). **Right-click anywhere in the log area** (text,
-tab bar, button row, line counter or the divider above it) for the log options:
-show/hide the Log and the Project / Geometry panel, pick a log tab, auto-scroll,
-Save log…, Pop out log…. In the text, Copy / Select All are above them. The same
-menu sits on the status bar at the bottom edge. New Project, opening a project
+The **log panel** (below the tabs, toggled with **Ctrl+L**) has three
+tabs: **Log** (openEMS/app log), **Mesh Report** (the mesh-check report,
+single source after a build) and **Mesh Viewer Scene Info** (the mesh viewer's
+scene information). In the log's button row the **Errors**, **Warnings**,
+**Status** and **Simulation** switches filter the view: errors, warnings,
+status/result messages and routine openEMS output (timestep progress, setup
+dumps). Every line stays in the buffer, the counter shows `visible / total`,
+and the selection is remembered. **Clear** empties the buffer, **Save log…**
+writes the visible lines, **Save full log…** in the right-click menu writes all
+lines. **Right-click anywhere in the log area** (text, tab bar, button row,
+line counter or the divider above it) for the log options: show/hide the Log
+and the Project / Geometry panel, pick a log tab, auto-scroll, log filters,
+Save log…, Save full log…, Pop out log…. In the text, Copy / Select All are
+above them. The same menu sits on the status bar at the bottom edge. New Project, opening a project
 and geometry imports reset the status line: old progress bars, runtime/ETA and
 messages disappear.
 

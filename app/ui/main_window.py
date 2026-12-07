@@ -6,6 +6,7 @@ import base64
 import json
 import time
 import traceback
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from queue import Empty, Queue
@@ -55,6 +56,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.freecad_io.importer import load_geometry_file, overall_bounds
+from app.log_filter import CATEGORIES as LOG_CATEGORIES, classify_message
 from app.models.project import GeomAssignment, PortDef, Project
 from app.models.port_width import (
     AXES as PORT_WIDTH_AXES,
@@ -85,6 +87,10 @@ from app.ui.tab_help import show_tab_help
 # Tree kinds the context menu / geometry menu can duplicate (geom and nf2ff
 # are singleton/read-only entries).
 DUP_TREE_KINDS = frozenset({"prim", "assign", "mat", "port", "dump"})
+
+#: Log lines kept behind the category filters (the text view caps at the same
+#: number of blocks, so filtering never keeps more than the view could show).
+LOG_BUFFER_MAX_LINES = 200_000
 
 
 class _ConfirmDiscardDialog(QDialog):
@@ -205,6 +211,11 @@ class MainWindow(QMainWindow):
         # run-log session: monotonic start time (None when no run is active)
         self._run_t0: float | None = None
         self._abort_requested = False
+        # Cross-thread log queue must exist before _build_ui: startup code
+        # already logs (e.g. the auto-maximized Mesh Viewer hiding the log).
+        self._log_bridge = _LogBridge(self)
+        self._log_bridge.line.connect(self._log, Qt.ConnectionType.QueuedConnection)
+        self._log_queue: Queue[str] = Queue()
         self._build_ui()
         self._update_run_actions()
         self._apply_window_geometry()
@@ -1000,6 +1011,9 @@ class MainWindow(QMainWindow):
         self.btn_log_clear = QPushButton("Clear")
         self.btn_log_pop = QPushButton("Pop-out…")
         self.btn_log_save = QPushButton("Save log…")
+        self.btn_log_save.setToolTip(
+            "Save the log lines currently shown (the category filters apply)."
+        )
         self.btn_log_autoscroll = QPushButton("Auto-scroll: ON")
         self.btn_log_autoscroll.setCheckable(True)
         self.btn_log_autoscroll.setChecked(True)
@@ -1014,6 +1028,29 @@ class MainWindow(QMainWindow):
         log_bar.addWidget(self.btn_log_save)
         log_bar.addWidget(self.btn_log_autoscroll)
         log_bar.addWidget(self.btn_log_timestamps)
+
+        # Category switches: every line stays in the buffer, the view shows
+        # only the enabled classes.  All categories start visible.
+        saved_filters = getattr(self.settings, "log_filters", {}) or {}
+        self._log_filters: dict[str, bool] = {
+            key: bool(saved_filters.get(key, True)) for key, _, _ in LOG_CATEGORIES
+        }
+        self._log_entries: deque[tuple[str, str]] = deque()
+        self._log_total_lines = 0
+        log_bar.addSpacing(12)
+        log_bar.addWidget(QLabel("Show:"))
+        self.log_filter_buttons: dict[str, QPushButton] = {}
+        for key, label, tip in LOG_CATEGORIES:
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setChecked(self._log_filters[key])
+            btn.setToolTip(tip)
+            btn.toggled.connect(
+                lambda checked, k=key: self._toggle_log_category(k, checked)
+            )
+            log_bar.addWidget(btn)
+            self.log_filter_buttons[key] = btn
+
         log_bar.addStretch(1)
         self.lbl_log_count = QLabel("0 lines")
         log_bar.addWidget(self.lbl_log_count)
@@ -1069,6 +1106,7 @@ class MainWindow(QMainWindow):
             self.btn_log_save,
             self.btn_log_autoscroll,
             self.btn_log_timestamps,
+            *self.log_filter_buttons.values(),
             self.lbl_log_count,
         ):
             w.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -1369,9 +1407,6 @@ class MainWindow(QMainWindow):
         self._build_menu()
 
         # Cross-thread log: SimulationRunner may call from a worker thread.
-        self._log_bridge = _LogBridge(self)
-        self._log_bridge.line.connect(self._log, Qt.ConnectionType.QueuedConnection)
-        self._log_queue: Queue[str] = Queue()
         self._log_poll = QTimer(self)
         self._log_poll.setInterval(200)
         self._log_poll.timeout.connect(self._drain_log_queue)
@@ -2950,6 +2985,9 @@ class MainWindow(QMainWindow):
     def _append_log_on_gui(self, msg: str) -> None:
         try:
             raw_msg = msg
+            # Classify before the timestamp/run stamps are added: the prefixes
+            # would hide the engine patterns (e.g. indented setup dumps).
+            category = classify_message(raw_msg)
             if getattr(self, "_log_timestamps", False):
                 stamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
                 lines = msg.splitlines() or [""]
@@ -2961,12 +2999,13 @@ class MainWindow(QMainWindow):
                     else line
                     for line in lines
                 )
-            self.log_view.appendPlainText(msg)
-            if getattr(self, "_log_autoscroll", True):
-                sb = self.log_view.verticalScrollBar()
-                sb.setValue(sb.maximum())
-            n = self.log_view.blockCount()
-            self.lbl_log_count.setText(f"{n} lines")
+            self._store_log_message(msg, category)
+            if self._log_category_visible(category):
+                self.log_view.appendPlainText(msg)
+                if getattr(self, "_log_autoscroll", True):
+                    sb = self.log_view.verticalScrollBar()
+                    sb.setValue(sb.maximum())
+            self._update_log_count()
             self.status.showMessage(
                 raw_msg.splitlines()[-1] if raw_msg else ""
             )
@@ -2994,6 +3033,94 @@ class MainWindow(QMainWindow):
                     print("antenna viewer refresh failed:", e)
         except Exception as e:  # noqa: BLE001
             print("log append error:", e)
+
+    # ----- log category filters -------------------------------------------
+    def _store_log_message(self, msg: str, category: str) -> None:
+        """Keep every message for re-rendering when a filter is toggled."""
+        entries = getattr(self, "_log_entries", None)
+        if entries is None:
+            entries = self._log_entries = deque()
+            self._log_total_lines = 0
+        entries.append((msg, category))
+        self._log_total_lines += len(msg.splitlines()) or 1
+        # Keep the buffer bounded like the text view (200k blocks).  Drop the
+        # oldest message; the view may already have trimmed its blocks.
+        while self._log_total_lines > LOG_BUFFER_MAX_LINES and len(entries) > 1:
+            old_msg, _old_category = entries.popleft()
+            self._log_total_lines -= len(old_msg.splitlines()) or 1
+
+    def _log_category_visible(self, category: str) -> bool:
+        return bool(getattr(self, "_log_filters", {}).get(category, True))
+
+    def _update_log_count(self) -> None:
+        if not hasattr(self, "lbl_log_count"):
+            return
+        document = self.log_view.document()
+        visible = 0 if document.isEmpty() else self.log_view.blockCount()
+        total = int(getattr(self, "_log_total_lines", 0))
+        if total == 0:
+            text = "0 lines"
+        elif all(self._log_filters.values()):
+            text = f"{total} lines"
+        else:
+            text = f"{visible} / {total} lines"
+        self.lbl_log_count.setText(text)
+
+    def _render_log_view(self) -> None:
+        """Rebuild the visible text from the buffer after a filter change."""
+        entries = list(getattr(self, "_log_entries", ()))
+        all_visible = all(self._log_filters.values())
+        if all_visible:
+            text = "\n".join(msg for msg, _category in entries)
+        else:
+            # Blank separator lines only make sense in the complete view.
+            text = "\n".join(
+                msg
+                for msg, category in entries
+                if self._log_filters.get(category, True) and msg.strip()
+            )
+        scroll = self.log_view.verticalScrollBar()
+        position = scroll.value()
+        self.log_view.setPlainText(text)
+        if getattr(self, "_log_autoscroll", True):
+            scroll.setValue(scroll.maximum())
+        else:
+            scroll.setValue(min(position, scroll.maximum()))
+        self._update_log_count()
+
+    def _persist_log_filters(self) -> None:
+        self.settings.log_filters = dict(self._log_filters)
+        try:
+            self.settings.save()
+        except Exception as e:  # noqa: BLE001
+            print("save log_filters failed:", e)
+
+    def _toggle_log_category(self, key: str, checked: bool) -> None:
+        if key not in self._log_filters:
+            return
+        self._log_filters[key] = bool(checked)
+        self._persist_log_filters()
+        self._render_log_view()
+
+    def _set_log_category(self, key: str, checked: bool) -> None:
+        """Set a filter from the context menu and keep its button in sync."""
+        button = self.log_filter_buttons.get(key)
+        if button is not None and button.isChecked() != bool(checked):
+            button.setChecked(bool(checked))  # emits toggled -> handler
+            return
+        if self._log_filters.get(key) != bool(checked):
+            self._toggle_log_category(key, bool(checked))
+
+    def _show_all_log_categories(self) -> None:
+        for button in self.log_filter_buttons.values():
+            if not button.isChecked():
+                button.blockSignals(True)
+                button.setChecked(True)
+                button.blockSignals(False)
+        for key, _label, _tip in LOG_CATEGORIES:
+            self._log_filters[key] = True
+        self._persist_log_filters()
+        self._render_log_view()
 
     def _show_mesh_report_tab(self) -> None:
         """Show the log panel's Mesh Report tab (menu entry)."""
@@ -3048,8 +3175,10 @@ class MainWindow(QMainWindow):
         self.mesh_viewer_scene_info.setPlainText(text)
 
     def _clear_logs(self) -> None:
+        self._log_entries.clear()
+        self._log_total_lines = 0
         self.log_view.clear()
-        self.lbl_log_count.setText("0 lines")
+        self._update_log_count()
 
     def _toggle_log_panel(self, checked: bool) -> None:
         self._apply_log_panel_visibility(checked)
@@ -3409,7 +3538,21 @@ class MainWindow(QMainWindow):
         act_stamps.toggled.connect(self._toggle_log_timestamps)
 
         menu.addSeparator()
+        filters = menu.addMenu("Log filters")
+        for key, label, tip in LOG_CATEGORIES:
+            act_filter = filters.addAction(label)
+            act_filter.setCheckable(True)
+            act_filter.setChecked(bool(self._log_filters.get(key, True)))
+            act_filter.setToolTip(tip)
+            act_filter.toggled.connect(
+                lambda checked, k=key: self._set_log_category(k, checked)
+            )
+        filters.addSeparator()
+        filters.addAction("Show all", self._show_all_log_categories)
+
+        menu.addSeparator()
         menu.addAction("Save log…", self._save_log)
+        menu.addAction("Save full log…", self._save_full_log)
         menu.addAction("Pop out log…", self._pop_out_log)
 
     def _build_status_menu(self) -> QMenu:
@@ -3471,6 +3614,22 @@ class MainWindow(QMainWindow):
             return
         Path(path).write_text(self.log_view.toPlainText(), encoding="utf-8")
         self._log(f"Log saved to {path}")
+
+    def _save_full_log(self) -> None:
+        """Write every buffered line, including categories currently hidden."""
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save complete simulator log",
+            str(self.settings.work_path() / "simulator_log_full.txt"),
+            "Text (*.txt);;All (*.*)",
+        )
+        if not path:
+            return
+        entries = list(getattr(self, "_log_entries", ()))
+        Path(path).write_text(
+            "\n".join(msg for msg, _category in entries), encoding="utf-8"
+        )
+        self._log(f"Full log saved to {path}")
 
     def _pop_out_log(self) -> None:
         """Detached large log window with scroll (same content as the log panel)."""

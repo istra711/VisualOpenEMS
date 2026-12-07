@@ -221,3 +221,23 @@ def test_variable_autocomplete_default_and_roundtrip(tmp_path):
     legacy = tmp_path / "legacy.json"
     legacy.write_text('{"work_dir": "x"}', encoding="utf-8")
     assert AppSettings.load(legacy).variable_autocomplete is True
+
+
+def test_log_filters_default_and_roundtrip(tmp_path):
+    # Empty means "all categories visible" (the GUI fills in the defaults), so
+    # an old settings file never hides log lines by accident.
+    assert AppSettings().log_filters == {}
+    path = tmp_path / "gui_settings.json"
+    s = AppSettings()
+    s.log_filters = {"error": True, "warning": True, "status": False,
+                     "engine": False}
+    s.save(path)
+    assert AppSettings.load(path).log_filters == {
+        "error": True,
+        "warning": True,
+        "status": False,
+        "engine": False,
+    }
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text('{"work_dir": "x"}', encoding="utf-8")
+    assert AppSettings.load(legacy).log_filters == {}

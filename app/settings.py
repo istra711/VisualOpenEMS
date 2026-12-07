@@ -55,6 +55,9 @@ class AppSettings:
     log_panel_visible: bool = True  # simulator log panel under the tabs
     #: prefix each new simulator-log block with [HH:MM:SS.mmm] (optional)
     log_timestamps: bool = False
+    #: visible simulator-log categories (error/warning/status/engine);
+    #: missing keys default to visible
+    log_filters: dict = field(default_factory=dict)
     #: left "Project / Geometry" pane (View menu / its right-click menu)
     project_panel_visible: bool = True
     #: Mesh Viewer overlay colours: grid/domain/nf2ff/port/port_inactive/critical

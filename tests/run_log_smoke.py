@@ -33,7 +33,7 @@ def main() -> int:
     start = [l for l in lines if l.startswith("########### START (")]
     assert start, lines[-8:]
     assert start[-1].endswith("#############"), start[-1]
-    assert "Run: Test run" in lines
+    assert any("Run: Test run" in line for line in lines), lines[-8:]
 
     steps = [l for l in lines if "Step: phase A" in l]
     assert steps, lines[-8:]

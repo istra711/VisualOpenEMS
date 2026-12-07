@@ -115,13 +115,21 @@ Das **Projekt-/Geometrie-Panel** links (Tree) lässt sich per **Rechtsklick** au
 die leere Fläche darunter oder über `View` → **Project / Geometry Panel**
 (**Ctrl+B**) aus- und wieder einblenden (Zustand wird gespeichert).
 
-Das **Log-Panel** (unterhalb der Tabs, ein-/ausblendbar mit **Ctrl+L**) hat zwei
-Tabs: **Log** (openEMS-/App-Log) und **Mesh Report** (der Mesh-Check-Report,
-einzige Quelle nach Build). **Rechtsklick im gesamten Log-Bereich** (Text,
+Das **Log-Panel** (unterhalb der Tabs, ein-/ausblendbar mit **Ctrl+L**) hat drei
+Tabs: **Log** (openEMS-/App-Log), **Mesh Report** (der Mesh-Check-Report,
+einzige Quelle nach Build) und **Mesh Viewer Scene Info** (Szene-Infos des
+Mesh-Viewers). In der Knopfzeile filtern die Schalter **Errors**, **Warnings**,
+**Status** und **Simulation** die Ansicht: Fehler, Warnungen,
+Status-/Ergebnismeldungen und die normale openEMS-Ausgabe (Timestep-Fortschritt,
+Setup-Dumps). Alle Zeilen bleiben im Hintergrund erhalten, der Zähler zeigt
+`sichtbar / gesamt`, und die Auswahl wird gespeichert. **Clear** leert den
+Puffer, **Save log…** speichert die sichtbaren Zeilen, **Save full log…** im
+Rechtsklickmenü alle Zeilen. **Rechtsklick im gesamten Log-Bereich** (Text,
 Tab-Leiste, Knopfzeile, Zeilenzähler oder der Trenner darüber) öffnet die
 Log-Optionen: Log-Panel und Projekt-/Geometrie-Panel ein-/ausblenden, Log-Tab
-wählen, Auto-scroll, Save log…, Pop out log…. Im Text stehen darüber zusätzlich
-Copy / Select All. Das gleiche Menü liegt auf der Statuszeile ganz unten.
+wählen, Auto-scroll, Log-Filter, Save log…, Save full log…, Pop out log…. Im
+Text stehen darüber zusätzlich Copy / Select All. Das gleiche Menü liegt auf der
+Statuszeile ganz unten.
 New Project, Projekt öffnen und Geometrie-Importe setzen die Statuszeile
 zurück: alte Fortschrittsbalken, Laufzeit/ETA und Meldungen verschwinden.
 

@@ -20,6 +20,8 @@ def main() -> int:
 
     settings = AppSettings.load()
     settings.log_panel_visible = True
+    settings.log_filters = {}  # deterministic: all categories visible
+    settings.current_tab = "Geometry"  # Mesh Viewer auto-maximizes and hides the log
     win = MainWindow(settings)
     win.show()
     app.processEvents()
@@ -52,6 +54,28 @@ def main() -> int:
     app.processEvents()
     assert win.log_panel.isVisible(), "panel should show again"
     assert win.btn_log_toggle.isChecked()
+
+    # Category switches: routine engine lines can be hidden while errors,
+    # warnings and app status stay visible.
+    win._log("[@ 1s] Timestep: 12345 || Speed: 90 MC/s || Energy: ~1e-9 (- 1.0dB)")
+    win._log("[WARNING] careful")
+    win._log("[ERROR] boom")
+    win._log("Simulation started")
+    win._drain_log_queue()
+    app.processEvents()
+    assert "Timestep: 12345" in win.log_view.toPlainText()
+    win.log_filter_buttons["engine"].setChecked(False)
+    app.processEvents()
+    text = win.log_view.toPlainText()
+    assert "Timestep: 12345" not in text, text
+    assert "[WARNING] careful" in text and "[ERROR] boom" in text, text
+    assert "Simulation started" in text, text
+    assert " / " in win.lbl_log_count.text(), win.lbl_log_count.text()
+    assert win.settings.log_filters.get("engine") is False
+    win.log_filter_buttons["engine"].setChecked(True)
+    app.processEvents()
+    assert "Timestep: 12345" in win.log_view.toPlainText()
+    assert win.settings.log_filters.get("engine") is True
 
     win._clear_logs()
     app.processEvents()
