@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app.models.project import PortDef  # noqa: E402
@@ -27,6 +28,28 @@ def main() -> int:
     settings = AppSettings()
     settings.ai_provider = "offline"
     settings.work_dir = tempfile.mkdtemp(prefix="ai_smoke_")
+
+    # The panel scrolls vertically only when its content does not fit.
+    from app.ui.ai_panel import AiAssistantPanel
+
+    probe = AiAssistantPanel()
+    probe.resize(320, 900)
+    probe.show()
+    app.processEvents()
+    if probe.scroll.verticalScrollBar().isVisible():
+        print("FAIL: tall AI panel still shows a vertical scrollbar")
+        return 21
+    probe.resize(320, 500)
+    app.processEvents()
+    if not probe.scroll.verticalScrollBar().isVisible():
+        print("FAIL: short AI panel has no vertical scrollbar")
+        return 22
+    if probe.scroll.horizontalScrollBar().isVisible():
+        print("FAIL: compact AI panel needs a horizontal scrollbar")
+        return 23
+    probe.close()
+    app.processEvents()
+
     win = MainWindow(settings)
     win.show()
     app.processEvents()
@@ -84,6 +107,21 @@ def main() -> int:
         if not win._ai_dock.isVisible():
             print("FAIL: AI dock did not open")
             return 1
+        if win._ai_dock.minimumWidth() != 300:
+            print("FAIL: AI dock minimum width is not compact")
+            return 17
+        if win._ai_dock.width() >= 400:
+            print("FAIL: AI dock did not start narrow")
+            return 18
+        if not win._ai_panel.scroll.widgetResizable():
+            print("FAIL: AI panel scroll area is not resizable")
+            return 19
+        if (
+            win._ai_panel.scroll.verticalScrollBarPolicy()
+            != Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        ):
+            print("FAIL: AI panel has no as-needed vertical scrollbar")
+            return 20
         if win._ai_panel.fix_list.count() < 1:
             print("FAIL: no safe fix offered")
             return 2

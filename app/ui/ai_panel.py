@@ -9,6 +9,8 @@ from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -16,8 +18,11 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSplitter,
+    QStyle,
     QTextBrowser,
+    QToolButton,
     QVBoxLayout,
     QWidget,
     QApplication,
@@ -25,6 +30,20 @@ from PySide6.QtWidgets import (
 
 from app.ai.knowledge import bundle_label
 from app.ai.types import Diagnosis, FixProposal, KnowledgeBundle
+
+
+class _CompactSplitter(QSplitter):
+    """Splitter that prefers its minimum height.
+
+    Inside the scrollable AI panel the splitter should use the height the
+    dock offers and only make the panel scroll when that height is below its
+    minimum.  The default splitter hint is the sum of both sections' full
+    preferred heights, which would keep a scrollbar visible even on a tall
+    window.
+    """
+
+    def sizeHint(self):  # noqa: N802 - Qt API
+        return self.minimumSizeHint()
 
 
 class AiAssistantPanel(QWidget):
@@ -50,22 +69,52 @@ class AiAssistantPanel(QWidget):
         self._assistant_open = False
         self._last_answer = ""
 
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
         head = QHBoxLayout()
         title = QLabel("AI Assistant")
         title.setStyleSheet("font-weight: bold; font-size: 11pt;")
         head.addWidget(title)
         head.addStretch(1)
-        self.btn_settings = QPushButton("Settings")
-        self.btn_settings.setToolTip(
-            "Choose OpenCode CLI or offline-only mode, model and timeout"
+        self.btn_settings = QToolButton()
+        self.btn_settings.setAutoRaise(True)
+        self.btn_settings.setIcon(
+            self.style().standardIcon(
+                QStyle.StandardPixmap.SP_FileDialogDetailedView
+            )
         )
+        self.btn_settings.setToolTip(
+            "AI settings: OpenCode CLI or offline-only mode, model and timeout"
+        )
+        self.btn_settings.setAccessibleName("AI settings")
         self.btn_settings.clicked.connect(self.settings_requested)
         head.addWidget(self.btn_settings)
-        self.btn_help = QPushButton("Help")
+        self.btn_help = QToolButton()
+        self.btn_help.setAutoRaise(True)
+        self.btn_help.setIcon(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogHelpButton)
+        )
+        self.btn_help.setToolTip("Help for the AI Assistant")
+        self.btn_help.setAccessibleName("AI Assistant help")
         self.btn_help.clicked.connect(self.help_requested)
         head.addWidget(self.btn_help)
-        root.addLayout(head)
+        outer.addLayout(head)
+
+        # The dock is deliberately narrow; keep the header visible and let the
+        # rest of the panel scroll when the window is too short for all rows.
+        self.scroll = QScrollArea(self)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        body = QWidget()
+        body.setMinimumWidth(240)
+        root = QVBoxLayout(body)
+        root.setContentsMargins(0, 4, 4, 0)
+        outer.addWidget(self.scroll, 1)
 
         self.lbl_context = QLabel("")
         self.lbl_context.setWordWrap(True)
@@ -82,24 +131,22 @@ class AiAssistantPanel(QWidget):
         )
         root.addWidget(self.lbl_knowledge)
 
-        preview_row = QHBoxLayout()
         self.btn_sees = QPushButton("What the AI sees…")
         self.btn_sees.setToolTip(
             "Preview the exact redacted prompt before it is sent to the provider"
         )
         self.btn_sees.clicked.connect(self.preview_requested)
-        preview_row.addWidget(self.btn_sees, 1)
+        root.addWidget(self.btn_sees)
         self.btn_sources = QPushButton("Sources…")
         self.btn_sources.setToolTip(
             "Show the local files, line ranges and versions used for the last "
             "knowledge retrieval"
         )
         self.btn_sources.clicked.connect(self.show_sources)
-        preview_row.addWidget(self.btn_sources)
-        root.addLayout(preview_row)
+        root.addWidget(self.btn_sources)
 
         self.btn_create_project = QPushButton(
-            "New project from prompt / datasheet\u2026"
+            "New project from\nprompt / datasheet\u2026"
         )
         self.btn_create_project.setToolTip(
             "Describe a simulation or attach a datasheet/image; OpenCode "
@@ -109,10 +156,12 @@ class AiAssistantPanel(QWidget):
         self.btn_create_project.clicked.connect(self.create_project_requested)
         root.addWidget(self.btn_create_project)
 
-        split = QSplitter(Qt.Orientation.Vertical)
+        split = _CompactSplitter(Qt.Orientation.Vertical)
+        split.setChildrenCollapsible(False)
         root.addWidget(split, 1)
 
-        diag = QGroupBox("Run diagnosis and safe fixes")
+        diag = QGroupBox("Diagnosis + fixes")
+        diag.setMinimumHeight(190)
         dv = QVBoxLayout(diag)
         self.diag_view = QTextBrowser()
         self.diag_view.setOpenExternalLinks(False)
@@ -165,7 +214,8 @@ class AiAssistantPanel(QWidget):
         dv.addLayout(fix_row)
         split.addWidget(diag)
 
-        chat = QGroupBox("Conversation")
+        chat = QGroupBox("Chat")
+        chat.setMinimumHeight(210)
         cv = QVBoxLayout(chat)
         self.chat_view = QTextBrowser()
         self.chat_view.setOpenExternalLinks(False)
@@ -181,7 +231,6 @@ class AiAssistantPanel(QWidget):
         self.input.setFixedHeight(76)
         self.input.installEventFilter(self)
         cv.addWidget(self.input)
-        chat_row = QHBoxLayout()
         self.btn_send = QPushButton("Send")
         self.btn_send.setToolTip("Send the question with the current context")
         self.btn_send.clicked.connect(self._send)
@@ -198,14 +247,12 @@ class AiAssistantPanel(QWidget):
             "Clear the conversation and start a new AI session on the next question"
         )
         self.btn_clear.clicked.connect(self._clear_chat)
-        for button in (
-            self.btn_send,
-            self.btn_stop,
-            self.btn_explain,
-            self.btn_clear,
-        ):
-            chat_row.addWidget(button)
-        chat_row.addStretch(1)
+        chat_row = QGridLayout()
+        chat_row.setContentsMargins(0, 0, 0, 0)
+        chat_row.addWidget(self.btn_send, 0, 0)
+        chat_row.addWidget(self.btn_stop, 0, 1)
+        chat_row.addWidget(self.btn_explain, 1, 0)
+        chat_row.addWidget(self.btn_clear, 1, 1)
         cv.addLayout(chat_row)
         split.addWidget(chat)
         split.setSizes([330, 330])
@@ -219,6 +266,10 @@ class AiAssistantPanel(QWidget):
         status_row.addWidget(self.lbl_status, 1)
         root.addLayout(status_row)
 
+        # Set the widget only after its layout is complete: a scroll area that
+        # receives an empty widget first keeps the later size hint and would
+        # scroll even when everything fits.
+        self.scroll.setWidget(body)
         self._welcome()
         self.set_busy(False)
 

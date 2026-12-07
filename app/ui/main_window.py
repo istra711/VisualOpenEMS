@@ -339,11 +339,23 @@ class MainWindow(QMainWindow):
                 data = base64.b64decode(geo)
                 if self.restoreGeometry(QtCore.QByteArray(data)):
                     self._clamp_to_screen(avail)
+                    self._reset_ai_dock_width()
                     return
             except Exception as e:  # noqa: BLE001
                 print("restore geometry failed:", e)
 
         self._fit_default(avail)
+        self._reset_ai_dock_width()
+
+    def _reset_ai_dock_width(self) -> None:
+        """Keep the AI dock compact even if old geometry restored it wider."""
+        dock = getattr(self, "_ai_dock", None)
+        if dock is None:
+            return
+        try:
+            self.resizeDocks([dock], [320], Qt.Orientation.Horizontal)
+        except Exception:  # noqa: BLE001 - layout hint only
+            pass
 
     def _fit_default(self, avail) -> None:
         """~92% of available space, clamped to screen, centered."""
@@ -1443,9 +1455,9 @@ class MainWindow(QMainWindow):
             | Qt.DockWidgetArea.RightDockWidgetArea
         )
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
-        dock.setMinimumWidth(360)
+        dock.setMinimumWidth(300)
         try:
-            self.resizeDocks([dock], [430], Qt.Orientation.Horizontal)
+            self.resizeDocks([dock], [320], Qt.Orientation.Horizontal)
         except Exception:  # noqa: BLE001 - layout hint only
             pass
         dock.hide()
@@ -11358,7 +11370,7 @@ class MainWindow(QMainWindow):
         dock.show()
         dock.raise_()
         try:
-            self.resizeDocks([dock], [430], Qt.Orientation.Horizontal)
+            self.resizeDocks([dock], [320], Qt.Orientation.Horizontal)
         except Exception:  # noqa: BLE001 - layout hint only
             pass
         panel.raise_()

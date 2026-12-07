@@ -1426,6 +1426,9 @@ Typical workflow
 What it is
   • A right-side dock (AI menu -> AI Assistant, Ctrl+Shift+A) with two parts:
     a deterministic run diagnosis and an optional language-model conversation.
+  • The dock starts narrow (320 px, minimum 300 px) and scrolls vertically when
+    the window is too short for all rows. The header keeps the title plus icon
+    buttons for AI settings and help; hover them for tooltips.
   • The dock is read-only: it can read the project summary, the last run report,
     filtered simulation-log lines, an optional script excerpt and matching
     excerpts from local OpenEMS/CSXCAD documentation. It never writes project

@@ -792,8 +792,10 @@ The detailed help is also available from **Help → Variable Sweep** and
 
 ### 5.9 AI error assistant
 
-The assistant is a right-side dock (**AI → AI Assistant**, `Ctrl+Shift+A`) with
-two layers:
+The assistant is a right-side dock (**AI → AI Assistant**, `Ctrl+Shift+A`).
+The dock starts narrow (320 px, minimum 300 px) and scrolls vertically when the
+window is too short for all rows. The header keeps the title plus icon buttons
+for AI settings and help (hover for tooltips). It works in two layers:
 
 1. **Deterministic diagnosis** — always available, no network. It reads the last
    `RunReport`, the project summary and the relevant log lines. Known patterns
