@@ -40,6 +40,32 @@ _ALLOWED_OPS = {
     "set_nf2ff",
     "set_boundary",
 }
+
+#: Small, unambiguous aliases the model often uses for dataclass fields.  The
+#: exact field names remain canonical; aliases only prevent a near-miss from
+#: rejecting a whole otherwise valid proposal.
+_FIELD_ALIASES: dict[str, dict[str, str]] = {
+    "MeshSpec": {
+        "max_cell": "max_cellsize",
+        "min_cell": "min_cellsize",
+        "refined_cell": "refined_cellsize",
+        "max_cell_size": "max_cellsize",
+        "min_cell_size": "min_cellsize",
+        "refined_cell_size": "refined_cellsize",
+        "cells_per_lambda": "cells_per_wavelength",
+        "cells_per_wave_length": "cells_per_wavelength",
+    },
+    "NF2FFDef": {
+        "theta": "theta_steps",
+        "phi": "phi_steps",
+        "theta_count": "theta_steps",
+        "phi_count": "phi_steps",
+        "theta_points": "theta_steps",
+        "phi_points": "phi_steps",
+        "freqs": "frequencies",
+        "frequency_list": "frequencies",
+    },
+}
 _PRIMITIVE_KINDS = {
     "box",
     "cylinder",
@@ -383,8 +409,10 @@ def _set_dataclass_fields(obj: Any, raw: Any) -> list[str]:
     if not isinstance(raw, dict):
         return ["Operation needs a 'fields' object."]
     allowed = {item.name for item in fields(type(obj))}
+    aliases = _FIELD_ALIASES.get(type(obj).__name__, {})
     errors: list[str] = []
     for key, value in raw.items():
+        key = aliases.get(str(key), key)
         if key not in allowed:
             errors.append(f"Field '{key}' is not allowed on {type(obj).__name__}.")
             continue

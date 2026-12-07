@@ -353,7 +353,9 @@ class ProjectPatchDialog(QDialog):
                 else "VisualopenEMS project edit"
             ),
             model=str(getattr(self.settings, "ai_model", "") or ""),
-            timeout_s=int(getattr(self.settings, "ai_timeout_s", 180) or 180),
+            timeout_s=max(
+                300, int(getattr(self.settings, "ai_timeout_s", 180) or 180)
+            ),
             files=self._source_files(),
             parent=self,
         )
@@ -370,6 +372,41 @@ class ProjectPatchDialog(QDialog):
             if button is not None:
                 button.setEnabled(not busy)
 
+    @staticmethod
+    def _request_error_details(error: str) -> str:
+        """Turn an OpenCode failure into a readable message with next steps."""
+        text = str(error or "").strip() or "OpenCode returned no error detail."
+        lines = [f"AI request failed:\n{text}"]
+        lowered = text.lower()
+        if any(
+            token in lowered
+            for token in ("usage limit", "quota", "rate limit", "free usage")
+        ):
+            lines.append(
+                "\nThe selected OpenCode model has no free quota left. Open "
+                "AI settings and choose a model with quota (for example "
+                "opencode-go/deepseek-v4.1-flash), or connect/subscribe a "
+                "provider. The request was not applied."
+            )
+        elif any(
+            token in lowered
+            for token in ("login", "auth", "sign in", "unauthorized", "api key")
+        ):
+            lines.append(
+                "\nOpenCode is not signed in for this provider. Run "
+                "'opencode auth login' or choose another provider in AI "
+                "settings. The request was not applied."
+            )
+        elif any(
+            token in lowered
+            for token in ("not found", "could not start", "command")
+        ):
+            lines.append(
+                "\nCheck the OpenCode command in AI settings "
+                "(AI -> AI settings...). The request was not applied."
+            )
+        return "\n".join(lines)
+
     def _on_done(self, reply) -> None:
         worker = self._worker
         self._worker = None
@@ -377,7 +414,9 @@ class ProjectPatchDialog(QDialog):
             worker.deleteLater()
         self._set_request_busy(False)
         if getattr(reply, "error", ""):
-            self.lbl_status.setText(f"AI request failed: {reply.error}")
+            self.btn_apply.setEnabled(False)
+            self.lbl_status.setText("AI request failed; see the details below.")
+            self.preview.setPlainText(self._request_error_details(reply.error))
             return
         patch, errors = parse_patch_suggestion(getattr(reply, "text", ""))
         if patch is None and self.create_mode:
@@ -510,7 +549,8 @@ class ProjectPatchDialog(QDialog):
         if worker is not None:
             worker.deleteLater()
         self._set_request_busy(False)
-        self.lbl_status.setText(f"AI request failed: {message}")
+        self.lbl_status.setText("AI request failed; see the details below.")
+        self.preview.setPlainText(self._request_error_details(message))
 
     def _apply(self) -> None:
         if (

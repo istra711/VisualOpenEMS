@@ -95,7 +95,8 @@ build_prompt() -> fixed instructions + citations (app/ai/context.py)
 AiWorker (QThread)                              (app/ai/worker.py)
         │
         ▼
-OpenCodeBackend: opencode run --format json     (app/ai/backend.py)
+OpenCodeBackend: opencode run --format json --agent visualopenems
+                                                     (app/ai/backend.py)
         │  JSONL events: text, step_finish, error
         ▼
 Chat answer (read-only)
@@ -153,7 +154,7 @@ preflight(candidate)                parse JSON patch -> apply on copy
 | `app/ai/fixes.py` | Strict allow-list, type/range validation, deep-copy application, project JSON round-trip, optional in-place commit. |
 | `app/ai/context.py` | Compact project digest, filtered log/script excerpts, redaction and prompt construction with length limits. |
 | `app/ai/knowledge.py` | Qt-free read-only roots, safe text scan, line chunks, BM25-like ranking, version detection and the 120 s index cache. |
-| `app/ai/backend.py` | `AiBackend` interface, `OpenCodeBackend` (`opencode run --format json`), `MockBackend`, JSONL event parsing. |
+| `app/ai/backend.py` | `AiBackend` interface, `OpenCodeBackend` (`opencode run --format json` with the no-tools agent), `MockBackend`, JSONL event parsing. |
 | `app/ai/worker.py` | `AiWorker` (Qt thread) with streaming chunks, done/failed signals and cancellation. |
 | `app/ai/templates.py` | Template registry, parameter schema and pure factories for seven validated designs. |
 | `app/ai/preflight.py` | Structural candidate checks; no mesh build and no solver. |
@@ -280,8 +281,8 @@ login/subscription. VisualopenEMS does not store an API key.
 ### 5.1 Command
 
 ```text
-opencode run --format json --title <title> [--session <id>] [--model <id>] \
-  [--file <datasheet.pdf|image.png>] <prompt>
+opencode run --format json --agent visualopenems --title <title> \
+  [--session <id>] [--model <id>] [--file <datasheet.pdf|image.png>] <prompt>
 ```
 
 The prompt is passed as a single argument. On Windows the npm launcher is a
@@ -296,6 +297,13 @@ real `opencode.exe` next to it:
 If only the shim is available, newlines are flattened as a last resort instead
 of silently losing context.
 
+The working directory contains a small `opencode.json` and a minimal `.git`
+marker. They define the `visualopenems` agent with every tool permission
+denied (`*:* = deny`). OpenCode loads the file as project configuration; the
+global configuration and login are unchanged. This prevents tool/MCP loops
+that otherwise run until the timeout: the model cannot read or write files or
+run shell commands, and only answers the prompt.
+
 ### 5.2 Process environment
 
 - Working directory: a neutral temporary directory
@@ -303,7 +311,8 @@ of silently losing context.
 - `stdin=DEVNULL`, stdout/stderr piped, UTF-8 with replacement.
 - `OPENCODE_DISABLE_AUTOUPDATE=1` and `NO_COLOR=1`.
 - Hidden console window on Windows (`hidden_console_kwargs()`).
-- Timeout timer (default 180 s, configurable 30…1800 s) terminates the process.
+- Timeout timer (default 180 s, configurable 30…1800 s) terminates the process;
+  project generation waits at least 300 s.
 - Cancel terminates the process and returns “Request cancelled.”
 
 ### 5.3 JSONL events
@@ -873,9 +882,11 @@ is the final check before sending.
 
 ### External process caveat
 
-VisualopenEMS instructs the model not to use tools and not to read/write files,
-but OpenCode is a separate program. Its own permissions, configuration and
-sandbox determine what it can technically do. For sensitive environments:
+VisualopenEMS starts OpenCode with a per-request `visualopenems` agent whose
+tool permissions are all denied. The model therefore cannot read or write files
+or run shell commands through OpenCode. OpenCode remains a separate program; its
+own global policies, configuration and sandbox still apply. For sensitive
+environments:
 
 - use offline mode,
 - restrict the OpenCode configuration/permissions,

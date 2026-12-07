@@ -20,6 +20,29 @@ from typing import Callable
 
 from app.winproc import hidden_console_kwargs
 
+#: Agent defined in the per-request OpenCode project config.  All tools are
+#: denied so the model answers with text/JSON instead of trying to read or
+#: write files.  This also avoids long tool loops (the global OpenCode config
+#: may expose MCP servers or shell tools).
+NO_TOOLS_AGENT = "visualopenems"
+_NO_TOOLS_CONFIG = {
+    "$schema": "https://opencode.ai/config.json",
+    "default_agent": NO_TOOLS_AGENT,
+    "share": "disabled",
+    "update": "disable",
+    "snapshots": False,
+    "agents": {
+        NO_TOOLS_AGENT: {
+            "description": "VisualopenEMS JSON assistant without tool access",
+            "mode": "primary",
+            "steps": 2,
+            "permissions": [
+                {"action": "*", "resource": "*", "effect": "deny"}
+            ],
+        }
+    },
+}
+
 
 @dataclass
 class AiReply:
@@ -47,6 +70,7 @@ class AiBackend:
         timeout_s: int = 180,
         cwd: Path | str | None = None,
         files: list[Path] | None = None,
+        agent: str = "",
         on_text: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
     ) -> AiReply:
@@ -135,6 +159,33 @@ class OpenCodeBackend(AiBackend):
             pass
         return {"type": "raw", "text": str(line or "").strip()}
 
+    @staticmethod
+    def _prepare_no_tools_workspace(workdir: Path) -> bool:
+        """Create a minimal project config that denies all OpenCode tools.
+
+        OpenCode only reads a project ``opencode.json`` when the directory
+        looks like a repository; a tiny ``.git`` marker is enough, so no git
+        executable is required.  The global config and login stay untouched.
+        """
+        try:
+            git_dir = workdir / ".git"
+            git_dir.mkdir(parents=True, exist_ok=True)
+            head = git_dir / "HEAD"
+            if not head.exists():
+                head.write_text("ref: refs/heads/main\n", encoding="utf-8")
+            config = git_dir / "config"
+            if not config.exists():
+                config.write_text(
+                    "[core]\n\trepositoryformatversion = 0\n\tbare = false\n",
+                    encoding="utf-8",
+                )
+            (workdir / "opencode.json").write_text(
+                json.dumps(_NO_TOOLS_CONFIG, indent=2), encoding="utf-8"
+            )
+            return True
+        except OSError:
+            return False
+
     def run(
         self,
         prompt: str,
@@ -145,6 +196,7 @@ class OpenCodeBackend(AiBackend):
         timeout_s: int = 180,
         cwd: Path | str | None = None,
         files: list[Path] | None = None,
+        agent: str = "",
         on_text: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
     ) -> AiReply:
@@ -169,7 +221,20 @@ class OpenCodeBackend(AiBackend):
         except OSError:
             workdir = Path(tempfile.gettempdir())
 
-        args = [command, "run", "--format", "json", "--title", str(title or "VisualopenEMS AI")]
+        agent_name = str(agent or "").strip()
+        if not cwd and self._prepare_no_tools_workspace(workdir):
+            agent_name = agent_name or NO_TOOLS_AGENT
+
+        args = [
+            command,
+            "run",
+            "--format",
+            "json",
+            "--title",
+            str(title or "VisualopenEMS AI"),
+        ]
+        if agent_name:
+            args.extend(["--agent", agent_name])
         if session_id:
             args.extend(["--session", str(session_id)])
         if model:

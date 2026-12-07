@@ -100,7 +100,8 @@ build_prompt() -> feste Anweisungen + Zitate    (app/ai/context.py)
 AiWorker (QThread)                              (app/ai/worker.py)
         │
         ▼
-OpenCodeBackend: opencode run --format json     (app/ai/backend.py)
+OpenCodeBackend: opencode run --format json --agent visualopenems
+                                                     (app/ai/backend.py)
         │  JSONL-Events: text, step_finish, error
         ▼
 Chat-Antwort (nur lesend)
@@ -158,7 +159,7 @@ preflight(candidate)                JSON-Patch parsen -> auf Kopie anwenden
 | `app/ai/fixes.py` | Strikte Allow-List, Typ-/Bereichsprüfung, Deep-Copy-Anwendung, Projekt-JSON-Roundtrip, optionales In-Place-Commit. |
 | `app/ai/context.py` | Kompakter Projektdigest, gefilterte Log-/Skriptauszüge, Redaktion und Prompt-Aufbau mit Längenlimits. |
 | `app/ai/knowledge.py` | Qt-freie Read-only-Wurzeln, sicherer Textscan, Zeilen-Chunks, BM25-ähnliches Ranking, Versionserkennung und 120-s-Indexcache. |
-| `app/ai/backend.py` | `AiBackend`-Interface, `OpenCodeBackend` (`opencode run --format json`), `MockBackend`, JSONL-Event-Parsing. |
+| `app/ai/backend.py` | `AiBackend`-Interface, `OpenCodeBackend` (`opencode run --format json` mit No-Tools-Agent), `MockBackend`, JSONL-Event-Parsing. |
 | `app/ai/worker.py` | `AiWorker` (Qt-Thread) mit Streaming-Chunks, Done/Failed-Signalen und Abbruch. |
 | `app/ai/templates.py` | Vorlagenregister, Parameterschema und reine Fabriken für sieben validierte Designs. |
 | `app/ai/preflight.py` | Strukturelle Kandidatenprüfung; kein Mesh-Build und kein Solver. |
@@ -290,8 +291,8 @@ bestehende Anmeldung/Subskription. VisualopenEMS speichert keinen API-Key.
 ### 5.1 Kommando
 
 ```text
-opencode run --format json --title <title> [--session <id>] [--model <id>] \
-  [--file <datasheet.pdf|image.png>] <prompt>
+opencode run --format json --agent visualopenems --title <title> \
+  [--session <id>] [--model <id>] [--file <datasheet.pdf|image.png>] <prompt>
 ```
 
 Der Prompt wird als ein Argument übergeben. Unter Windows ist der npm-Launcher
@@ -306,6 +307,14 @@ echte `opencode.exe` daneben auf:
 Ist nur der Shim verfügbar, werden Zeilenumbrüche als letzter Ausweg
 abgeflacht, statt den Kontext stillschweigend zu verlieren.
 
+Das Arbeitsverzeichnis enthält eine kleine `opencode.json` und einen minimalen
+`.git`-Marker. Darin ist der Agent `visualopenems` definiert, der alle
+Tool-Berechtigungen (`*:* = deny`) verweigert. OpenCode lädt die Datei als
+Projektkonfiguration; die globale Konfiguration und Anmeldung bleiben
+unverändert. So werden Tool-/MCP-Schleifen verhindert, die sonst bis zum
+Timeout laufen: Das Modell kann keine Dateien lesen/schreiben und keine
+Shell-Befehle ausführen, sondern nur den Prompt beantworten.
+
 ### 5.2 Prozessumgebung
 
 - Arbeitsverzeichnis: ein neutrales temporäres Verzeichnis
@@ -313,7 +322,8 @@ abgeflacht, statt den Kontext stillschweigend zu verlieren.
 - `stdin=DEVNULL`, stdout/stderr gepuffert, UTF-8 mit Replacement.
 - `OPENCODE_DISABLE_AUTOUPDATE=1` und `NO_COLOR=1`.
 - Verstecktes Konsolenfenster unter Windows (`hidden_console_kwargs()`).
-- Timeout-Timer (Default 180 s, einstellbar 30…1800 s) beendet den Prozess.
+- Timeout-Timer (Default 180 s, einstellbar 30…1800 s) beendet den Prozess;
+  die Projektgenerierung wartet mindestens 300 s.
 - Cancel beendet den Prozess und liefert „Request cancelled.“
 
 ### 5.3 JSONL-Events
@@ -894,9 +904,11 @@ Senden.
 
 ### Hinweis zum externen Prozess
 
-VisualopenEMS weist das Modell an, keine Tools zu verwenden und keine Dateien zu
-lesen/schreiben. OpenCode ist aber ein separates Programm. Seine eigenen
-Berechtigungen, Konfiguration und Sandbox bestimmen, was technisch möglich ist.
+VisualopenEMS startet OpenCode mit einem pro Anfrage angelegten Agenten
+`visualopenems`, dessen Tool-Berechtigungen alle verweigert sind. Das Modell
+kann darüber keine Dateien lesen/schreiben und keine Shell-Befehle ausführen.
+OpenCode bleibt aber ein separates Programm; seine globalen Richtlinien,
+Konfiguration und Sandbox bestimmen zusätzlich, was technisch möglich ist.
 Für sensible Umgebungen:
 
 - Offline-Modus verwenden,

@@ -80,7 +80,8 @@ class AiSettingsDialog(QDialog):
         self.spn_timeout.setSuffix(" s")
         self.spn_timeout.setValue(max(30, int(settings.ai_timeout_s or 180)))
         self.spn_timeout.setToolTip(
-            "The CLI process is stopped when no answer arrives within this time."
+            "The CLI process is stopped when no answer arrives within this time. "
+            "Project generation waits at least 300 s."
         )
         form.addRow("Timeout", self.spn_timeout)
 

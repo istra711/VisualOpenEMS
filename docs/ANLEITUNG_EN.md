@@ -805,7 +805,8 @@ for AI settings and help (hover for tooltips). It works in two layers:
 2. **OpenCode explanation** — optional. The local `opencode` command reuses the
    existing OpenCode login/subscription; VisualopenEMS stores no API key. The
    prompt is sent only after **Explain last run** or **Send**. OpenCode runs in
-   a neutral temporary directory and is told not to use tools or files.
+   a neutral temporary directory with a per-request `visualopenems` agent that
+   denies every tool, so it cannot read or write files or run shell commands.
 
 **What is sent:** project digest (not the full JSON), the run report, filtered
 log lines, optionally an excerpt of `project_run.py`, and the best-matching
@@ -888,6 +889,10 @@ image**. The dialog has a prompt field and an optional file picker:
 * The patch is applied to a copy and preflighted; the dialog shows the operation
   diff, assumptions and preflight result. **Create project** is enabled only
   without errors. The new project is unsaved; use **File → Save As** afterwards.
+* If OpenCode cannot answer (exhausted free quota, missing login or command),
+  the proposal pane shows the reason and a next step; nothing is applied.
+* A full proposal can take a few minutes; project generation waits at least
+  300 s before it reports a timeout.
 * If the model answers with one of the validated templates instead of a
   free-form patch, the dialog uses the template fallback and shows its summary
   and preflight result.

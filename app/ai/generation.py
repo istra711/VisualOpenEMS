@@ -224,7 +224,9 @@ Allowed operations:
   are box, cylinder, sphere, polygon, wire, curve, stl, lumped.
 - add_material / update_material: fields use MaterialDef names.
 - set_mesh, set_sim, set_nf2ff, set_boundary: fields object; use the existing
-  dataclass field names only.
+  dataclass field names only. Mesh names are preset, start_frequency,
+  stop_frequency, target_frequency, min_cellsize, max_cellsize,
+  refined_cellsize, cells_per_wavelength (not max_cell/min_cell).
 
 Rules:
 - For op "set" use exactly "path" and "value"; never "field", "key" or
@@ -316,8 +318,16 @@ Allowed operations (use the existing dataclass field names):
   in the plane given by axis/coord/length. All dimensions are in mm.
 - add_material / update_material: name, kind (pec, dielectric,
   conducting_sheet, lumped_rlc, ignore), epsilon, permeability, kappa, tand.
-- set_mesh / set_sim / set_nf2ff / set_boundary: a fields object using the
-  dataclass field names.
+- set_mesh: fields preset, drawing_unit, start_frequency, stop_frequency,
+  target_frequency, min_cellsize, max_cellsize, refined_cellsize,
+  min_cellsize_z, cells_per_wavelength, max_grading_ratio, num_lines, dirs.
+  Use the exact names max_cellsize / min_cellsize / refined_cellsize
+  (not max_cell / min_cell) and cells_per_wavelength (not cells_per_lambda).
+- set_sim: end_criteria, max_timesteps, max_time, nf2ff_enabled,
+  field_dumps_enabled, num_threads, antenna_mode, engine, verbose.
+- set_nf2ff: enabled, box_mode, start, stop, center, radius, frequencies,
+  freq_mode, freq_count, theta_steps, phi_steps, fast_mode, fast_grid.
+- set_boundary: xmin, xmax, ymin, ymax, zmin, zmax, pml_size, air_margin.
 
 Geometry and simulation rules:
 - The drawing unit is mm and Z is up unless the description says otherwise.

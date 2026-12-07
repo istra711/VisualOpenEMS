@@ -65,6 +65,13 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 
 ### Changed
 
+- **No-tools OpenCode agent.** Every OpenCode request now runs with a
+  per-request `visualopenems` agent defined in a small `opencode.json` in the
+  neutral temp workspace; all tool permissions are denied. This stops models
+  from entering tool/MCP loops (for example the globally configured
+  SolidCraft MCP server) that previously ran until the timeout and looked like
+  "no answer". The global OpenCode config and login are untouched. AI project
+  generation now waits at least 300 s.
 - **Compact AI Assistant dock.** The dock now opens at 320 px instead of
   430 px (minimum 300 px) and its content is wrapped in a vertical scroll area,
   so diagnosis, fix buttons and chat stay reachable when the window is short.
@@ -78,6 +85,18 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 
 ### Fixed
 
+- **AI project proposals accept common field aliases.** Models often wrote
+  `max_cell`/`min_cell`/`refined_cell` for the mesh or `theta`/`phi` for the
+  NF2FF grid. These unambiguous aliases now map to `max_cellsize`,
+  `min_cellsize`, `refined_cellsize` and `theta_steps`/`phi_steps`; the creation
+  prompt also lists the exact field names. A full 144 MHz dipole proposal now
+  applies and passes preflight.
+- **Visible AI request errors.** When OpenCode cannot answer a prompt/datasheet
+  request, the proposal pane now shows the full reason and a next step instead
+  of only a small status line. Quota errors point to choosing a model with
+  quota (e.g. `opencode-go/deepseek-v4.1-flash`), login errors to
+  `opencode auth login`, and missing-command errors to AI settings. Nothing is
+  applied in any error case.
 - **Mesh Viewer refresh after preset/project load.** If the Mesh Viewer tab was
   already open, loading a preset or an old project cleared the viewer and the
   new geometry only appeared after switching to another tab and back (the

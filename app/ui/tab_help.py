@@ -1444,8 +1444,9 @@ Two modes
     • Uses the locally installed `opencode` command and its existing login /
       subscription. No API key is stored in VisualopenEMS.
     • The prompt is sent only when you click Explain last run or Send.
-    • OpenCode is started in a neutral temporary directory and is instructed
-      not to use tools, read files or modify anything.
+    • OpenCode runs in a neutral temporary directory with a per-request
+      "visualopenems" agent that denies every tool, so it cannot read or write
+      files or run shell commands.
 
 Where the data comes from
   • Project digest: name, unit, frequency range, mesh/solver settings, boundary,
@@ -1575,6 +1576,10 @@ Prompt / datasheet project
     the dialog shows the operation diff, assumptions and preflight result.
   • Create project is enabled only when the preflight has no errors. The project
     is new editor content, not a saved file; use File -> Save As afterwards.
+  • If OpenCode cannot answer (exhausted free quota, missing login or command),
+    the proposal pane shows the reason and a next step; nothing is applied.
+  • A full proposal can take a few minutes; project generation waits at least
+    300 s before it reports a timeout.
   • If the model answers with one of the validated templates instead of a
     free-form patch, the dialog uses the template fallback and shows its summary
     and preflight result.
@@ -1694,6 +1699,7 @@ Data flow (error assistant)
     -> build_prompt() with fixed role/safety instructions and language
     -> app/ai/worker.py: AiWorker (QThread, streaming)
     -> app/ai/backend.py: OpenCodeBackend -> opencode run --format json
+       --agent visualopenems
     -> chat answer (read-only); user may select a FixProposal
     -> app/ai/fixes.py: validate/apply on a copy -> explicit Apply -> snapshot
 
@@ -1735,14 +1741,20 @@ Deterministic diagnosis
   • The LLM is asked to explain this diagnosis, not to replace it.
 
 OpenCode backend
-  • Command: opencode run --format json --title <title> [--session <id>]
-    [--model <id>] <prompt>. The prompt is passed as one argument.
+  • Command: opencode run --format json --agent visualopenems --title <title>
+    [--session <id>] [--model <id>] <prompt>. The prompt is passed as one
+    argument.
+  • A small opencode.json plus a minimal .git marker in the neutral temporary
+    directory defines the visualopenems agent with every tool permission
+    denied. The global OpenCode config and login are not modified. This stops
+    models from entering tool/MCP loops and keeps requests text-only.
   • On Windows the npm .cmd shim is resolved to the real opencode.exe next to
     it, because cmd.exe would mangle multi-line prompts.
   • Uses the existing OpenCode login/subscription; VisualopenEMS stores no
     API key.
   • Runs in a neutral temporary directory with stdin disabled, a hidden
-    console window, UTF-8 streams and a configurable timeout.
+    console window, UTF-8 streams and a configurable timeout. Project
+    generation uses at least 300 s.
   • JSONL events: text -> streamed to the chat; step_finish -> tokens/cost;
     error -> readable failure. Unknown lines are ignored.
   • The returned session ID gives follow-up questions continuity. New/Open

@@ -25,6 +25,7 @@ class AiWorker(QThread):
         timeout_s: int = 180,
         cwd: Path | str | None = None,
         files: list[Path] | None = None,
+        agent: str = "",
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -36,6 +37,7 @@ class AiWorker(QThread):
         self.timeout_s = timeout_s
         self.cwd = cwd
         self.files = list(files or [])
+        self.agent = agent
         self._stop = False
 
     def cancel(self) -> None:
@@ -61,6 +63,7 @@ class AiWorker(QThread):
                 timeout_s=self.timeout_s,
                 cwd=self.cwd,
                 files=self.files,
+                agent=self.agent,
                 on_text=self.chunk.emit,
                 should_stop=self._should_stop,
             )

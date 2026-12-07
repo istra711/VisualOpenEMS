@@ -835,8 +835,9 @@ AI-Einstellungen und Hilfe (Tooltip). Der Assistent arbeitet in zwei Stufen:
 2. **OpenCode-Erklärung** – optional. Der lokale `opencode`-Befehl nutzt die
    vorhandene OpenCode-Anmeldung/Subscription; VisualopenEMS speichert keinen
    API-Key. Der Prompt wird nur nach **Explain last run** oder **Send** gesendet.
-   OpenCode läuft in einem neutralen temporären Ordner und wird angewiesen, keine
-   Tools oder Dateien zu verwenden.
+   OpenCode läuft in einem neutralen temporären Ordner mit einem pro Anfrage
+   angelegten Agenten `visualopenems`, der alle Werkzeuge verweigert; er kann
+   also keine Dateien lesen/schreiben und keine Shell-Befehle ausführen.
 
 **Was gesendet wird:** Projektübersicht (kein vollständiges JSON), der
 RunReport, gefilterte Logzeilen, optional ein Auszug aus `project_run.py` und
@@ -925,6 +926,11 @@ Datenblatt/Bild**. Der Dialog hat ein Prompt-Feld und eine optionale Dateiauswah
   der Dialog zeigt Operations-Diff, Annahmen und Preflight. **Create project**
   ist nur ohne Fehler aktiv. Das neue Projekt ist ungespeichert; danach
   **File → Save As**.
+* Kann OpenCode nicht antworten (aufgebrauchtes Gratis-Kontingent, fehlende
+  Anmeldung oder fehlender Befehl), zeigt der Vorschaubereich den Grund und
+  einen nächsten Schritt; es wird nichts übernommen.
+* Ein vollständiger Vorschlag kann einige Minuten dauern; die Projektgenerierung
+  wartet mindestens 300 s, bevor sie einen Timeout meldet.
 * Antwortet das Modell statt mit einem freien Patch mit einer der validierten
   Vorlagen, nutzt der Dialog den Template-Fallback und zeigt dessen
   Zusammenfassung/Preflight.

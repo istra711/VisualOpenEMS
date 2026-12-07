@@ -96,6 +96,24 @@ def main() -> int:
     assert dlg.btn_apply.isEnabled() and dlg.btn_apply.text() == "Create project"
     print("  prompt -> structured project patch: OK")
 
+    # Backend errors (quota, login, missing command) must be visible in the
+    # preview, not only in the small status label.
+    error_dialog = ProjectPatchDialog(blank, [], settings, None, create_mode=True)
+    error_dialog._on_done(
+        AiReply(
+            error=(
+                "Free usage limit reached. Connect a provider or subscribe to "
+                "OpenCode Go to keep going, or switch models."
+            )
+        )
+    )
+    error_text = error_dialog.preview.toPlainText()
+    assert "AI request failed" in error_text
+    assert "Free usage limit reached" in error_text
+    assert "model with quota" in error_text
+    error_dialog.close()
+    print("  quota error is shown with a next step: OK")
+
     # A model may answer with a validated template instead; accept it as a
     # safer fallback in create mode.
     fallback = ProjectPatchDialog(blank, [], settings, None, create_mode=True)

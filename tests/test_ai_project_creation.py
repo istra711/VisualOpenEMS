@@ -140,6 +140,42 @@ def test_create_set_accepts_field_alias_and_mesh_frequency():
     assert result.mesh.stop_frequency == 150000000.0
 
 
+def test_create_mesh_accepts_common_field_aliases():
+    blank = Project.new_default("blank")
+    patch, errors = parse_patch_suggestion(
+        {
+            "title": "Alias mesh",
+            "operations": [
+                {
+                    "op": "set_mesh",
+                    "fields": {
+                        "max_cell": 5.0,
+                        "min_cell": 0.2,
+                        "refined_cell": 0.1,
+                        "cells_per_lambda": 15.0,
+                    },
+                },
+                {
+                    "op": "set_nf2ff",
+                    "fields": {"enabled": True, "theta": 91, "phi": 181},
+                }
+            ],
+        }
+    )
+    assert patch is not None, errors
+    result, _primitives, apply_errors = apply_project_patch(
+        blank, [], patch, allow_full_set=True
+    )
+    assert not apply_errors, apply_errors
+    assert result.mesh.max_cellsize == 5.0
+    assert result.mesh.min_cellsize == 0.2
+    assert result.mesh.refined_cellsize == 0.1
+    assert result.mesh.cells_per_wavelength == 15.0
+    assert result.nf2ff.enabled
+    assert result.nf2ff.theta_steps == 91
+    assert result.nf2ff.phi_steps == 181
+
+
 def test_set_without_path_names_the_missing_key():
     blank = Project.new_default("blank")
     patch, errors = parse_patch_suggestion(
@@ -168,6 +204,23 @@ def test_preflight_requires_waveguide_dimensions():
     report = preflight(project, [])
     assert not report.ok
     assert any("wg_a" in issue.message for issue in report.errors), report.text()
+
+
+def test_opencode_workspace_defines_no_tools_agent(tmp_path):
+    import json
+
+    from app.ai.backend import NO_TOOLS_AGENT, OpenCodeBackend
+
+    backend = OpenCodeBackend()
+    assert backend._prepare_no_tools_workspace(tmp_path)
+    assert (tmp_path / ".git" / "HEAD").is_file()
+    config = json.loads((tmp_path / "opencode.json").read_text(encoding="utf-8"))
+    assert config["default_agent"] == NO_TOOLS_AGENT
+    agent = config["agents"][NO_TOOLS_AGENT]
+    assert {"action": "*", "resource": "*", "effect": "deny"} in agent[
+        "permissions"
+    ]
+    assert config["snapshots"] is False
 
 
 def test_opencode_backend_passes_attached_file(monkeypatch, tmp_path):
@@ -202,8 +255,12 @@ def test_opencode_backend_passes_attached_file(monkeypatch, tmp_path):
     monkeypatch.setattr(
         OpenCodeBackend, "resolved_command", lambda self: "opencode.exe"
     )
-    reply = OpenCodeBackend().run("prompt", files=[source])
+    reply = OpenCodeBackend().run(
+        "prompt", files=[source], cwd=tmp_path, agent="visualopenems"
+    )
     assert reply.text == "ok"
     args = captured["args"]
     assert "--file" in args
     assert str(source) in args
+    assert "--agent" in args
+    assert "visualopenems" in args
