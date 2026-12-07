@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFrame,
-    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -118,12 +117,12 @@ class AiAssistantPanel(QWidget):
 
         self.lbl_context = QLabel("")
         self.lbl_context.setWordWrap(True)
-        self.lbl_context.setStyleSheet("color: #455a64;")
+        self.lbl_context.setStyleSheet("color: #455a64; font-size: 10pt;")
         root.addWidget(self.lbl_context)
 
         self.lbl_knowledge = QLabel("Local knowledge: not retrieved yet")
         self.lbl_knowledge.setWordWrap(True)
-        self.lbl_knowledge.setStyleSheet("color: #37474f;")
+        self.lbl_knowledge.setStyleSheet("color: #37474f; font-size: 10pt;")
         self.lbl_knowledge.setToolTip(
             "Read-only excerpts from local OpenEMS/CSXCAD sources and "
             "VisualopenEMS documentation. They are retrieved only when you send "
@@ -131,19 +130,21 @@ class AiAssistantPanel(QWidget):
         )
         root.addWidget(self.lbl_knowledge)
 
+        preview_row = QHBoxLayout()
         self.btn_sees = QPushButton("What the AI sees…")
         self.btn_sees.setToolTip(
             "Preview the exact redacted prompt before it is sent to the provider"
         )
         self.btn_sees.clicked.connect(self.preview_requested)
-        root.addWidget(self.btn_sees)
+        preview_row.addWidget(self.btn_sees, 1)
         self.btn_sources = QPushButton("Sources…")
         self.btn_sources.setToolTip(
             "Show the local files, line ranges and versions used for the last "
             "knowledge retrieval"
         )
         self.btn_sources.clicked.connect(self.show_sources)
-        root.addWidget(self.btn_sources)
+        preview_row.addWidget(self.btn_sources)
+        root.addLayout(preview_row)
 
         self.btn_create_project = QPushButton(
             "New project from\nprompt / datasheet\u2026"
@@ -161,13 +162,16 @@ class AiAssistantPanel(QWidget):
         root.addWidget(split, 1)
 
         diag = QGroupBox("Diagnosis + fixes")
-        diag.setMinimumHeight(190)
+        diag.setMinimumHeight(220)
         dv = QVBoxLayout(diag)
         self.diag_view = QTextBrowser()
         self.diag_view.setOpenExternalLinks(False)
         self.diag_view.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
+        text_font = QFont(self.font())
+        text_font.setPointSizeF(10.0)
+        self.diag_view.setFont(text_font)
         self.diag_view.setHtml(
             "<p>Open <b>AI → Explain last run</b> after a simulation, or use "
             "<b>Explain last run</b> below. The deterministic diagnosis works "
@@ -175,6 +179,14 @@ class AiAssistantPanel(QWidget):
         )
         dv.addWidget(self.diag_view, 1)
 
+        self.lbl_no_fixes = QLabel("No validated fixes for this run.")
+        self.lbl_no_fixes.setWordWrap(True)
+        self.lbl_no_fixes.setStyleSheet("color: #607d8b; font-size: 10pt;")
+        dv.addWidget(self.lbl_no_fixes)
+
+        self.fix_section = QWidget()
+        fix_layout = QVBoxLayout(self.fix_section)
+        fix_layout.setContentsMargins(0, 0, 0, 0)
         self.fix_list = QListWidget()
         self.fix_list.setToolTip(
             "Validated parameter changes proposed by the deterministic rules. "
@@ -182,8 +194,8 @@ class AiAssistantPanel(QWidget):
         )
         self.fix_list.setMaximumHeight(98)
         self.fix_list.currentRowChanged.connect(self._on_fix_selected)
-        dv.addWidget(QLabel("Suggested fixes"))
-        dv.addWidget(self.fix_list)
+        fix_layout.addWidget(QLabel("Suggested fixes"))
+        fix_layout.addWidget(self.fix_list)
 
         self.fix_diff = QPlainTextEdit()
         self.fix_diff.setReadOnly(True)
@@ -192,7 +204,7 @@ class AiAssistantPanel(QWidget):
         self.fix_diff.setPlaceholderText(
             "Select a fix to see the exact project-field diff."
         )
-        dv.addWidget(self.fix_diff)
+        fix_layout.addWidget(self.fix_diff)
 
         fix_row = QHBoxLayout()
         self.btn_apply = QPushButton("Apply fix")
@@ -211,26 +223,30 @@ class AiAssistantPanel(QWidget):
         self.btn_undo.clicked.connect(self.undo_requested)
         fix_row.addWidget(self.btn_undo)
         fix_row.addStretch(1)
-        dv.addLayout(fix_row)
+        fix_layout.addLayout(fix_row)
+        dv.addWidget(self.fix_section)
         split.addWidget(diag)
 
         chat = QGroupBox("Chat")
-        chat.setMinimumHeight(210)
+        chat.setMinimumHeight(230)
         cv = QVBoxLayout(chat)
         self.chat_view = QTextBrowser()
         self.chat_view.setOpenExternalLinks(False)
         self.chat_view.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
+        self.chat_view.setFont(text_font)
         cv.addWidget(self.chat_view, 1)
         self.input = QPlainTextEdit()
         self.input.setPlaceholderText(
             "Ask about the current project or the last failed run…  "
             "Ctrl+Enter sends."
         )
+        self.input.setFont(text_font)
         self.input.setFixedHeight(76)
         self.input.installEventFilter(self)
         cv.addWidget(self.input)
+        chat_row = QHBoxLayout()
         self.btn_send = QPushButton("Send")
         self.btn_send.setToolTip("Send the question with the current context")
         self.btn_send.clicked.connect(self._send)
@@ -247,12 +263,14 @@ class AiAssistantPanel(QWidget):
             "Clear the conversation and start a new AI session on the next question"
         )
         self.btn_clear.clicked.connect(self._clear_chat)
-        chat_row = QGridLayout()
-        chat_row.setContentsMargins(0, 0, 0, 0)
-        chat_row.addWidget(self.btn_send, 0, 0)
-        chat_row.addWidget(self.btn_stop, 0, 1)
-        chat_row.addWidget(self.btn_explain, 1, 0)
-        chat_row.addWidget(self.btn_clear, 1, 1)
+        for button in (
+            self.btn_send,
+            self.btn_stop,
+            self.btn_explain,
+            self.btn_clear,
+        ):
+            chat_row.addWidget(button)
+        chat_row.addStretch(1)
         cv.addLayout(chat_row)
         split.addWidget(chat)
         split.setSizes([330, 330])
@@ -260,7 +278,7 @@ class AiAssistantPanel(QWidget):
         self.lbl_backend = QLabel("")
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
-        self.lbl_status.setStyleSheet("color: #5d4037;")
+        self.lbl_status.setStyleSheet("color: #5d4037; font-size: 10pt;")
         status_row = QHBoxLayout()
         status_row.addWidget(self.lbl_backend)
         status_row.addWidget(self.lbl_status, 1)
@@ -272,12 +290,16 @@ class AiAssistantPanel(QWidget):
         self.scroll.setWidget(body)
         self._welcome()
         self.set_busy(False)
+        self.fix_section.setVisible(False)
+        self.lbl_no_fixes.setVisible(True)
 
     # -- public API -------------------------------------------------------
     def set_backend_status(self, text: str, available: bool) -> None:
         self.lbl_backend.setText(text)
         color = "#2e7d32" if available else "#b26a00"
-        self.lbl_backend.setStyleSheet(f"color: {color}; font-weight: bold;")
+        self.lbl_backend.setStyleSheet(
+            f"color: {color}; font-weight: bold; font-size: 10pt;"
+        )
 
     def set_context(self, text: str) -> None:
         self.lbl_context.setText(text)
@@ -334,6 +356,8 @@ class AiAssistantPanel(QWidget):
         self.fix_list.blockSignals(False)
         self.fix_diff.clear()
         self.btn_apply.setEnabled(False)
+        self.fix_section.setVisible(False)
+        self.lbl_no_fixes.setVisible(True)
         self.diag_view.setHtml(
             "<p>Open <b>AI → Explain last run</b> after a simulation, or use "
             "<b>Explain last run</b> below. The deterministic diagnosis works "
@@ -355,6 +379,8 @@ class AiAssistantPanel(QWidget):
             self.fix_list.setCurrentRow(0)
         else:
             self.fix_diff.clear()
+        self.fix_section.setVisible(bool(self._fixes))
+        self.lbl_no_fixes.setVisible(not self._fixes)
         self.btn_apply.setEnabled(bool(self._fixes) and not self._busy)
 
         severity_colors = {

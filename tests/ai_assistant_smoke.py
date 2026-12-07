@@ -33,13 +33,13 @@ def main() -> int:
     from app.ui.ai_panel import AiAssistantPanel
 
     probe = AiAssistantPanel()
-    probe.resize(320, 900)
+    probe.resize(420, 900)
     probe.show()
     app.processEvents()
     if probe.scroll.verticalScrollBar().isVisible():
         print("FAIL: tall AI panel still shows a vertical scrollbar")
         return 21
-    probe.resize(320, 500)
+    probe.resize(420, 500)
     app.processEvents()
     if not probe.scroll.verticalScrollBar().isVisible():
         print("FAIL: short AI panel has no vertical scrollbar")
@@ -107,11 +107,11 @@ def main() -> int:
         if not win._ai_dock.isVisible():
             print("FAIL: AI dock did not open")
             return 1
-        if win._ai_dock.minimumWidth() != 300:
-            print("FAIL: AI dock minimum width is not compact")
+        if win._ai_dock.minimumWidth() != 400:
+            print("FAIL: AI dock minimum width is not readable")
             return 17
-        if win._ai_dock.width() >= 400:
-            print("FAIL: AI dock did not start narrow")
+        if not (400 <= win._ai_dock.width() <= 480):
+            print("FAIL: AI dock did not start at a readable width")
             return 18
         if not win._ai_panel.scroll.widgetResizable():
             print("FAIL: AI panel scroll area is not resizable")

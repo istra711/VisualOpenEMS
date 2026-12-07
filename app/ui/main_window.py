@@ -353,7 +353,7 @@ class MainWindow(QMainWindow):
         if dock is None:
             return
         try:
-            self.resizeDocks([dock], [320], Qt.Orientation.Horizontal)
+            self.resizeDocks([dock], [420], Qt.Orientation.Horizontal)
         except Exception:  # noqa: BLE001 - layout hint only
             pass
 
@@ -1455,9 +1455,9 @@ class MainWindow(QMainWindow):
             | Qt.DockWidgetArea.RightDockWidgetArea
         )
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
-        dock.setMinimumWidth(300)
+        dock.setMinimumWidth(400)
         try:
-            self.resizeDocks([dock], [320], Qt.Orientation.Horizontal)
+            self.resizeDocks([dock], [420], Qt.Orientation.Horizontal)
         except Exception:  # noqa: BLE001 - layout hint only
             pass
         dock.hide()
@@ -11370,7 +11370,7 @@ class MainWindow(QMainWindow):
         dock.show()
         dock.raise_()
         try:
-            self.resizeDocks([dock], [320], Qt.Orientation.Horizontal)
+            self.resizeDocks([dock], [420], Qt.Orientation.Horizontal)
         except Exception:  # noqa: BLE001 - layout hint only
             pass
         panel.raise_()

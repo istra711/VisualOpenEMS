@@ -83,12 +83,13 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
   Preview / Create / Help / Cancel buttons stay visible. The form and review
   splitter prefers its minimum height, so a scrollbar appears only when the
   window is too short.
-- **Compact AI Assistant dock.** The dock now opens at 320 px instead of
-  430 px (minimum 300 px) and its content is wrapped in a vertical scroll area,
-  so diagnosis, fix buttons and chat stay reachable when the window is short.
-  The header keeps the title plus icon buttons for AI settings and help; the
-  create-project button and chat action buttons are laid out for the narrow
-  width.
+- **Readable AI Assistant dock.** The dock now opens at 420 px (minimum
+  400 px) instead of 320/300 px, so labels, diagnosis and chat stay readable.
+  Its content remains in a vertical scroll area for short windows; the header
+  keeps the icon buttons for AI settings and help, the prompt/sources and chat
+  action buttons use one row at the supported width, diagnosis and chat text
+  use 10 pt, and the empty "Suggested fixes" section is hidden until a fix is
+  offered.
 - **Mesh Viewer: Fill removed.** The Fill/1:1 toggle is gone; slices,
   projections and the cell-size view always keep equal x/y scaling, so mesh
   cells stay square and the geometry is not distorted. **Fit** still resets

@@ -822,9 +822,11 @@ Dialogen erreichbar.
 ### 5.9 KI-Fehlerassistent
 
 Der KI-Assistent ist ein rechtes Dock (**AI → AI Assistant**, `Ctrl+Shift+A`).
-Das Dock startet schmal (320 px, Minimum 300 px); reicht die Höhe nicht für alle
+Das Dock startet mit 420 px (Minimum 400 px); reicht die Höhe nicht für alle
 Zeilen, scrollt der Inhalt vertikal. In der Kopfzeile stehen Symbolknöpfe für
-AI-Einstellungen und Hilfe (Tooltip). Der Assistent arbeitet in zwei Stufen:
+AI-Einstellungen und Hilfe (Tooltip). Diagnose und Chat nutzen eine 10-pt-Schrift;
+der leere Bereich „Suggested fixes“ wird ausgeblendet, bis es tatsächlich einen
+Fix gibt. Der Assistent arbeitet in zwei Stufen:
 
 1. **Deterministische Diagnose** – funktioniert immer und ohne Netzwerk. Sie
    liest den `RunReport` des letzten Laufs, die Projektübersicht und die
