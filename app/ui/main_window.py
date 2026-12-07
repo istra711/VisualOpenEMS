@@ -161,6 +161,9 @@ class MainWindow(QMainWindow):
         # background mesh build (worker thread) state
         self._mesh_building = False
         self._mesh_thread = None
+        #: bumped when the project is replaced; a queued result from an older
+        #: build is discarded instead of overwriting the new project's viewer
+        self._mesh_build_generation = 0
         #: MeshTiming report of the last mesh build (Mesh menu -> Mesh Timing)
         self._last_mesh_timing = None
         #: Phase-0 coordinate probe of the last mesh build (read-only)
@@ -5150,6 +5153,7 @@ class MainWindow(QMainWindow):
         self._viewer_geometry_sig = None
         self._mesh_deleted = False
         self._mesh_prefer_recorded = False
+        self._mesh_build_generation += 1
         self._allow_auto_results = False
         self._allow_auto_nf2ff = False
         self._reset_ai_project_state()
@@ -5196,6 +5200,7 @@ class MainWindow(QMainWindow):
         self._viewer_geometry_sig = None
         self._mesh_deleted = False
         self._mesh_prefer_recorded = True
+        self._mesh_build_generation += 1
         self._allow_auto_results = False
         self._allow_auto_nf2ff = False
         self._last_sim_report_text = ""
@@ -5238,6 +5243,7 @@ class MainWindow(QMainWindow):
             self._project_store_obj = None
             self._mesh_sig = None  # different project -> loaded CSX is unknown
             self._mesh_prefer_recorded = True
+            self._mesh_build_generation += 1
             self.project = Project.load(path)
             self._reset_ai_project_state()
             self._reset_status_bar()
@@ -10208,21 +10214,35 @@ class MainWindow(QMainWindow):
         thread = MeshBuildThread(
             self.project, list(self.primitives), self._project_work_dir(), self
         )
+        generation = int(getattr(self, "_mesh_build_generation", 0))
         thread.log.connect(self._log)
-        thread.done.connect(self._on_mesh_built)
-        thread.failed.connect(self._on_mesh_build_failed)
+        thread.done.connect(
+            lambda result, g=generation: self._on_mesh_built(result, g)
+        )
+        thread.failed.connect(
+            lambda message, g=generation: self._on_mesh_build_failed(message, g)
+        )
         self._mesh_thread = thread
         thread.start()
 
-    def _on_mesh_built(self, result) -> None:
+    def _on_mesh_built(self, result, generation: int | None = None) -> None:
         """GUI-thread slot: finish a background mesh build."""
+        stale = (
+            generation is not None
+            and generation != int(getattr(self, "_mesh_build_generation", 0))
+        )
         try:
-            self._finish_mesh_build(result)
-            if str(getattr(self, "_last_run_message", "")).startswith(
-                "Mesh build failed"
-            ):
-                self._last_run_message = ""
-                self._refresh_ai_context()
+            if stale:
+                self._log(
+                    "Mesh build finished for a replaced project — result discarded"
+                )
+            else:
+                self._finish_mesh_build(result)
+                if str(getattr(self, "_last_run_message", "")).startswith(
+                    "Mesh build failed"
+                ):
+                    self._last_run_message = ""
+                    self._refresh_ai_context()
         except Exception as e:  # noqa: BLE001
             self._set_mesh_report(f"ERROR: {e}")
             self._log(f"Mesh build failed: {e}\n{traceback.format_exc()}")
@@ -10230,19 +10250,40 @@ class MainWindow(QMainWindow):
             self._mesh_building = False
             self.btn_build_mesh.setEnabled(True)
             self._mesh_thread = None
+        if stale:
+            self._schedule_mesh_viewer_refresh(
+                prefer_recorded=getattr(self, "_mesh_prefer_recorded", True)
+            )
 
-    def _on_mesh_build_failed(self, message: str) -> None:
+    def _on_mesh_build_failed(
+        self, message: str, generation: int | None = None
+    ) -> None:
         """GUI-thread slot: the background mesh build raised."""
-        self._set_mesh_report(f"ERROR: {message}")
-        self._log(f"Mesh build failed: {message}")
-        self._last_run_report = None
-        self._last_run_work = None
-        self._last_run_log_path = None
-        self._last_run_message = f"Mesh build failed: {message}"
-        self._refresh_ai_context()
-        self._mesh_building = False
-        self.btn_build_mesh.setEnabled(True)
-        self._mesh_thread = None
+        stale = (
+            generation is not None
+            and generation != int(getattr(self, "_mesh_build_generation", 0))
+        )
+        try:
+            if stale:
+                self._log(
+                    "Mesh build failed for a replaced project — result discarded"
+                )
+            else:
+                self._set_mesh_report(f"ERROR: {message}")
+                self._log(f"Mesh build failed: {message}")
+                self._last_run_report = None
+                self._last_run_work = None
+                self._last_run_log_path = None
+                self._last_run_message = f"Mesh build failed: {message}"
+                self._refresh_ai_context()
+        finally:
+            self._mesh_building = False
+            self.btn_build_mesh.setEnabled(True)
+            self._mesh_thread = None
+        if stale:
+            self._schedule_mesh_viewer_refresh(
+                prefer_recorded=getattr(self, "_mesh_prefer_recorded", True)
+            )
 
     def _ensure_patch_primitives(self) -> None:
         """Patch-preset fallback: derive primitives from patch_params if empty."""
