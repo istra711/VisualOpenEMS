@@ -853,6 +853,10 @@ log lines, language, script excerpt, local knowledge, budget, extra folders).
 * GPS L1 patch
 * WR62 waveguide
 
+The dialog starts compact (700 × 600); its content scrolls vertically when
+needed, while the status line and **Preview / Create / Help / Cancel** stay
+visible.
+
 Each template exposes only its relevant parameters (frequency, substrate,
 dimensions, ports). Values are **starting points**, not a guarantee that the
 design meets a target. The geometry is written as normal project primitives and

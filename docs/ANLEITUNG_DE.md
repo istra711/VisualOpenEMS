@@ -888,6 +888,9 @@ Vorlage:
 * GPS-L1-Patch
 * WR62-Wellenleiter
 
+Der Dialog startet kompakt (700 × 600); sein Inhalt scrollt bei Bedarf vertikal,
+während Statuszeile und **Preview / Create / Help / Cancel** sichtbar bleiben.
+
 Jede Vorlage zeigt nur ihre relevanten Parameter (Frequenz, Substrat, Maße,
 Ports). Die Werte sind **Startwerte**, keine Garantie für das Ziel. Die
 Geometrie wird als normale Projekt-Primitives angelegt und ist danach wie

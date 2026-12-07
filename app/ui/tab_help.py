@@ -1587,6 +1587,9 @@ Prompt / datasheet project
     text and the attached file name) before sending it.
 
 Templates (Generate project)
+  • The dialog starts compact (700x600); the template form and review scroll
+    vertically when needed, while the status line and Preview / Create / Help /
+    Cancel buttons stay visible.
   • Probe-fed patch, Yagi-Uda, microstrip notch filter, open-stub band-pass,
     hairpin band-pass, GPS L1 CP patch, WR62 waveguide.
   • Each template exposes only a small set of parameters (frequency, substrate,

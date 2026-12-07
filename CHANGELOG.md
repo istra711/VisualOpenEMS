@@ -72,6 +72,12 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
   SolidCraft MCP server) that previously ran until the timeout and looked like
   "no answer". The global OpenCode config and login are untouched. AI project
   generation now waits at least 300 s.
+- **Compact Generate project dialog.** The template generator now opens at
+  700x600 instead of 820x760. Its content (description, template form and
+  review) scrolls vertically when needed, while the status line and the
+  Preview / Create / Help / Cancel buttons stay visible. The form and review
+  splitter prefers its minimum height, so a scrollbar appears only when the
+  window is too short.
 - **Compact AI Assistant dock.** The dock now opens at 320 px instead of
   430 px (minimum 300 px) and its content is wrapped in a vertical scroll area,
   so diagnosis, fix buttons and chat stay reachable when the window is short.

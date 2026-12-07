@@ -32,12 +32,12 @@ from app.ai.knowledge import bundle_label
 from app.ai.types import Diagnosis, FixProposal, KnowledgeBundle
 
 
-class _CompactSplitter(QSplitter):
+class CompactSplitter(QSplitter):
     """Splitter that prefers its minimum height.
 
-    Inside the scrollable AI panel the splitter should use the height the
-    dock offers and only make the panel scroll when that height is below its
-    minimum.  The default splitter hint is the sum of both sections' full
+    Inside a scrollable panel or dialog the splitter should use the height the
+    window offers and only make the container scroll when that height is below
+    its minimum.  The default splitter hint is the sum of both sections' full
     preferred heights, which would keep a scrollbar visible even on a tall
     window.
     """
@@ -156,7 +156,7 @@ class AiAssistantPanel(QWidget):
         self.btn_create_project.clicked.connect(self.create_project_requested)
         root.addWidget(self.btn_create_project)
 
-        split = _CompactSplitter(Qt.Orientation.Vertical)
+        split = CompactSplitter(Qt.Orientation.Vertical)
         split.setChildrenCollapsible(False)
         root.addWidget(split, 1)
 

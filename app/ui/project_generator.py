@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDoubleSpinBox,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -15,8 +16,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
-    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -30,7 +31,7 @@ from app.ai.preflight import PreflightReport, preflight
 from app.ai.templates import GeneratedProject, ProjectTemplate, templates
 from app.ai.worker import AiWorker
 from app.settings import AppSettings
-from app.ui.ai_panel import show_prompt_dialog
+from app.ui.ai_panel import CompactSplitter, show_prompt_dialog
 from app.ui.tab_help import show_tab_help
 
 
@@ -53,8 +54,21 @@ class ProjectGeneratorDialog(QDialog):
         self.preflight_report: PreflightReport | None = None
 
         self.setWindowTitle("Generate project")
-        self.resize(820, 760)
-        root = QVBoxLayout(self)
+        self.resize(700, 600)
+        outer = QVBoxLayout(self)
+        self.scroll = QScrollArea(self)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        body = QWidget()
+        root = QVBoxLayout(body)
+        root.setContentsMargins(0, 0, 4, 0)
+        outer.addWidget(self.scroll, 1)
 
         intro = QLabel(
             "Build a new project from a validated template, optionally ask "
@@ -117,11 +131,14 @@ class ProjectGeneratorDialog(QDialog):
         root.addWidget(units_note)
 
         self.grp_params = QGroupBox("Template parameters")
+        self.grp_params.setMinimumHeight(220)
         self.form = QFormLayout(self.grp_params)
 
-        split = QSplitter(Qt.Orientation.Vertical)
+        split = CompactSplitter(Qt.Orientation.Vertical)
+        split.setChildrenCollapsible(False)
         split.addWidget(self.grp_params)
         preview_box = QGroupBox("Review")
+        preview_box.setMinimumHeight(180)
         pv = QVBoxLayout(preview_box)
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
@@ -137,7 +154,7 @@ class ProjectGeneratorDialog(QDialog):
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
         self.lbl_status.setStyleSheet("color: #5d4037;")
-        root.addWidget(self.lbl_status)
+        outer.addWidget(self.lbl_status)
 
         row = QHBoxLayout()
         self.btn_preview = QPushButton("Preview / preflight")
@@ -157,9 +174,13 @@ class ProjectGeneratorDialog(QDialog):
         self.btn_cancel = QPushButton("Cancel")
         self.btn_cancel.clicked.connect(self.reject)
         row.addWidget(self.btn_cancel)
-        root.addLayout(row)
+        outer.addLayout(row)
 
+        # Populate the form before handing the body to the scroll area, then
+        # let the dialog scroll when the template needs more height than the
+        # compact default size.
         self._on_template_changed()
+        self.scroll.setWidget(body)
 
     # ------------------------------------------------------------------ UI
     def _current_template(self) -> ProjectTemplate:
