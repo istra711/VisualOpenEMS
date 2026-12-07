@@ -130,6 +130,7 @@ hiddenimports = [
     "app.ai.backend",
     "app.ai.context",
     "app.ai.diagnosis",
+    "app.ai.documents",
     "app.ai.fixes",
     "app.ai.generation",
     "app.ai.knowledge",
@@ -143,6 +144,11 @@ hiddenimports = [
     "app.ui.project_generator",
     "app.ui.project_patch_dialog",
     "app.ui.project_template_dialogs",
+    "fitz",
+    "pymupdf",
+    "pymupdf._mupdf",
+    "pymupdf._extra",
+    "pypdf",
 ]
 binaries += collect_dynamic_libs("CSXCAD")
 binaries += collect_dynamic_libs("openEMS")
@@ -156,6 +162,12 @@ hiddenimports += collect_submodules("gerbonara")
 # MP4 export uses the system FFmpeg: keep the imageio-ffmpeg Python module but
 # not its packaged binary (see DROP and app.paths.find_system_ffmpeg).
 hiddenimports += collect_submodules("imageio_ffmpeg")
+# AI project creation reads PDF datasheets locally. PyMuPDF is a compiled
+# package (mupdfcpp64.dll + _mupdf.pyd) without a PyInstaller hook, and pypdf
+# is the pure-Python fallback.
+hiddenimports += collect_submodules("pymupdf")
+hiddenimports += collect_submodules("pypdf")
+binaries += collect_dynamic_libs("pymupdf")
 
 a = Analysis(
     [r"{ROOT / 'main.py'}"],
