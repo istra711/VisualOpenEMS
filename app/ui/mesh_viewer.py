@@ -605,9 +605,6 @@ class MeshGeometryViewer(QWidget):
         self._port_marker: tuple[str, float, float] | None = None
         #: fit the next CSX instead of restoring an older zoom (project change)
         self._fit_next = False
-        #: Fill uses the whole plot box (default, like the S-param viewer);
-        #: 1:1 keeps x/y equal so mesh cells stay square.
-        self._equal_aspect = False
         self._build_ui()
 
     # ------------------------------------------------------------------ UI
@@ -690,14 +687,6 @@ class MeshGeometryViewer(QWidget):
             "Hide the log panel and give the Mesh Viewer the full window\n"
             "height. Click Restore (or leave the tab) to bring it back."
         )
-        self.btn_aspect = QPushButton("Fill")
-        self.btn_aspect.setCheckable(True)
-        self.btn_aspect.setChecked(False)
-        self.btn_aspect.setToolTip(
-            "Fill: stretch the slice over the full plot area (default, like the\n"
-            "S-parameter viewer). 1:1: keep equal x/y scaling so mesh cells\n"
-            "stay square."
-        )
         self.btn_popout = QPushButton("Pop-out…")
         self.btn_popout.setToolTip(
             "Show the mesh viewer in a large (maximized) window."
@@ -717,7 +706,6 @@ class MeshGeometryViewer(QWidget):
             bar.addWidget(w)
         bar.addStretch(1)
         bar.addWidget(self.btn_fit)
-        bar.addWidget(self.btn_aspect)
         bar.addWidget(self.btn_maximize)
         bar.addWidget(self.btn_popout)
         self.lbl_project = QLabel("Project: Untitled")
@@ -807,7 +795,6 @@ class MeshGeometryViewer(QWidget):
         self.chk_ports.toggled.connect(self._redraw)
         self.chk_nf2ff.toggled.connect(self._redraw)
         self.btn_fit.clicked.connect(self.home_view)
-        self.btn_aspect.toggled.connect(self._set_equal_aspect)
         self.btn_maximize.clicked.connect(self._on_toggle_maximize)
         self.btn_appcsxcad.clicked.connect(self._on_open_appcsxcad)
         self.btn_export_xml.clicked.connect(self._on_export_xml)
@@ -2260,15 +2247,6 @@ class MeshGeometryViewer(QWidget):
                 self._slider_mods = mods
                 self._update_plane_info()
         return super().eventFilter(obj, event)
-
-    def _set_equal_aspect(self, on: bool) -> None:
-        """Toggle square mesh cells (1:1) vs. stretching to fill the plot."""
-        self._equal_aspect = bool(on)
-        self.btn_aspect.setText("1:1" if on else "Fill")
-        # Re-fit so the chosen aspect uses the whole plot box: keeping the old
-        # equal-aspect x margins would leave the mesh small even in Fill mode.
-        self.home_view()
-        self.sync_canvas()
 
     def _on_toggle_maximize(self) -> None:
         """Ask the main window to hide/show the log panel for a taller plot."""
@@ -4934,9 +4912,9 @@ class MeshGeometryViewer(QWidget):
             f"{view} slice @ {normal}={plane:.4g} mm{note}{sel}",
             color="red" if outside else "black",
         )
-        ax.set_aspect(
-            "equal" if self._equal_aspect else "auto", adjustable="datalim"
-        )
+        # Mesh cells must stay square (1:1) - stretching would misrepresent
+        # the physical geometry.
+        ax.set_aspect("equal", adjustable="datalim")
         ax.grid(True, alpha=0.25)
         # unique legend entries
         handles, labels = ax.get_legend_handles_labels()
@@ -5090,9 +5068,7 @@ class MeshGeometryViewer(QWidget):
             ax.set_xlabel("xyz"[ia] + " [mm]")
             ax.set_ylabel("xyz"[ib] + " [mm]")
             ax.set_title(f"{name} projection")
-            ax.set_aspect(
-                "equal" if self._equal_aspect else "auto", adjustable="datalim"
-            )
+            ax.set_aspect("equal", adjustable="datalim")
             ax.grid(True, alpha=0.25)
 
         # 4th subplot: mesh stats text

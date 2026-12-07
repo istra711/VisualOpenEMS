@@ -1028,16 +1028,10 @@ def main() -> int:
         assert not viewer.btn_popout.isHidden(), "Pop-out button must stay visible"
         assert not viewer.btn_fit.isHidden(), "Fit button must stay visible"
         assert not viewer.btn_maximize.isHidden(), "Maximize button must stay visible"
-        assert not viewer.btn_aspect.isHidden(), "1:1/Fill button must stay visible"
-        assert viewer.btn_aspect.text() == "Fill"
-        assert viewer.fig_slice.axes[0].get_aspect() == "auto"
-        viewer.btn_aspect.click()
-        assert viewer.btn_aspect.text() == "1:1"
+        assert not hasattr(viewer, "btn_aspect"), "Fill/1:1 toggle must be gone"
+        # Mesh cells stay square so the slice is not distorted.
         assert viewer.fig_slice.axes[0].get_aspect() == 1.0
-        viewer.btn_aspect.click()
-        assert viewer.btn_aspect.text() == "Fill"
-        assert viewer.fig_slice.axes[0].get_aspect() == "auto"
-        print("  view controls in the menu; Fit/Fill-1:1/Maximize/Pop-out: OK")
+        print("  view controls in the menu; Fit/Maximize/Pop-out, square cells: OK")
 
         # no mesh lines outside the domain
         _dr = viewer._domain_range("z")

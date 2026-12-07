@@ -25,6 +25,13 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
   **Timestamps** are compact check boxes too, and a new **Word wrap** check box
   wraps long lines at the panel width; the wrap setting is remembered.
 
+### Changed
+
+- **Mesh Viewer: Fill removed.** The Fill/1:1 toggle is gone; slices,
+  projections and the cell-size view always keep equal x/y scaling, so mesh
+  cells stay square and the geometry is not distorted. **Fit** still resets
+  zoom/pan.
+
 ### Fixed
 
 - **False "end criteria not met" warning.** openEMS 0.37 prints
