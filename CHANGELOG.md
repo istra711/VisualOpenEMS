@@ -72,6 +72,11 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
   SolidCraft MCP server) that previously ran until the timeout and looked like
   "no answer". The global OpenCode config and login are untouched. AI project
   generation now waits at least 300 s.
+- **Compact prompt/datasheet dialog.** **Create project from prompt /
+  datasheet** now opens at 760x640 (edit mode 720x600) instead of 900x820.
+  Its input and result area scroll vertically when needed, while the status
+  line and the fixed action rows (Generate proposal / What AI sees / Create,
+  plus Help / AI settings / Cancel) stay visible.
 - **Compact Generate project dialog.** The template generator now opens at
   700x600 instead of 820x760. Its content (description, template form and
   review) scrolls vertically when needed, while the status line and the

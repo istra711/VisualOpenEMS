@@ -879,6 +879,10 @@ yourself. Offline mode keeps the manual template form.
 dock) creates a **complete project from a description and/or a datasheet or
 image**. The dialog has a prompt field and an optional file picker:
 
+The dialog starts compact (760 × 640; edit mode 720 × 600). The input and
+result area scroll vertically when needed; the status line and action buttons
+stay visible.
+
 * **Prompt:** e.g. "2.45 GHz probe-fed patch on FR4, 1.6 mm, 50 ohm, S11 below
   −10 dB from 2.4–2.5 GHz". OpenCode returns a structured project patch with
   materials, primitives, ports, mesh, boundary and solver settings.

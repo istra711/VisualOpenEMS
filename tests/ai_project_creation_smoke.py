@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app.ai.backend import AiBackend, AiReply, MockBackend  # noqa: E402
@@ -81,6 +82,30 @@ def main() -> int:
     blank = Project.new_default("blank")
 
     dlg = ProjectPatchDialog(blank, [], settings, None, create_mode=True)
+    dlg.show()
+    app.processEvents()
+    if dlg.width() > 760:
+        print("FAIL: create dialog did not start compact")
+        return 24
+    if not dlg.scroll.widgetResizable():
+        print("FAIL: create dialog scroll area is not resizable")
+        return 25
+    if (
+        dlg.scroll.verticalScrollBarPolicy()
+        != Qt.ScrollBarPolicy.ScrollBarAsNeeded
+    ):
+        print("FAIL: create dialog has no as-needed scrollbar")
+        return 26
+    if dlg.scroll.widget().isAncestorOf(dlg.btn_apply):
+        print("FAIL: Create project button is inside the scroll area")
+        return 27
+    dlg.resize(760, 420)
+    app.processEvents()
+    if not dlg.scroll.verticalScrollBar().isVisible():
+        print("FAIL: short create dialog has no vertical scrollbar")
+        return 28
+    dlg.resize(760, 640)
+    app.processEvents()
     dlg._backend = lambda: MockBackend(json.dumps(_payload()))
     dlg.edt_instruction.setPlainText("2.45 GHz patch antenna on FR4")
     dlg._on_ask()

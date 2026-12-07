@@ -914,6 +914,10 @@ Formular verfügbar.
 erzeugt ein **komplettes Projekt aus einer Beschreibung und/oder einem
 Datenblatt/Bild**. Der Dialog hat ein Prompt-Feld und eine optionale Dateiauswahl:
 
+Der Dialog startet kompakt (760 × 640; Editiermodus 720 × 600). Eingabe- und
+Ergebnisbereich scrollen bei Bedarf vertikal; Statuszeile und Aktionsknöpfe
+bleiben sichtbar.
+
 * **Prompt:** z. B. „2,45-GHz-Patch auf FR4, 1,6 mm, 50 Ohm, S11 unter −10 dB
   von 2,4–2,5 GHz“. OpenCode liefert einen strukturierten Projekt-Patch mit
   Materialien, Primitives, Ports, Mesh-, Boundary- und Solver-Einstellungen.

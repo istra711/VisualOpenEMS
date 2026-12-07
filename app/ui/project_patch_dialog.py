@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -14,6 +16,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -65,8 +68,24 @@ class ProjectPatchDialog(QDialog):
             if self.create_mode
             else "Edit project with AI"
         )
-        self.resize(900 if self.create_mode else 860, 820 if self.create_mode else 720)
-        root = QVBoxLayout(self)
+        self.resize(
+            760 if self.create_mode else 720,
+            640 if self.create_mode else 600,
+        )
+        outer = QVBoxLayout(self)
+        self.scroll = QScrollArea(self)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        body = QWidget()
+        root = QVBoxLayout(body)
+        root.setContentsMargins(0, 0, 4, 0)
+        outer.addWidget(self.scroll, 1)
         intro = QLabel(
             (
                 "Describe the simulation in words and/or choose a datasheet or "
@@ -166,29 +185,37 @@ class ProjectPatchDialog(QDialog):
         self.btn_apply.setEnabled(False)
         self.btn_apply.clicked.connect(self._apply)
         row.addWidget(self.btn_apply)
+        row.addStretch(1)
+
+        secondary_row = QHBoxLayout()
         self.btn_help = QPushButton("Help")
         self.btn_help.clicked.connect(lambda: show_tab_help(self, "AI Project Generation"))
-        row.addWidget(self.btn_help)
+        secondary_row.addWidget(self.btn_help)
         self.btn_ai_settings = QPushButton("AI settings")
         self.btn_ai_settings.clicked.connect(self._on_ai_settings)
-        row.addWidget(self.btn_ai_settings)
-        row.addStretch(1)
+        secondary_row.addWidget(self.btn_ai_settings)
+        secondary_row.addStretch(1)
         self.btn_cancel = QPushButton("Cancel")
         self.btn_cancel.clicked.connect(self.reject)
-        row.addWidget(self.btn_cancel)
-        root.addLayout(row)
+        secondary_row.addWidget(self.btn_cancel)
 
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
         self.lbl_status.setStyleSheet("color: #5d4037;")
-        root.addWidget(self.lbl_status)
 
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
+        self.preview.setMinimumHeight(200)
         self.preview.setPlaceholderText(
             "The proposed diff, assumptions and preflight result appear here."
         )
         root.addWidget(self.preview, 1)
+
+        # Keep status and actions visible; the input and result area scroll.
+        outer.addWidget(self.lbl_status)
+        outer.addLayout(row)
+        outer.addLayout(secondary_row)
+        self.scroll.setWidget(body)
 
     def _backend(self) -> OpenCodeBackend | None:
         if str(getattr(self.settings, "ai_provider", "opencode") or "offline") == "offline":

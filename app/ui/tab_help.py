@@ -1561,6 +1561,9 @@ Prompt / datasheet project
   • AI -> Generate from prompt / datasheet... (also the button in the AI
     Assistant dock) opens one dialog with a prompt field and an optional
     datasheet/image picker.
+  • The dialog starts compact (760x640; edit mode 720x600). The input and
+    result area scroll vertically when needed; the status line and the action
+    buttons stay fixed.
   • Prompt: describe the simulation in words, e.g. "2.45 GHz probe-fed patch on
     FR4, 1.6 mm, 50 ohm, S11 below -10 dB around 2.4-2.5 GHz". The AI returns a
     complete structured project patch: materials, primitives, ports, mesh,
