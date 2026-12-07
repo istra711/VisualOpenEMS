@@ -15,8 +15,8 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 
 ### Added
 
-- **Log category switches.** The simulator-log toolbar now has **Errors**,
-  **Warnings**, **Status** and **Simulation** switches, so routine openEMS
+- **Log category filters.** The simulator-log toolbar now has **Errors**,
+  **Warnings**, **Status** and **Simulation** check boxes, so routine openEMS
   output (timestep progress, operator/mesh setup dumps) can be hidden while
   errors, warnings and result/status messages stay visible. Every line remains
   in the background buffer, the counter shows `visible / total`, the choice is

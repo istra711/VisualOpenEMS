@@ -118,7 +118,7 @@ die leere Fläche darunter oder über `View` → **Project / Geometry Panel**
 Das **Log-Panel** (unterhalb der Tabs, ein-/ausblendbar mit **Ctrl+L**) hat drei
 Tabs: **Log** (openEMS-/App-Log), **Mesh Report** (der Mesh-Check-Report,
 einzige Quelle nach Build) und **Mesh Viewer Scene Info** (Szene-Infos des
-Mesh-Viewers). In der Knopfzeile filtern die Schalter **Errors**, **Warnings**,
+Mesh-Viewers). In der Knopfzeile filtern die Checkboxen **Errors**, **Warnings**,
 **Status** und **Simulation** die Ansicht: Fehler, Warnungen,
 Status-/Ergebnismeldungen und die normale openEMS-Ausgabe (Timestep-Fortschritt,
 Setup-Dumps). Alle Zeilen bleiben im Hintergrund erhalten, der Zähler zeigt

@@ -1039,10 +1039,9 @@ class MainWindow(QMainWindow):
         self._log_total_lines = 0
         log_bar.addSpacing(12)
         log_bar.addWidget(QLabel("Show:"))
-        self.log_filter_buttons: dict[str, QPushButton] = {}
+        self.log_filter_buttons: dict[str, QCheckBox] = {}
         for key, label, tip in LOG_CATEGORIES:
-            btn = QPushButton(label)
-            btn.setCheckable(True)
+            btn = QCheckBox(label)
             btn.setChecked(self._log_filters[key])
             btn.setToolTip(tip)
             btn.toggled.connect(

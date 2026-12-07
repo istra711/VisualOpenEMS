@@ -118,7 +118,7 @@ The **log panel** (below the tabs, toggled with **Ctrl+L**) has three
 tabs: **Log** (openEMS/app log), **Mesh Report** (the mesh-check report,
 single source after a build) and **Mesh Viewer Scene Info** (the mesh viewer's
 scene information). In the log's button row the **Errors**, **Warnings**,
-**Status** and **Simulation** switches filter the view: errors, warnings,
+**Status** and **Simulation** check boxes filter the view: errors, warnings,
 status/result messages and routine openEMS output (timestep progress, setup
 dumps). Every line stays in the buffer, the counter shows `visible / total`,
 and the selection is remembered. **Clear** empties the buffer, **Save log…**
