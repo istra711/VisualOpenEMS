@@ -43,6 +43,7 @@ class RepairDialog(QDialog):
         unit: str = "mm",
         preview_fn: Callable[[float], tuple[str, bool]],
         note: str = "",
+        help_topic: str = "Mesh Repair",
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
@@ -79,7 +80,7 @@ class RepairDialog(QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         self.buttons.helpRequested.connect(
-            lambda: show_tab_help(self, "Mesh Repair")
+            lambda: show_tab_help(self, help_topic)
         )
         root.addWidget(self.buttons)
         self.spn_floor.valueChanged.connect(self._refresh)
