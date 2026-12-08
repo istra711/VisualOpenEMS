@@ -22,7 +22,8 @@ vtk>=9.2
 imageio>=2.31
 imageio-ffmpeg>=0.4  # MP4 only; GIF uses Pillow
 Pillow>=9.0
-# AI project generation: local PDF datasheet text extraction (PyMuPDF, pypdf fallback)
+# Optional AI add-on: local PDF datasheet text extraction (PyMuPDF, pypdf
+# fallback). The base EXE does not bundle these; build_ai_addon.py vendors them.
 PyMuPDF>=1.23
 pypdf>=3.0
 # openEMS / CSXCAD for the GUI bundle/preview (Python 3.11) come from local wheels:

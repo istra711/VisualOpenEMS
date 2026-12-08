@@ -11,6 +11,25 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [Unreleased]
+
+### Added
+
+- **Optional AI add-on.** The base executable is now AI-free: no OpenCode
+  backend, no AI dock/dialogs and no PyMuPDF/pypdf. AI features are installed
+  separately from `VisualopenEMS_AI_v<version>.zip` via **AI → Install AI
+  add-on…** and stored in `plugins/ai` next to the EXE. The add-on is
+  version-checked and can be removed by deleting that folder. The base
+  application starts without network access or AI code; the deterministic
+  error assistant is part of the add-on.
+- **AI add-on help** and installation/removal notes, including checksum
+  verification and the in-process security boundary.
+
+### Changed
+
+- AI is disabled by default (`ai_provider = offline`) and only the add-on
+  enables OpenCode, local knowledge retrieval and project generation.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

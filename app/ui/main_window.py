@@ -56,6 +56,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.freecad_io.importer import load_geometry_file, overall_bounds
+from app.addons import activate_ai_addon, find_ai_addon, install_ai_addon_zip
 from app.log_filter import CATEGORIES as LOG_CATEGORIES, classify_message
 from app.models.project import GeomAssignment, PortDef, Project
 from app.models.port_width import (
@@ -183,6 +184,9 @@ class MainWindow(QMainWindow):
         self._ai_undo: tuple[Project, list[dict]] | None = None
         self._ai_panel = None
         self._ai_dock = None
+        self._ai_addon_available = False
+        self._ai_addon_info = None
+        self._ai_addon_error = ""
         #: Transactional run workflow: the current run is written here until
         #: the user explicitly commits or discards it.  Committed runs live in
         #: <project>/runs/<id>/ and are never modified in place.
@@ -1443,8 +1447,31 @@ class MainWindow(QMainWindow):
     # ----------------------------------------------------------------- menu
     # ----------------------------------------------------------------- AI
     def _build_ai_dock(self) -> None:
-        """Create the right-side AI assistant (hidden until requested)."""
-        from app.ui.ai_panel import AiAssistantPanel
+        """Create the optional right-side AI assistant (hidden until requested)."""
+        status = find_ai_addon()
+        self._ai_addon_info = status.info
+        self._ai_addon_error = status.error
+        if status.info is None:
+            self._ai_addon_available = False
+            self._ai_panel = None
+            self._ai_dock = None
+            return
+        active, error = activate_ai_addon(status.info)
+        if not active:
+            self._ai_addon_available = False
+            self._ai_addon_error = error
+            self._ai_panel = None
+            self._ai_dock = None
+            return
+        try:
+            from app.ui.ai_panel import AiAssistantPanel
+        except Exception as exc:  # noqa: BLE001 - optional add-on must not break base
+            self._ai_addon_available = False
+            self._ai_addon_error = f"could not load AI add-on: {exc}"
+            self._ai_panel = None
+            self._ai_dock = None
+            return
+        self._ai_addon_available = True
 
         self._ai_panel = AiAssistantPanel(self)
         dock = QDockWidget("AI Assistant", self)
@@ -1481,7 +1508,7 @@ class MainWindow(QMainWindow):
         panel = getattr(self, "_ai_panel", None)
         if panel is None:
             return
-        provider = str(getattr(self.settings, "ai_provider", "opencode") or "offline")
+        provider = str(getattr(self.settings, "ai_provider", "offline") or "offline")
         if provider == "offline":
             panel.set_backend_status("Offline", True)
             panel.set_status(
@@ -2150,91 +2177,119 @@ class MainWindow(QMainWindow):
         )
 
         amenu = bar.addMenu("&AI")
-        self.act_ai_show = self._ai_dock.toggleViewAction()
-        self.act_ai_show.setText("AI Assistant")
-        self.act_ai_show.setShortcut(QKeySequence("Ctrl+Shift+A"))
-        self.act_ai_show.setToolTip(
-            "Open the error assistant: deterministic diagnosis, safe fixes and "
-            "optional OpenCode explanation"
-        )
-        amenu.addAction(self.act_ai_show)
-        add_action(
-            amenu,
-            "Explain last run\u2026",
-            slot=self._on_ai_explain_last_run,
-            tip="Diagnose the last run, offer validated fixes and ask OpenCode to "
-            "explain the evidence",
-        )
-        add_action(
-            amenu,
-            "Generate project\u2026",
-            slot=self._on_ai_generate_project,
-            tip="Choose a template, optionally let OpenCode fill its parameters, "
-            "then review the preflight before creating a new project",
-        )
-        add_action(
-            amenu,
-            "Generate from prompt / datasheet\u2026",
-            slot=self._on_ai_create_from_source,
-            tip="Describe the simulation or attach a datasheet/image; OpenCode "
-            "proposes a complete structured project, which is preflighted and "
-            "shown for review before it replaces the current project",
-        )
-        add_action(
-            amenu,
-            "Edit project with AI\u2026",
-            slot=self._on_ai_edit_project,
-            tip="Ask OpenCode for a structured project patch, inspect the diff "
-            "and preflight, then apply or reject it",
-        )
-        self.act_ai_undo = add_action(
-            amenu,
-            "Undo AI change",
-            slot=self._on_ai_undo,
-            tip="Restore the project snapshot from before the last applied AI fix",
-        )
-        self.act_ai_undo.setEnabled(False)
-        amenu.addSeparator()
-        add_action(
-            amenu,
-            "Local knowledge sources\u2026",
-            slot=self._on_ai_sources,
-            tip="Inspect the local OpenEMS/CSXCAD documentation excerpts and "
-            "line ranges used for the last answer; read-only, no network",
-        )
-        add_action(
-            amenu,
-            "AI settings\u2026",
-            slot=self._on_ai_settings,
-            tip="OpenCode CLI vs offline mode, model, timeout and context limits",
-        )
-        add_action(
-            amenu,
-            "AI help\u2026",
-            slot=self._on_ai_help,
-            tip="How the assistant works, what is sent, and how to read fixes",
-        )
+        if self._ai_addon_available:
+            self.act_ai_show = self._ai_dock.toggleViewAction()
+            self.act_ai_show.setText("AI Assistant")
+            self.act_ai_show.setShortcut(QKeySequence("Ctrl+Shift+A"))
+            self.act_ai_show.setToolTip(
+                "Open the error assistant: deterministic diagnosis, safe fixes and "
+                "optional OpenCode explanation"
+            )
+            amenu.addAction(self.act_ai_show)
+            add_action(
+                amenu,
+                "Explain last run\u2026",
+                slot=self._on_ai_explain_last_run,
+                tip="Diagnose the last run, offer validated fixes and ask OpenCode to "
+                "explain the evidence",
+            )
+            add_action(
+                amenu,
+                "Generate project\u2026",
+                slot=self._on_ai_generate_project,
+                tip="Choose a template, optionally let OpenCode fill its parameters, "
+                "then review the preflight before creating a new project",
+            )
+            add_action(
+                amenu,
+                "Generate from prompt / datasheet\u2026",
+                slot=self._on_ai_create_from_source,
+                tip="Describe the simulation or attach a datasheet/image; OpenCode "
+                "proposes a complete structured project, which is preflighted and "
+                "shown for review before it replaces the current project",
+            )
+            add_action(
+                amenu,
+                "Edit project with AI\u2026",
+                slot=self._on_ai_edit_project,
+                tip="Ask OpenCode for a structured project patch, inspect the diff "
+                "and preflight, then apply or reject it",
+            )
+            self.act_ai_undo = add_action(
+                amenu,
+                "Undo AI change",
+                slot=self._on_ai_undo,
+                tip="Restore the project snapshot from before the last applied AI fix",
+            )
+            self.act_ai_undo.setEnabled(False)
+            amenu.addSeparator()
+            add_action(
+                amenu,
+                "Local knowledge sources\u2026",
+                slot=self._on_ai_sources,
+                tip="Inspect the local OpenEMS/CSXCAD documentation excerpts and "
+                "line ranges used for the last answer; read-only, no network",
+            )
+            add_action(
+                amenu,
+                "AI settings\u2026",
+                slot=self._on_ai_settings,
+                tip="OpenCode CLI vs offline mode, model, timeout and context limits",
+            )
+            add_action(
+                amenu,
+                "AI help\u2026",
+                slot=self._on_ai_help,
+                tip="How the assistant works, what is sent, and how to read fixes",
+            )
+        else:
+            self.act_ai_show = None
+            add_action(
+                amenu,
+                "Install AI add-on\u2026",
+                slot=self._on_ai_install_addon,
+                tip="Install the optional AI ZIP (OpenCode chat and project "
+                "generation) next to the EXE; the base application stays AI-free",
+            )
+            add_action(
+                amenu,
+                "AI add-on help\u2026",
+                slot=self._on_ai_addon_help,
+                tip="What the optional AI add-on contains, how to install/remove "
+                "it and how to verify its hash",
+            )
+            if self._ai_addon_error:
+                status = amenu.addAction(f"AI add-on: {self._ai_addon_error}")
+                status.setEnabled(False)
 
         hmenu = bar.addMenu("&Help")
         add_action(hmenu, "Help for Current Tab", btn=self.btn_help, shortcut="F1")
+        if self._ai_addon_available:
+            add_action(
+                hmenu,
+                "AI assistant (error analysis)\u2026",
+                slot=lambda: show_tab_help(self, "AI Assistant"),
+                tip="What the assistant sends, how diagnosis and fixes work, and "
+                "the offline/OpenCode modes",
+            )
+            add_action(
+                hmenu,
+                "AI project generation and edits\u2026",
+                slot=lambda: show_tab_help(self, "AI Project Generation"),
+                tip="Templates, structured project patches, preflight and undo",
+            )
+            add_action(
+                hmenu,
+                "AI implementation details\u2026",
+                slot=lambda: show_tab_help(self, "AI Implementation"),
+                tip="Architecture, safety gates, data flow, tests and extension points",
+            )
         add_action(
             hmenu,
-            "AI assistant (error analysis)\u2026",
-            slot=lambda: show_tab_help(self, "AI Assistant"),
-            tip="What the assistant sends, how diagnosis and fixes work, and "
-            "the offline/OpenCode modes",
-        )
-        add_action(
-            hmenu,
-            "AI project generation and edits\u2026",
-            slot=lambda: show_tab_help(self, "AI Project Generation"),
-            tip="Templates, structured project patches, preflight and undo",
-        )
-        add_action(
-            hmenu,
-            "AI implementation details\u2026",
-            slot=lambda: show_tab_help(self, "AI Implementation"),
-            tip="Architecture, safety gates, data flow, tests and extension points",
+            "AI add-on (optional)\u2026",
+            slot=self._on_ai_addon_help,
+            tip="Install or remove the optional AI add-on; explains what it "
+            "contains and how to verify the download",
         )
         add_action(
             hmenu,
@@ -10738,6 +10793,18 @@ class MainWindow(QMainWindow):
     def _on_run(self) -> None:
         self._ensure_log_visible("simulation")
         self._sync_project_from_form()
+        # Generated projects may still carry the 2 mm default NF2FF box
+        # (-1..1) while box_mode is "automatic".  Fit it before staging the
+        # run; otherwise the box snaps to a single grid line and the far-field
+        # post-processing produces no antenna pattern.
+        if (
+            self.project.sim.nf2ff_enabled
+            and self.project.nf2ff.enabled
+            and str(getattr(self.project.nf2ff, "box_mode", "auto")) == "auto"
+            and self.primitives
+            and not self.project.mesh.is_cylindrical
+        ):
+            self._on_fit_nf2ff()
         if self.runner.is_running() or self._multi_plans is not None:
             QMessageBox.warning(self, "Busy", "A simulation is already running.")
             return
@@ -11353,7 +11420,11 @@ class MainWindow(QMainWindow):
             "convergence, mesh-vs-engine timestep and the passivity of the "
             "measured S-parameters.",
             save_name="simulation_status.txt",
-            ai_cb=self._on_ai_explain_last_run,
+            ai_cb=(
+                self._on_ai_explain_last_run
+                if getattr(self, "_ai_addon_available", False)
+                else None
+            ),
         )
 
     def _on_abort(self) -> None:
@@ -11362,6 +11433,45 @@ class MainWindow(QMainWindow):
         self._log("Abort requested")
 
     # ------------------------------------------------------------- AI assistant
+    def _require_ai_addon(self) -> bool:
+        if getattr(self, "_ai_addon_available", False):
+            return True
+        detail = str(getattr(self, "_ai_addon_error", "") or "").strip()
+        text = (
+            "The optional AI add-on is not installed.\n\n"
+            "Use AI -> Install AI add-on... and choose the "
+            "VisualopenEMS_AI_v*.zip from the release page. The base "
+            "application works without it."
+        )
+        if detail:
+            text += f"\n\nStatus: {detail}"
+        QMessageBox.information(self, "AI add-on", text)
+        return False
+
+    def _on_ai_install_addon(self) -> None:
+        path, _filter = QFileDialog.getOpenFileName(
+            self,
+            "Install AI add-on",
+            "",
+            "AI add-on (*.zip);;All files (*)",
+        )
+        if not path:
+            return
+        ok, message = install_ai_addon_zip(path)
+        if ok:
+            QMessageBox.information(
+                self,
+                "AI add-on",
+                "The AI add-on was installed:\n"
+                f"{message}\n\nRestart VisualopenEMS to load it.",
+            )
+            self._log(f"AI add-on installed: {message}")
+        else:
+            QMessageBox.warning(self, "AI add-on", message)
+
+    def _on_ai_addon_help(self) -> None:
+        show_tab_help(self, "AI Add-on")
+
     def _show_ai_panel(self) -> None:
         panel = getattr(self, "_ai_panel", None)
         dock = getattr(self, "_ai_dock", None)
@@ -11396,6 +11506,8 @@ class MainWindow(QMainWindow):
             )
 
     def _on_ai_settings(self) -> None:
+        if not self._require_ai_addon():
+            return
         from app.ai.knowledge import invalidate_knowledge_cache
         from app.ui.ai_settings_dialog import AiSettingsDialog
 
@@ -11429,6 +11541,8 @@ class MainWindow(QMainWindow):
 
     def _on_ai_create_from_source(self) -> None:
         """Create a complete project from a prompt and/or datasheet/image."""
+        if not self._require_ai_addon():
+            return
         from app.ai.templates import GeneratedProject
         from app.models.project import Project
         from app.ui.project_patch_dialog import ProjectPatchDialog
@@ -11467,6 +11581,8 @@ class MainWindow(QMainWindow):
         self._log("AI project generated from prompt/datasheet")
 
     def _on_ai_generate_project(self) -> None:
+        if not self._require_ai_addon():
+            return
         from app.ui.project_generator import ProjectGeneratorDialog
 
         if not self._confirm_replace_project(
@@ -11533,6 +11649,8 @@ class MainWindow(QMainWindow):
         self._refresh_ai_context()
 
     def _on_ai_edit_project(self) -> None:
+        if not self._require_ai_addon():
+            return
         from app.ui.project_patch_dialog import ProjectPatchDialog
 
         try:
@@ -11691,6 +11809,8 @@ class MainWindow(QMainWindow):
         panel.show_prompt_preview(prompt)
 
     def _on_ai_explain_last_run(self) -> None:
+        if not self._require_ai_addon():
+            return
         self._show_ai_panel()
         panel = getattr(self, "_ai_panel", None)
         if panel is None:
@@ -11774,7 +11894,7 @@ class MainWindow(QMainWindow):
         self._start_ai_request(question, diagnosis)
 
     def _ai_backend(self):
-        provider = str(getattr(self.settings, "ai_provider", "opencode") or "offline")
+        provider = str(getattr(self.settings, "ai_provider", "offline") or "offline")
         if provider == "offline":
             return None
         from app.ai.backend import OpenCodeBackend
@@ -11948,6 +12068,8 @@ class MainWindow(QMainWindow):
         return True
 
     def _on_ai_undo(self) -> None:
+        if not self._require_ai_addon():
+            return
         saved = getattr(self, "_ai_undo", None)
         if saved is None:
             QMessageBox.information(
@@ -11992,11 +12114,13 @@ class MainWindow(QMainWindow):
         box.setWindowTitle(title)
         box.setText(text)
         box.setStandardButtons(QMessageBox.StandardButton.Ok)
-        ai_button = box.addButton(
-            "Explain with AI", QMessageBox.ButtonRole.ActionRole
-        )
+        ai_button = None
+        if self._ai_addon_available:
+            ai_button = box.addButton(
+                "Explain with AI", QMessageBox.ButtonRole.ActionRole
+            )
         box.exec()
-        if box.clickedButton() is ai_button:
+        if ai_button is not None and box.clickedButton() is ai_button:
             self._on_ai_explain_last_run()
 
     def _on_field_autoplay_toggled(self, on: bool) -> None:

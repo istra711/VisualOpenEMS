@@ -821,12 +821,21 @@ Dialogen erreichbar.
 
 ### 5.9 KI-Fehlerassistent
 
-Der KI-Assistent ist ein rechtes Dock (**AI → AI Assistant**, `Ctrl+Shift+A`).
-Das Dock startet mit 420 px (Minimum 400 px); reicht die Höhe nicht für alle
-Zeilen, scrollt der Inhalt vertikal. In der Kopfzeile stehen Symbolknöpfe für
-AI-Einstellungen und Hilfe (Tooltip). Diagnose und Chat nutzen eine 10-pt-Schrift;
-der leere Bereich „Suggested fixes“ wird ausgeblendet, bis es tatsächlich einen
-Fix gibt. Der Assistent arbeitet in zwei Stufen:
+**Optionales Add-on.** Ab 0.16.0 sind KI-Chat, Projektgenerierung und der
+PDF-Datenblattleser nicht mehr in der Basis-EXE enthalten. Installation über
+**AI → Install AI add-on…** mit `VisualopenEMS_AI_v<Version>.zip`; das Add-on
+landet in `plugins\ai` neben der EXE. Ohne Add-on gibt es keinen AI-Dock, keinen
+OpenCode-Aufruf, keinen lokalen Wissensindex und keine PDF-Bibliotheken.
+Entfernen: VisualopenEMS schließen und `plugins\ai` löschen. Details:
+`docs/AI_ADDON_DE.md`.
+
+Mit installiertem Add-on ist der KI-Assistent ein rechtes Dock
+(**AI → AI Assistant**, `Ctrl+Shift+A`). Das Dock startet mit 420 px (Minimum
+400 px); reicht die Höhe nicht für alle Zeilen, scrollt der Inhalt vertikal. In
+der Kopfzeile stehen Symbolknöpfe für AI-Einstellungen und Hilfe (Tooltip).
+Diagnose und Chat nutzen eine 10-pt-Schrift; der leere Bereich „Suggested
+fixes“ wird ausgeblendet, bis es tatsächlich einen Fix gibt. Der Assistent
+arbeitet in zwei Stufen:
 
 1. **Deterministische Diagnose** – funktioniert immer und ohne Netzwerk. Sie
    liest den `RunReport` des letzten Laufs, die Projektübersicht und die
@@ -878,6 +887,9 @@ Einstellungen: **AI → AI settings…** (Provider, Modell, Timeout, Logzeilen,
 Sprache, Skript-Auszug, lokales Wissen, Budget, Zusatzordner).
 
 ### 5.10 Projektgenerierung und KI-Projektänderungen
+
+Die folgenden Funktionen benötigen das optionale AI-Add-on (siehe 5.9); ohne
+Add-on enthält das AI-Menü nur **Install AI add-on…** und die Hilfe.
 
 **AI → Generate project…** erzeugt ein neues Projekt aus einer validierten
 Vorlage:

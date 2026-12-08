@@ -13,6 +13,13 @@ runs, what leaves the application and where the safety gates are.
 > structured edits) and the read-only local knowledge layer are implemented.
 > Multi-variable optimization and a Study object are planned for a later phase
 > and are not part of this code.
+>
+> **Optional add-on from 0.16.0:** the base EXE contains neither `app/ai` nor
+> the AI UI modules or PyMuPDF/pypdf. `app/addons.py` finds
+> `plugins/ai/addon.json`, validates version/content and only then extends the
+> package paths. Without the add-on neither the AI dock nor OpenCode, the
+> knowledge index or project generation is loaded. Installation/removal and the
+> security boundary are described in [AI_ADDON_EN.md](AI_ADDON_EN.md).
 
 ## Contents
 
@@ -167,7 +174,11 @@ preflight(candidate)                parse JSON patch -> apply on copy
 | `app/ui/project_patch_dialog.py` | Instruction, AI proposal, diff/preflight, apply. |
 | `app/ui/main_window.py` | AI dock/menu wiring, run-report capture, failure boxes, apply/undo, project installation, knowledge retrieval and result invalidation. |
 | `app/settings.py` | `ai_*` settings fields and defaults. |
-| `build_exe.py` | PyInstaller hidden imports for the AI modules and dialogs. |
+| `app/addons.py` | Add-on discovery, manifest/version validation, safe ZIP installation and `app`/`app.ui` package-path extension. |
+| `build_exe.py` | Base EXE without AI modules/dialogs/PDF dependencies; filters the embedded source tree. |
+| `build_ai_addon.py` | Packages `app/ai`, AI UI and vendored `pymupdf`/`fitz`/`pypdf` as `VisualopenEMS_AI_v<version>.zip`. |
+| `tests/test_addons.py` | Manifest/version checks, safe ZIP installation and path-traversal rejection. |
+| `tests/ai_addon_gate_smoke.py` | Base GUI without add-on: no dock/AI actions, install/help entries present. |
 | `tests/test_ai_assistant.py` | Phase-1 unit tests: diagnosis, fixes, context, backend parsing. |
 | `tests/test_ai_phase2.py` | Phase-2 unit tests: templates, preflight, patch schema, JSON extraction. |
 | `tests/test_ai_knowledge.py` | Knowledge tests: roots, safe scan, chunking, ranking, budget, cache, versions, German aliases and prompt citations. |
@@ -756,6 +767,15 @@ report explicitly says it is not a mesh build and not an EM simulation.
 ---
 
 ## 11. Qt integration
+
+### 11.0 Add-on gate
+
+`MainWindow._build_ai_dock()` first calls `find_ai_addon()` and
+`activate_ai_addon()`. Without a valid `plugins/ai` there is no
+`AiAssistantPanel` and no `QDockWidget`; the AI menu contains only
+**Install AI add-on…** and **AI add-on help…**. Public AI slots check
+`_require_ai_addon()` before importing `app.ai`. The `act_ai_show` and undo
+actions exist only with the add-on.
 
 ### 11.1 Dock and signals
 

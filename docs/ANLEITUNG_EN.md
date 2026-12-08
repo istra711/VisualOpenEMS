@@ -792,12 +792,20 @@ The detailed help is also available from **Help → Variable Sweep** and
 
 ### 5.9 AI error assistant
 
-The assistant is a right-side dock (**AI → AI Assistant**, `Ctrl+Shift+A`).
-The dock starts at 420 px (minimum 400 px) and scrolls vertically when the
-window is too short for all rows. The header keeps the title plus icon buttons
-for AI settings and help (hover for tooltips). Diagnosis and chat use a 10 pt
-font; the empty "Suggested fixes" area is hidden until a fix is actually
-offered. It works in two layers:
+**Optional add-on.** From 0.16.0 the AI chat, project generation and the PDF
+datasheet reader are no longer part of the base EXE. Install them with
+**AI → Install AI add-on…** using `VisualopenEMS_AI_v<version>.zip`; the add-on
+is stored in `plugins\ai` next to the EXE. Without the add-on there is no AI
+dock, no OpenCode process, no local knowledge index and no PDF libraries.
+Remove it by closing VisualopenEMS and deleting `plugins\ai`. Details:
+`docs/AI_ADDON_EN.md`.
+
+With the add-on installed, the assistant is a right-side dock
+(**AI → AI Assistant**, `Ctrl+Shift+A`). The dock starts at 420 px (minimum
+400 px) and scrolls vertically when the window is too short for all rows. The
+header keeps the title plus icon buttons for AI settings and help (hover for
+tooltips). Diagnosis and chat use a 10 pt font; the empty "Suggested fixes"
+area is hidden until a fix is actually offered. It works in two layers:
 
 1. **Deterministic diagnosis** — always available, no network. It reads the last
    `RunReport`, the project summary and the relevant log lines. Known patterns
@@ -844,6 +852,9 @@ remains available. Settings: **AI → AI settings…** (provider, model, timeout
 log lines, language, script excerpt, local knowledge, budget, extra folders).
 
 ### 5.10 Project generation and AI project edits
+
+The following functions require the optional AI add-on (see 5.9); without it
+the AI menu contains only **Install AI add-on…** and help.
 
 **AI → Generate project…** creates a new project from a validated template:
 

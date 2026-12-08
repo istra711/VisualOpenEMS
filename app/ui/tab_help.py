@@ -21,6 +21,7 @@ TAB_ORDER = [
     "Antenna",
     "Variable Sweep",
     "Sweep Antenna Patterns",
+    "AI Add-on",
     "AI Assistant",
     "AI Project Generation",
     "AI Implementation",
@@ -1421,9 +1422,45 @@ Typical workflow
      use 3D Pattern + Play for the presentation film.
   5. Export MP4/GIF and CSV; commit the sweep run to keep all point data.
 """,
-    "AI Assistant": """AI ASSISTANT — error analysis, safe fixes and optional OpenCode
+    "AI Add-on": """AI ADD-ON - optional OpenCode assistant and project generation
 
 What it is
+  • The base VisualopenEMS executable contains no OpenCode backend, no AI
+    dialogs and no PDF datasheet reader.
+  • The AI features are a separate add-on ZIP: VisualopenEMS_AI_v<version>.zip.
+  • Install with AI -> Install AI add-on... (or Help -> AI add-on...). The ZIP
+    is extracted to plugins/ai next to the EXE; restart afterwards.
+  • Without plugins/ai the AI menu has only Install/Help and no AI dock, no
+    network access, no OpenCode process and no local knowledge index.
+
+What the add-on contains
+  • OpenCode chat and run explanation.
+  • Project generation from a prompt, PDF datasheet or image.
+  • The local deterministic diagnosis and safe-fix UI.
+  • PyMuPDF/pypdf are inside the add-on for PDF text extraction.
+
+Security
+  • Install only the ZIP from the official Releases page and verify its
+    SHA-256 against SHA256SUMS.txt.
+  • The add-on runs in the GUI process with the same Windows permissions as
+    VisualopenEMS; it is not a sandbox.
+  • OpenCode runs in a neutral temp directory with a no-tools agent; the AI
+    never applies a project change, starts a simulation or writes a project
+    file without an explicit user action.
+  • Remove the add-on by closing VisualopenEMS and deleting the plugins/ai
+    folder. The base application keeps working.
+
+Versioning
+  • addon.json declares the add-on version and the minimum VisualopenEMS
+    version. A mismatch is reported after startup.
+  • Update the base and the add-on together; the release notes list the
+    matching ZIP.
+""",
+    "AI Assistant": """AI ASSISTANT - error analysis, safe fixes and optional OpenCode
+
+What it is
+  • Available only when the optional AI add-on is installed (AI -> Install AI
+    add-on...). The base executable has no AI dock and no OpenCode code.
   • A right-side dock (AI menu -> AI Assistant, Ctrl+Shift+A) with two parts:
     a deterministic run diagnosis and an optional language-model conversation.
   • The dock starts at 420 px (minimum 400 px) and scrolls vertically when the
@@ -1549,6 +1586,8 @@ Limitations and troubleshooting
     "AI Project Generation": """AI PROJECT GENERATION — templates, proposals, preflight
 
 What it is
+  • Available only when the optional AI add-on is installed (AI -> Install AI
+    add-on...). Without it the template generator and OpenCode are absent.
   • AI -> Generate project... creates a new project from a validated template.
   • AI -> Generate from prompt / datasheet... builds a complete project from a
     natural-language description and/or an attached PDF datasheet or image.

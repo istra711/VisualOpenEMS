@@ -121,7 +121,7 @@ class AppSettings:
 
     # --- AI assistant (error analysis) ---
     #: "offline" = deterministic diagnosis only; "opencode" = local CLI backend
-    ai_provider: str = "opencode"
+    ai_provider: str = "offline"
     ai_opencode_cmd: str = "opencode"
     #: optional provider/model id passed to "opencode run --model"
     ai_model: str = ""

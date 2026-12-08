@@ -15,6 +15,13 @@ Sicherheitsschranken liegen.
 > strukturierte Änderungen) und die lokale Read-only-Wissensschicht sind
 > implementiert. Mehrvariablen-Optimierung und ein Study-Objekt sind für eine
 > spätere Phase geplant und nicht Teil dieses Codes.
+>
+> **Optionales Add-on ab 0.16.0:** Die Basis-EXE enthält weder `app/ai` noch
+> die AI-UI-Module oder PyMuPDF/pypdf. `app/addons.py` sucht
+> `plugins/ai/addon.json`, prüft Version/Inhalt und erweitert erst dann die
+> Paketpfade. Ohne Add-on werden weder AI-Dock noch OpenCode, Wissensindex oder
+> Projektgenerierung geladen. Installation/Entfernung und die
+> Sicherheitsgrenze stehen in [AI_ADDON_DE.md](AI_ADDON_DE.md).
 
 ## Inhalt
 
@@ -172,7 +179,11 @@ preflight(candidate)                JSON-Patch parsen -> auf Kopie anwenden
 | `app/ui/project_patch_dialog.py` | Anweisung, KI-Vorschlag, Diff/Preflight, Apply. |
 | `app/ui/main_window.py` | AI-Dock/Menü-Verdrahtung, Run-Report-Erfassung, Fehlerboxen, Apply/Undo, Projektinstallation, Wissensabruf und Result-Invalidierung. |
 | `app/settings.py` | `ai_*`-Einstellungen und Defaults. |
-| `build_exe.py` | PyInstaller-Hidden-Imports für die KI-Module und Dialoge. |
+| `app/addons.py` | Add-on-Suche, Manifest-/Versionsprüfung, sichere ZIP-Installation und Erweiterung der `app`/`app.ui`-Paketpfade. |
+| `build_exe.py` | Basis-EXE ohne AI-Module/Dialoge/PDF-Abhängigkeiten; filtert den eingebetteten Quellbaum. |
+| `build_ai_addon.py` | Packt `app/ai`, AI-UI und vendorte `pymupdf`/`fitz`/`pypdf` als `VisualopenEMS_AI_v<version>.zip`. |
+| `tests/test_addons.py` | Manifest-/Versionsprüfung, sichere ZIP-Installation und Pfad-Traversal-Schutz. |
+| `tests/ai_addon_gate_smoke.py` | Basis-GUI ohne Add-on: kein Dock, keine AI-Aktionen, Installations-/Hilfeeinträge vorhanden. |
 | `tests/test_ai_assistant.py` | Phase-1-Unit-Tests: Diagnose, Fixes, Kontext, Backend-Parsing. |
 | `tests/test_ai_phase2.py` | Phase-2-Unit-Tests: Vorlagen, Preflight, Patch-Schema, JSON-Extraktion. |
 | `tests/test_ai_knowledge.py` | Wissenstests: Wurzeln, sicherer Scan, Chunking, Ranking, Budget, Cache, Versionen, deutsche Aliase und Prompt-Zitate. |
@@ -775,6 +786,15 @@ Report sagt ausdrücklich, dass er kein Mesh-Build und keine EM-Simulation ist.
 ---
 
 ## 11. Qt-Integration
+
+### 11.0 Add-on-Gate
+
+`MainWindow._build_ai_dock()` ruft zuerst `find_ai_addon()` und
+`activate_ai_addon()` auf. Ohne gültiges `plugins/ai` entstehen weder
+`AiAssistantPanel` noch `QDockWidget`; das AI-Menü enthält nur
+**Install AI add-on…** und **AI add-on help…**. Die öffentlichen AI-Slots
+prüfen `_require_ai_addon()`, bevor sie `app.ai` importieren. Die Aktion
+`act_ai_show` und der Undo-Eintrag existieren nur mit Add-on.
 
 ### 11.1 Dock und Signale
 

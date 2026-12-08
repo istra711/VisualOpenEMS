@@ -13,7 +13,9 @@ The bundle contains the GUI (PySide6, matplotlib, numpy, scipy, h5py,
 CSXCAD/openEMS bindings, easyMesh) plus *source* copies of app/, examples/
 and third_party/easyMesh4openEMS/ — the generated project_run.py and the
 external simulation Python import app.* from the bundled source dir while the
-GUI runs (see app/paths.py).
+GUI runs (see app/paths.py). The optional AI add-on (app/ai, its UI dialogs and
+PyMuPDF/pypdf) is deliberately excluded; build_ai_addon.py packages it
+separately.
 
 Documentation, tutorials and FFmpeg are **not** bundled.  They are separate
 downloads next to the EXE (Help menu) / a system installation
@@ -33,6 +35,7 @@ defaults to the repository work/ folder (changeable in Settings).
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -41,6 +44,26 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 BUILD = ROOT / "build" / "pyi"
 SPEC = BUILD / "VisualopenEMS.spec"
+
+#: Optional AI add-on files are not part of the base EXE.  They are packaged by
+#: build_ai_addon.py into VisualopenEMS_AI_v<version>.zip.
+_AI_APP_FILES = (
+    "ai",
+    "ui/ai_panel.py",
+    "ui/ai_settings_dialog.py",
+    "ui/project_generator.py",
+    "ui/project_patch_dialog.py",
+)
+_AI_EXCLUDES = (
+    "app.ai",
+    "app.ui.ai_panel",
+    "app.ui.ai_settings_dialog",
+    "app.ui.project_generator",
+    "app.ui.project_patch_dialog",
+    "fitz",
+    "pymupdf",
+    "pypdf",
+)
 
 # The WinPython environment contains the full scientific/AI stack; the GUI only
 # needs PySide6 + numpy/scipy/pandas/matplotlib/h5py/skrf/CSXCAD/VTK. Without
@@ -83,6 +106,8 @@ EXCLUDES = [
     # None of them is imported by the app or by its runtime dependencies.
     "django", "astropy", "sympy", "sqlalchemy", "networkx",
     "pytest", "_pytest", "hypothesis",
+    # optional AI add-on: never bundle the model/backend/PDF stack in the base
+    *_AI_EXCLUDES,
 ]
 
 # Destination prefixes (forward slashes) removed from the bundle.
@@ -105,7 +130,28 @@ DROP = [
 ]
 
 
+def _stage_base_app() -> Path:
+    """Copy app/ for the bundled source tree without the AI add-on files."""
+    target = BUILD / "app_base"
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(
+        ROOT / "app",
+        target,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+    for relative in _AI_APP_FILES:
+        path = target / relative
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
+    return target
+
+
 def _write_spec() -> Path:
+    BUILD.mkdir(parents=True, exist_ok=True)
+    app_base = _stage_base_app()
     drop = list(DROP)
     if os.environ.get("OPENEMS_KEEP_OPENGL_SW", "") not in ("1", "true", "yes"):
         drop.append("PySide6/opengl32sw.dll")
@@ -113,7 +159,7 @@ def _write_spec() -> Path:
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 datas = [
-    (r"{ROOT / 'app'}", "app"),
+    (r"{app_base}", "app"),
     (r"{ROOT / 'assets'}", "assets"),
     (r"{ROOT / 'third_party' / 'easyMesh4openEMS'}", "third_party/easyMesh4openEMS"),
     (r"{ROOT / 'examples'}", "examples"),
@@ -127,28 +173,8 @@ hiddenimports = [
     "PIL",
     "PIL.Image",
     "PIL.GifImagePlugin",
-    "app.ai.backend",
-    "app.ai.context",
-    "app.ai.diagnosis",
-    "app.ai.documents",
-    "app.ai.fixes",
-    "app.ai.generation",
-    "app.ai.knowledge",
-    "app.ai.preflight",
-    "app.ai.project_patch",
-    "app.ai.templates",
-    "app.ai.worker",
     "app.project_templates",
-    "app.ui.ai_panel",
-    "app.ui.ai_settings_dialog",
-    "app.ui.project_generator",
-    "app.ui.project_patch_dialog",
     "app.ui.project_template_dialogs",
-    "fitz",
-    "pymupdf",
-    "pymupdf._mupdf",
-    "pymupdf._extra",
-    "pypdf",
 ]
 binaries += collect_dynamic_libs("CSXCAD")
 binaries += collect_dynamic_libs("openEMS")
@@ -162,12 +188,6 @@ hiddenimports += collect_submodules("gerbonara")
 # MP4 export uses the system FFmpeg: keep the imageio-ffmpeg Python module but
 # not its packaged binary (see DROP and app.paths.find_system_ffmpeg).
 hiddenimports += collect_submodules("imageio_ffmpeg")
-# AI project creation reads PDF datasheets locally. PyMuPDF is a compiled
-# package (mupdfcpp64.dll + _mupdf.pyd) without a PyInstaller hook, and pypdf
-# is the pure-Python fallback.
-hiddenimports += collect_submodules("pymupdf")
-hiddenimports += collect_submodules("pypdf")
-binaries += collect_dynamic_libs("pymupdf")
 
 a = Analysis(
     [r"{ROOT / 'main.py'}"],

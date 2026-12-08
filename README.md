@@ -21,7 +21,7 @@
 
 A standalone desktop GUI that takes 3D structures from **FreeCAD**, builds an **openEMS/CSXCAD** simulation model, runs **FDTD** simulations via Python bindings, and post-processes **S-parameters**, **field dumps**, and **NF2FF far-field patterns**.
 
-An optional AI assistant diagnoses failed runs, proposes validated fixes, generates projects from templates, prompts and datasheets/images, and applies structured project patches - always under explicit user review, without autonomous file writes or solver runs.
+An optional, separately installed AI add-on diagnoses failed runs, proposes validated fixes, generates projects from templates, prompts and datasheets/images, and applies structured project patches - always under explicit user review, without autonomous file writes or solver runs. The base executable contains no AI/OpenCode/PDF code; install the add-on only if you want it.
 
 Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
 
@@ -198,7 +198,13 @@ Built with Python 3.11, PySide6 (Qt 6), and the openEMS/CSXCAD Python APIs.
 
 ### AI Assistance
 
-- **AI error assistant** — the **AI** dock (Ctrl+Shift+A) diagnoses the last
+- **Optional add-on** - the base executable contains no OpenCode backend, no
+  AI dock/dialogs and no PyMuPDF/pypdf. Install
+  `VisualopenEMS_AI_v<version>.zip` via **AI → Install AI add-on…** (or extract
+  it into `plugins/ai` next to the EXE) and restart. Delete `plugins/ai` to
+  remove it. The add-on is version-checked and AI stays in offline mode until
+  you enable OpenCode in AI settings. See [AI add-on](docs/AI_ADDON_EN.md).
+- **AI error assistant** - the **AI** dock (Ctrl+Shift+A) diagnoses the last
   run without network access: exit code, missing S-parameters, convergence,
   passivity, port and NF2FF settings, timestep budget and target-frequency
   checks. An optional explanation uses the local **OpenCode CLI** and its
