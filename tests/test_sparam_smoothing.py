@@ -50,6 +50,18 @@ def test_smoothing_preserves_gaps_and_does_not_mutate_input():
     assert np.array_equal(values, original, equal_nan=True)
 
 
+def test_delay_rotating_trace_keeps_its_magnitude():
+    # A long cable makes the phase rotate quickly at every sample; a complex
+    # average would cancel the trace.  Magnitude and phase are smoothed apart,
+    # so the level must survive at every smoothing setting.
+    f = np.linspace(1e9, 8e9, 4001)
+    delay = 14e-9
+    values = 0.5 * np.exp(-2j * np.pi * f * delay)
+    for percent in (0.1, 1.0, 10.0, 50.0):
+        smoothed = smooth_complex_trace(values, percent)
+        assert np.allclose(np.abs(smoothed), 0.5, atol=1e-9)
+
+
 def test_zero_percent_returns_raw_copy():
     values = np.array([1 + 0j, 2 + 0j, 3 + 0j])
     smoothed = smooth_complex_trace(values, 0)

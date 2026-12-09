@@ -121,12 +121,14 @@ class SParamGraphWindow(QMainWindow):
         bar.addWidget(QLabel("Smooth"))
         self.spn_smooth = QDoubleSpinBox()
         self.spn_smooth.setRange(0.0, 50.0)
-        self.spn_smooth.setDecimals(0)
-        self.spn_smooth.setSingleStep(1.0)
+        self.spn_smooth.setDecimals(1)
+        self.spn_smooth.setSingleStep(0.5)
         self.spn_smooth.setSuffix(" %")
         self.spn_smooth.setToolTip(
             "Centred moving average over this percentage of the loaded points.\n"
-            "0 % = raw data. Display/analysis only; exported files stay raw."
+            "0 % = raw data. |S| in dB and phase are smoothed separately, so a\n"
+            "fast phase rotation (cable/delay ripple) cannot cancel the level.\n"
+            "Display/analysis only; exported files stay raw."
         )
         bar.addWidget(self.spn_smooth)
         layout.addLayout(bar)
@@ -350,13 +352,15 @@ class SParamViewer(QWidget):
         )
         self.spn_smoothing = QDoubleSpinBox()
         self.spn_smoothing.setRange(0.0, 50.0)
-        self.spn_smoothing.setDecimals(0)
-        self.spn_smoothing.setSingleStep(1.0)
+        self.spn_smoothing.setDecimals(1)
+        self.spn_smoothing.setSingleStep(0.5)
         self.spn_smoothing.setSuffix(" %")
         self.spn_smoothing.setToolTip(
             "Centred moving average over this percentage of the loaded points.\n"
-            "0 % = raw data. Affects traces, markers, Smith chart and Q/resonance\n"
-            "analysis. Display-only: exported Touchstone/CSV/ASCII stay raw."
+            "0 % = raw data. |S| in dB and phase are smoothed separately, so a\n"
+            "fast phase rotation (cable/delay ripple) cannot cancel the level.\n"
+            "Affects traces, markers, Smith chart and Q/resonance analysis.\n"
+            "Display-only: exported Touchstone/CSV/ASCII stay raw."
         )
         self.cmb_trace_set = QComboBox()
         self.cmb_trace_set.addItems(self.TRACE_PRESETS)

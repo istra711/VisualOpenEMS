@@ -1170,9 +1170,16 @@ def smoothing_window_points(points: int, percent: float) -> int:
 def smooth_complex_trace(values, percent: float) -> np.ndarray:
     """Centred moving average of a complex trace (display smoothing).
 
+    The magnitude in dB and the unwrapped phase are averaged separately.
+    Averaging the complex values directly would cancel the trace whenever the
+    phase rotates quickly across the window (delay ripple, long cables): a
+    1 % window can then drop the displayed level by tens of dB.  Keeping
+    magnitude and phase apart preserves the level and the resonance dips.
+
     Non-finite samples stay gaps; finite neighbours across a gap are averaged
-    with the actual count, so the edges do not invent values.  The raw network
-    is never modified; exports keep the original S-parameters.
+    with the actual count, so the edges do not invent values.  Exact zeros stay
+    zero (unmeasured matrix cells).  The raw network is never modified; exports
+    keep the original S-parameters.
     """
     data = np.asarray(values, dtype=complex)
     window = smoothing_window_points(data.size, percent)
@@ -1181,12 +1188,49 @@ def smooth_complex_trace(values, percent: float) -> np.ndarray:
     finite = np.isfinite(data)
     if not finite.any():
         return data.copy()
-    weighted = np.where(finite, data, 0)
+    magnitude = np.abs(data)
+    usable = finite & (magnitude > 0.0)
+    out = np.zeros(data.shape, dtype=complex)
+    if usable.any():
+        db = np.full(data.shape, np.nan, dtype=float)
+        db[usable] = 20.0 * np.log10(magnitude[usable])
+        phase = np.full(data.shape, np.nan, dtype=float)
+        phase[usable] = np.angle(data[usable])
+        phase = _unwrap_finite_segments(phase, usable)
+        db_smoothed = _moving_average(db, window)
+        phase_smoothed = _moving_average(phase, window)
+        ok = usable & np.isfinite(db_smoothed) & np.isfinite(phase_smoothed)
+        out[ok] = np.power(10.0, db_smoothed[ok] / 20.0) * np.exp(
+            1j * phase_smoothed[ok]
+        )
+    out[~finite] = complex(np.nan, np.nan)
+    return out
+
+
+def _moving_average(values: np.ndarray, window: int) -> np.ndarray:
+    """Centred moving average that ignores non-finite samples."""
+    finite = np.isfinite(values)
+    if not finite.any():
+        return np.full(values.shape, np.nan, dtype=float)
     kernel = np.ones(window, dtype=float)
-    sums = np.convolve(weighted, kernel, mode="same")
+    sums = np.convolve(np.where(finite, values, 0.0), kernel, mode="same")
     counts = np.convolve(finite.astype(float), kernel, mode="same")
-    out = np.full(data.shape, complex(np.nan, np.nan), dtype=complex)
+    out = np.full(values.shape, np.nan, dtype=float)
     valid = counts > 0
     out[valid] = sums[valid] / counts[valid]
-    out[~finite] = complex(np.nan, np.nan)
+    return out
+
+
+def _unwrap_finite_segments(phase: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """Unwrap phase run by run so gaps do not poison the whole trace."""
+    out = np.full(phase.shape, np.nan, dtype=float)
+    idx = np.flatnonzero(valid)
+    if idx.size == 0:
+        return out
+    breaks = np.flatnonzero(np.diff(idx) > 1)
+    starts = np.r_[0, breaks + 1]
+    ends = np.r_[breaks + 1, idx.size]
+    for start, end in zip(starts, ends):
+        segment = idx[start:end]
+        out[segment] = np.unwrap(phase[segment])
     return out

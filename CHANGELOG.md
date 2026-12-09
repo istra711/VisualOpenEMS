@@ -11,6 +11,17 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.17.1] - 2026-12-09
+
+### Fixed
+
+- **S-parameter smoothing no longer cancels delay-rippled traces.** The moving
+  average now smooths |S| in dB and the unwrapped phase separately instead of
+  averaging the complex values. On a delay-dominated S11 (e.g. a long cable,
+  4001 points, 1 % aperture) the complex average dropped the whole trace by up
+  to 20 dB and erased the resonance dip; the level and the shape now stay in
+  place. The Smooth control also offers 0.5 % steps for finer apertures.
+
 ## [0.17.0] - 2026-12-09
 
 ### Added
