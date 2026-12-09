@@ -1115,11 +1115,13 @@ After a successful Run
     separately, so fast phase rotation (cable/delay ripple) cannot cancel the
     level. Applies to the displayed traces, markers, Smith chart and Q
     analysis; exported Touchstone/CSV/ASCII files stay raw.
-  • Multiple files: select several .s1p files in Open… (or Compare ▾ → Add
-    overlay file(s)…) to draw them as coloured overlays. The first file is the
-    current trace; the Overlays list ticks files on/off and Remove drops one.
-    Overlays keep their own frequency grid and use the same smoothing; markers,
-    Q/resonance, Delta and exports still refer to the current file.
+  • Multiple files: Overlays… opens a checkbox list of the S-parameter files
+    in the current folder (Browse… adds another folder); tick several files
+    without Ctrl-click. Alternatively, select several .s1p files in Open….
+    The current trace stays the current file; the Overlays list ticks overlays
+    on/off and Remove drops one. Overlays keep their own frequency grid and
+    use the same smoothing; markers, Q/resonance, Delta and exports still
+    refer to the current file.
   • Traces (check to show): tick every S-parameter that should be visible.
     Only ticked traces are drawn; with no tick the plot shows a clear empty
     state. Primary selects the trace for cursor/marker analysis and is drawn

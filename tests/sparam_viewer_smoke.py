@@ -17,7 +17,12 @@ from PySide6.QtWidgets import QApplication
 
 import numpy as np
 
-from app.ui.sparam_viewer import SParamViewer, find_latest_sparam_files, load_network_from_path
+from app.ui.sparam_viewer import (
+    SParamOverlayDialog,
+    SParamViewer,
+    find_latest_sparam_files,
+    load_network_from_path,
+)
 
 
 def main() -> int:
@@ -121,6 +126,16 @@ def main() -> int:
         if viewer.overlays or viewer.overlay_list.count():
             print("FAIL: clear overlays left entries behind")
             return 17
+        picker = SParamOverlayDialog(s1p_files[0].parent, None, [], viewer)
+        if picker.list.count() < 1:
+            print("FAIL: overlay picker lists no files")
+            return 17
+        picker._check_all(True)
+        if not picker.selected_paths():
+            print("FAIL: overlay picker returns no checked files")
+            return 17
+        picker.close()
+        print("overlay picker OK")
         print("multiple overlay files OK")
     else:
         print("SKIP: fewer than two s1p fixtures for the overlay check")

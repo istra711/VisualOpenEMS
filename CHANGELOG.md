@@ -11,6 +11,16 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.18.1] - 2026-12-09
+
+### Fixed
+
+- **Overlay selection without Ctrl-click.** The new **Overlays…** button opens
+  a checkbox list of the S-parameter files in the current folder (with a
+  Browse… button for other folders), so several `.s1p` files can be ticked
+  directly. It is reachable from the Loaded files header, the Overlays box and
+  Compare ▾; the Open dialog still accepts a multi-selection.
+
 ## [0.18.0] - 2026-12-09
 
 ### Added

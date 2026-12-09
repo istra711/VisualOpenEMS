@@ -90,6 +90,133 @@ class SParamOverlay:
     visible: bool = True
 
 
+class SParamOverlayDialog(QDialog):
+    """Checkbox picker for overlay files (no Ctrl-click needed)."""
+
+    def __init__(
+        self,
+        folder: Path | None,
+        current: Path | None,
+        selected: list[Path],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("S-parameter overlays")
+        self.resize(540, 440)
+        self._folder = Path(folder) if folder is not None else None
+        self._current = self._norm(current)
+        self._items: dict[str, QListWidgetItem] = {}
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(
+            QLabel(
+                "Tick the files to draw as coloured overlays.\n"
+                "The current file is not listed; use Browse… for another folder."
+            )
+        )
+        self.list = QListWidget()
+        self.list.setToolTip("Tick one or more S-parameter files")
+        layout.addWidget(self.list, 1)
+
+        row = QHBoxLayout()
+        self.btn_browse = QPushButton("Browse…")
+        self.btn_browse.setToolTip("Add files from another folder")
+        self.btn_browse.clicked.connect(self._on_browse)
+        self.btn_all = QPushButton("All")
+        self.btn_all.setToolTip("Tick every listed file")
+        self.btn_all.clicked.connect(lambda *_: self._check_all(True))
+        self.btn_none = QPushButton("None")
+        self.btn_none.setToolTip("Untick every listed file")
+        self.btn_none.clicked.connect(lambda *_: self._check_all(False))
+        row.addWidget(self.btn_browse)
+        row.addWidget(self.btn_all)
+        row.addWidget(self.btn_none)
+        row.addStretch(1)
+        layout.addLayout(row)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        self._add_folder(self._folder)
+        for path in selected:
+            self._add_path(Path(path), checked=True)
+
+    @staticmethod
+    def _norm(path: Path | None) -> str:
+        if path is None:
+            return ""
+        try:
+            return str(Path(path).resolve()).casefold()
+        except OSError:
+            return str(Path(path).absolute()).casefold()
+
+    def _add_folder(self, folder: Path | None) -> None:
+        if folder is None or not folder.is_dir():
+            return
+        paths = [
+            p
+            for p in folder.iterdir()
+            if p.is_file()
+            and (
+                (
+                    p.suffix.lower().startswith(".s")
+                    and p.suffix.lower().endswith("p")
+                )
+                or p.name.casefold() == "sparams.json"
+            )
+        ]
+        for path in sorted(paths, key=lambda p: p.name.casefold()):
+            self._add_path(path)
+
+    def _add_path(self, path: Path, *, checked: bool = False) -> None:
+        norm = self._norm(path)
+        if not norm or norm == self._current:
+            return
+        item = self._items.get(norm)
+        if item is not None:
+            if checked:
+                item.setCheckState(Qt.CheckState.Checked)
+            return
+        item = QListWidgetItem(path.name)
+        item.setToolTip(str(path))
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setCheckState(
+            Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        )
+        item.setData(Qt.ItemDataRole.UserRole, str(path))
+        self.list.addItem(item)
+        self._items[norm] = item
+
+    def _on_browse(self) -> None:
+        start = str(self._folder or Path.cwd())
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            "Add overlay files",
+            start,
+            SPARAM_DIALOG_FILTER,
+        )
+        for path in paths:
+            self._add_path(Path(path), checked=True)
+
+    def _check_all(self, checked: bool) -> None:
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        for index in range(self.list.count()):
+            self.list.item(index).setCheckState(state)
+
+    def selected_paths(self) -> list[Path]:
+        out: list[Path] = []
+        for index in range(self.list.count()):
+            item = self.list.item(index)
+            if item.checkState() == Qt.CheckState.Checked:
+                out.append(Path(item.data(Qt.ItemDataRole.UserRole)))
+        return out
+
+
 def find_latest_sparam_files(work_dir: Path) -> list[Path]:
     """Discover sparams.s*p / sparams.json, newest first.
 
@@ -447,8 +574,8 @@ class SParamViewer(QWidget):
             "Add overlay file(s)…"
         )
         self.act_add_overlays.setToolTip(
-            "Select one or more S-parameter files and draw them as coloured\n"
-            "overlays next to the current trace."
+            "Open the overlay picker and tick one or more S-parameter files\n"
+            "to draw them next to the current trace."
         )
         self.act_add_overlays.triggered.connect(
             lambda *_: self._on_add_overlays()
@@ -530,6 +657,11 @@ class SParamViewer(QWidget):
         files_header.addStretch(1)
         files_header.addWidget(self.btn_reload)
         files_header.addWidget(self.btn_scan)
+        self.btn_overlay_pick = QPushButton("Overlays…")
+        self.btn_overlay_pick.setToolTip(
+            "Tick several S-parameter files to overlay them on the current plot"
+        )
+        files_header.addWidget(self.btn_overlay_pick)
         lv.addLayout(files_header)
         self.file_list = QListWidget()
         self.file_list.setToolTip(
@@ -561,7 +693,7 @@ class SParamViewer(QWidget):
         overlay_head.addStretch(1)
         self.btn_overlay_add = QPushButton("Add…")
         self.btn_overlay_add.setToolTip(
-            "Add more S-parameter files as coloured overlays"
+            "Choose overlay files: tick several files in one list"
         )
         self.btn_overlay_remove = QPushButton("Remove")
         self.btn_overlay_remove.setToolTip("Remove the selected overlay")
@@ -626,6 +758,7 @@ class SParamViewer(QWidget):
         self.canvas.mpl_connect("axes_leave_event", self._on_leave)
 
         self.btn_open.clicked.connect(self._on_open)
+        self.btn_overlay_pick.clicked.connect(self._on_add_overlays)
         self.btn_overlay_add.clicked.connect(self._on_add_overlays)
         self.btn_overlay_remove.clicked.connect(self._on_remove_overlay)
         self.overlay_list.itemChanged.connect(self._on_overlay_item_changed)
@@ -910,11 +1043,15 @@ class SParamViewer(QWidget):
 
     # ----- additional overlay files ---------------------------------------
     @staticmethod
-    def _same_path(a: Path | str, b: Path | str) -> bool:
+    def _norm_path(path: Path | str) -> str:
         try:
-            return Path(a).resolve() == Path(b).resolve()
+            return str(Path(path).resolve()).casefold()
         except OSError:
-            return Path(a).absolute() == Path(b).absolute()
+            return str(Path(path).absolute()).casefold()
+
+    @classmethod
+    def _same_path(cls, a: Path | str, b: Path | str) -> bool:
+        return cls._norm_path(a) == cls._norm_path(b)
 
     def _next_overlay_color(self) -> str:
         used = {ov.color for ov in self.overlays}
@@ -1026,19 +1163,31 @@ class SParamViewer(QWidget):
     def _on_add_overlays(self) -> None:
         if self.network is None:
             return
-        start = str(
+        folder = (
             self.network_path.parent
             if self.network_path
             else (self.work_dir or Path.cwd())
         )
-        paths, _ = QFileDialog.getOpenFileNames(
-            self,
-            "Add S-parameter overlays",
-            start,
-            SPARAM_DIALOG_FILTER,
+        dlg = SParamOverlayDialog(
+            folder=folder,
+            current=self.network_path,
+            selected=[ov.path for ov in self.overlays],
+            parent=self,
         )
-        if paths:
-            self.add_overlay_paths(paths)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        wanted = dlg.selected_paths()
+        # Unticking an existing overlay removes it; new ticks are loaded below.
+        self.overlays = [
+            ov
+            for ov in self.overlays
+            if any(self._same_path(ov.path, path) for path in wanted)
+        ]
+        known = {self._norm_path(ov.path) for ov in self.overlays}
+        new_paths = [
+            path for path in wanted if self._norm_path(path) not in known
+        ]
+        self.add_overlay_paths(new_paths)
 
     def _on_remove_overlay(self) -> None:
         self.remove_overlay(self.overlay_list.currentRow())
@@ -1182,6 +1331,10 @@ class SParamViewer(QWidget):
         self.act_clear_reference.setEnabled(has_ref)
         if hasattr(self, "act_add_overlays"):
             self.act_add_overlays.setEnabled(has_current)
+        if hasattr(self, "btn_overlay_pick"):
+            self.btn_overlay_pick.setEnabled(has_current)
+        if hasattr(self, "btn_overlay_add"):
+            self.btn_overlay_add.setEnabled(has_current)
         if hasattr(self, "act_clear_overlays"):
             self.act_clear_overlays.setEnabled(bool(self.overlays))
         self.reference_bar.setVisible(has_ref)
