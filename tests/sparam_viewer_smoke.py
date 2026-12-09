@@ -84,6 +84,47 @@ def main() -> int:
     app.processEvents()
     print("display smoothing OK")
 
+    # --- multiple S1P overlays --------------------------------------------
+    s1p_files = [p for p in files if p.suffix.lower() == ".s1p"]
+    if len(s1p_files) >= 2:
+        viewer.load_path(touch)
+        added = viewer.add_overlay_paths(s1p_files[:2], show_error=False)
+        if added != 2 or len(viewer.overlays) != 2:
+            print("FAIL: overlay files not loaded")
+            return 17
+        if viewer.overlay_list.count() != 2:
+            print("FAIL: overlay list not populated")
+            return 17
+        viewer._redraw()
+        app.processEvents()
+        legend = viewer.figure.axes[0].get_legend()
+        labels = [t.get_text() for t in legend.get_texts()] if legend else []
+        for ov in viewer.overlays:
+            name = viewer._overlay_short_label(ov)
+            if not any(name in label for label in labels):
+                print("FAIL: overlay missing from legend:", name, labels)
+                return 17
+        item = viewer.overlay_list.item(0)
+        item.setCheckState(Qt.CheckState.Unchecked)
+        app.processEvents()
+        if viewer.overlays[0].visible:
+            print("FAIL: overlay visibility toggle did not reach the model")
+            return 17
+        item.setCheckState(Qt.CheckState.Checked)
+        app.processEvents()
+        viewer.overlay_list.setCurrentRow(0)
+        viewer._on_remove_overlay()
+        if len(viewer.overlays) != 1:
+            print("FAIL: removing one overlay removed the wrong number")
+            return 17
+        viewer.clear_overlays()
+        if viewer.overlays or viewer.overlay_list.count():
+            print("FAIL: clear overlays left entries behind")
+            return 17
+        print("multiple overlay files OK")
+    else:
+        print("SKIP: fewer than two s1p fixtures for the overlay check")
+
     # --- trace visibility: no fallback to the Primary trace ---------------
     for i in range(viewer.trace_list.count()):
         viewer.trace_list.item(i).setCheckState(Qt.CheckState.Unchecked)

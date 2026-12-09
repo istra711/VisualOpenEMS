@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -59,6 +61,33 @@ from app.ui.port_map_dialog import SParamPortMapDialog
 
 
 _SPARAM_NAMES = ("sparams.s1p", "sparams.s2p", "sparams.s3p", "sparams.s4p", "sparams.json")
+
+SPARAM_DIALOG_FILTER = (
+    "S-params (*.s1p *.s2p *.s3p *.s4p *.s*p *.json);;All (*.*)"
+)
+
+#: Colours for additional overlay files; C0 (blue) stays the current trace.
+OVERLAY_COLORS = (
+    "#ff7f0e",
+    "#2ca02c",
+    "#d62728",
+    "#9467bd",
+    "#8c564b",
+    "#e377c2",
+    "#7f7f7f",
+    "#bcbd22",
+    "#17becf",
+)
+
+
+@dataclass
+class SParamOverlay:
+    """One extra network drawn on top of the current S-parameters."""
+
+    path: Path
+    network: object
+    color: str
+    visible: bool = True
 
 
 def find_latest_sparam_files(work_dir: Path) -> list[Path]:
@@ -293,6 +322,8 @@ class SParamViewer(QWidget):
         self.reference_meta: dict = {}
         #: 0-based current→reference port map; -1 = unmapped
         self.reference_port_map: list[int] = []
+        #: Additional files drawn as coloured overlays (display-only).
+        self.overlays: list[SParamOverlay] = []
         self._previous_run_available = False
         self._reference_aligned = None
         self._reference_aligned_key = None
@@ -319,7 +350,9 @@ class SParamViewer(QWidget):
         self.btn_open = QPushButton("Open…")
         self.btn_open.setToolTip(
             "Open S-parameters: a Touchstone file (.sNp), sparams.json or a\n"
-            "results JSON of this app."
+            "results JSON of this app.\n"
+            "Select several .s1p files at once: the first becomes the current\n"
+            "trace, the others are drawn as coloured overlays."
         )
         self.btn_reload = QPushButton("Reload")
         self.btn_reload.setToolTip("Reload the currently loaded S-parameter file")
@@ -409,12 +442,30 @@ class SParamViewer(QWidget):
         self.act_clear_reference.triggered.connect(
             lambda *_: self.clear_reference()
         )
+        self.compare_menu.addSeparator()
+        self.act_add_overlays = self.compare_menu.addAction(
+            "Add overlay file(s)…"
+        )
+        self.act_add_overlays.setToolTip(
+            "Select one or more S-parameter files and draw them as coloured\n"
+            "overlays next to the current trace."
+        )
+        self.act_add_overlays.triggered.connect(
+            lambda *_: self._on_add_overlays()
+        )
+        self.act_clear_overlays = self.compare_menu.addAction("Clear overlays")
+        self.act_clear_overlays.setToolTip("Remove all overlay files")
+        self.act_clear_overlays.triggered.connect(
+            lambda *_: self.clear_overlays()
+        )
         for action in (
             self.act_open_reference,
             self.act_previous_run,
             self.act_port_map,
             self.act_show_reference,
             self.act_clear_reference,
+            self.act_add_overlays,
+            self.act_clear_overlays,
         ):
             action.setEnabled(False)
 
@@ -501,6 +552,33 @@ class SParamViewer(QWidget):
             "The marker list shows values for every ticked trace."
         )
         lv.addWidget(self.trace_list)
+        # --- additional overlay files (hidden until at least one is loaded) --
+        self.overlay_box = QWidget()
+        overlay_layout = QVBoxLayout(self.overlay_box)
+        overlay_layout.setContentsMargins(0, 0, 0, 0)
+        overlay_head = QHBoxLayout()
+        overlay_head.addWidget(QLabel("Overlays"))
+        overlay_head.addStretch(1)
+        self.btn_overlay_add = QPushButton("Add…")
+        self.btn_overlay_add.setToolTip(
+            "Add more S-parameter files as coloured overlays"
+        )
+        self.btn_overlay_remove = QPushButton("Remove")
+        self.btn_overlay_remove.setToolTip("Remove the selected overlay")
+        overlay_head.addWidget(self.btn_overlay_add)
+        overlay_head.addWidget(self.btn_overlay_remove)
+        overlay_layout.addLayout(overlay_head)
+        self.overlay_list = QListWidget()
+        self.overlay_list.setMaximumHeight(96)
+        self.overlay_list.setToolTip(
+            "Additional S-parameter files drawn on top of the current result.\n"
+            "Tick a file to show it, untick to hide it.\n"
+            "Overlays are display-only: markers, Q analysis and exports use\n"
+            "the current file. They are hidden while Delta is active."
+        )
+        overlay_layout.addWidget(self.overlay_list)
+        self.overlay_box.setVisible(False)
+        lv.addWidget(self.overlay_box)
         marker_bar = QHBoxLayout()
         marker_bar.addWidget(QLabel("Markers (click plot to add)"))
         self.chk_markers_visible = QCheckBox("show")
@@ -548,6 +626,9 @@ class SParamViewer(QWidget):
         self.canvas.mpl_connect("axes_leave_event", self._on_leave)
 
         self.btn_open.clicked.connect(self._on_open)
+        self.btn_overlay_add.clicked.connect(self._on_add_overlays)
+        self.btn_overlay_remove.clicked.connect(self._on_remove_overlay)
+        self.overlay_list.itemChanged.connect(self._on_overlay_item_changed)
         self.btn_reload.clicked.connect(self._reload_current)
         self.btn_scan.clicked.connect(self._on_scan_workdir)
         self.btn_export.clicked.connect(self._on_export)
@@ -827,6 +908,199 @@ class SParamViewer(QWidget):
         if had_reference:
             self.reference_changed.emit()
 
+    # ----- additional overlay files ---------------------------------------
+    @staticmethod
+    def _same_path(a: Path | str, b: Path | str) -> bool:
+        try:
+            return Path(a).resolve() == Path(b).resolve()
+        except OSError:
+            return Path(a).absolute() == Path(b).absolute()
+
+    def _next_overlay_color(self) -> str:
+        used = {ov.color for ov in self.overlays}
+        for color in OVERLAY_COLORS:
+            if color not in used:
+                return color
+        return OVERLAY_COLORS[len(self.overlays) % len(OVERLAY_COLORS)]
+
+    def _overlay_short_label(self, ov: SParamOverlay) -> str:
+        stem = ov.path.stem
+        if sum(1 for other in self.overlays if other.path.stem == stem) > 1:
+            parent = ov.path.parent.name
+            if parent:
+                stem = f"{parent}/{stem}"
+        return stem
+
+    def add_overlay_paths(self, paths, *, show_error: bool = True) -> int:
+        """Load extra networks and draw them as coloured overlays.
+
+        The current network and the reference are left untouched.  A file that
+        is already current or already overlaid is skipped.
+        """
+        added = 0
+        failed: list[tuple[Path, str]] = []
+        for raw in paths:
+            path = Path(raw)
+            if self.network_path is not None and self._same_path(
+                path, self.network_path
+            ):
+                continue
+            if any(self._same_path(path, ov.path) for ov in self.overlays):
+                continue
+            try:
+                ntwk = load_network_from_path(path)
+            except Exception as exc:  # noqa: BLE001
+                failed.append((path, str(exc)))
+                continue
+            self.overlays.append(
+                SParamOverlay(
+                    path=path,
+                    network=ntwk,
+                    color=self._next_overlay_color(),
+                )
+            )
+            added += 1
+        if failed and show_error:
+            detail = "\n".join(f"{p.name}: {msg}" for p, msg in failed[:6])
+            if len(failed) > 6:
+                detail += f"\n… and {len(failed) - 6} more"
+            QMessageBox.warning(
+                self,
+                "Overlay files",
+                "Could not load these overlay files:\n\n" + detail,
+            )
+        self._refresh_overlay_list()
+        self._update_compare_controls()
+        self._redraw()
+        return added
+
+    def add_overlay_path(self, path: Path | str, *, show_error: bool = True) -> bool:
+        return self.add_overlay_paths([path], show_error=show_error) == 1
+
+    def remove_overlay(self, index: int) -> None:
+        if 0 <= index < len(self.overlays):
+            del self.overlays[index]
+            self._refresh_overlay_list()
+            self._update_compare_controls()
+            self._redraw()
+
+    def clear_overlays(self) -> None:
+        if not self.overlays:
+            return
+        self.overlays.clear()
+        self._refresh_overlay_list()
+        self._update_compare_controls()
+        self._redraw()
+
+    def _refresh_overlay_list(self) -> None:
+        if not hasattr(self, "overlay_list"):
+            return
+        self.overlay_list.blockSignals(True)
+        self.overlay_list.clear()
+        for ov in self.overlays:
+            item = QListWidgetItem(self._overlay_short_label(ov))
+            item.setToolTip(str(ov.path))
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Checked if ov.visible else Qt.CheckState.Unchecked
+            )
+            item.setData(Qt.ItemDataRole.UserRole, str(ov.path))
+            pix = QPixmap(10, 10)
+            pix.fill(QColor(ov.color))
+            item.setIcon(QIcon(pix))
+            self.overlay_list.addItem(item)
+        self.overlay_list.blockSignals(False)
+        if hasattr(self, "overlay_box"):
+            self.overlay_box.setVisible(bool(self.overlays))
+        if hasattr(self, "act_clear_overlays"):
+            self.act_clear_overlays.setEnabled(bool(self.overlays))
+
+    def _on_overlay_item_changed(self, item: QListWidgetItem) -> None:
+        row = self.overlay_list.row(item)
+        if 0 <= row < len(self.overlays):
+            visible = item.checkState() == Qt.CheckState.Checked
+            if self.overlays[row].visible != visible:
+                self.overlays[row].visible = visible
+                self._redraw()
+
+    def _on_add_overlays(self) -> None:
+        if self.network is None:
+            return
+        start = str(
+            self.network_path.parent
+            if self.network_path
+            else (self.work_dir or Path.cwd())
+        )
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            "Add S-parameter overlays",
+            start,
+            SPARAM_DIALOG_FILTER,
+        )
+        if paths:
+            self.add_overlay_paths(paths)
+
+    def _on_remove_overlay(self) -> None:
+        self.remove_overlay(self.overlay_list.currentRow())
+
+    def _drop_current_from_overlays(self) -> None:
+        if self.network_path is None or not self.overlays:
+            return
+        kept = [
+            ov
+            for ov in self.overlays
+            if not self._same_path(ov.path, self.network_path)
+        ]
+        if len(kept) != len(self.overlays):
+            self.overlays = kept
+            self._refresh_overlay_list()
+
+    def _overlay_key(self, ntwk, key: str) -> str | None:
+        """Use the current trace on the overlay; fall back to S11."""
+        try:
+            nports = int(ntwk.nports)
+        except Exception:  # noqa: BLE001
+            return None
+        if nports < 1:
+            return None
+        if (
+            len(key) == 3
+            and key[0] == "S"
+            and key[1].isdigit()
+            and key[2].isdigit()
+        ):
+            i, j = int(key[1]), int(key[2])
+            if 1 <= i <= nports and 1 <= j <= nports:
+                return key
+        return "S11"
+
+    def _overlay_trace(self, ov: SParamOverlay, key: str):
+        key2 = self._overlay_key(ov.network, key)
+        if key2 is None:
+            return None
+        try:
+            s = self._trace_from_matrix(np.asarray(ov.network.s), key2)
+        except Exception:  # noqa: BLE001
+            return None
+        if s is None:
+            return None
+        s = self._smooth_trace(s)
+        if s is None or not self._trace_has_data(s):
+            return None
+        try:
+            f = np.asarray(ov.network.f, dtype=float).ravel()
+        except Exception:  # noqa: BLE001
+            return None
+        if f.size != np.asarray(s).size:
+            return None
+        return s, key2, f
+
+    def _overlay_name(self, ov: SParamOverlay, key: str) -> str:
+        name = self._overlay_short_label(ov)
+        if key and key != "S11":
+            name = f"{name} {key}"
+        return name
+
     def reference_descriptor(self) -> dict | None:
         """JSON-serialisable provenance of the loaded reference."""
         if self.reference_network is None:
@@ -906,6 +1180,10 @@ class SParamViewer(QWidget):
         self.act_port_map.setEnabled(has_ref and has_current)
         self.act_show_reference.setEnabled(has_ref)
         self.act_clear_reference.setEnabled(has_ref)
+        if hasattr(self, "act_add_overlays"):
+            self.act_add_overlays.setEnabled(has_current)
+        if hasattr(self, "act_clear_overlays"):
+            self.act_clear_overlays.setEnabled(bool(self.overlays))
         self.reference_bar.setVisible(has_ref)
         self.lbl_reference.setVisible(has_ref)
         self.chk_delta.setEnabled(
@@ -1070,6 +1348,8 @@ class SParamViewer(QWidget):
         self.reference_port_map = []
         self._reference_aligned = None
         self._reference_aligned_key = None
+        self.overlays.clear()
+        self._refresh_overlay_list()
         self.markers = []
         self._marker_tags.clear()
         self._delta_refs.clear()
@@ -1118,6 +1398,7 @@ class SParamViewer(QWidget):
         self.network_path = actual
         self._reference_aligned = None
         self._reference_aligned_key = None
+        self._drop_current_from_overlays()
         if self.reference_network is not None:
             self._refresh_reference_port_map()
         self.markers = []
@@ -1317,14 +1598,18 @@ class SParamViewer(QWidget):
 
     def _on_open(self) -> None:
         start = str(self.network_path.parent if self.network_path else (self.work_dir or Path.cwd()))
-        path, _ = QFileDialog.getOpenFileName(
+        paths, _ = QFileDialog.getOpenFileNames(
             self,
             "Open S-parameters",
             start,
-            "S-params (*.s1p *.s2p *.s3p *.s4p *.s*p *.json);;All (*.*)",
+            SPARAM_DIALOG_FILTER,
         )
-        if path:
-            self.load_path(path)
+        if not paths:
+            return
+        if not self.load_path(paths[0]):
+            return
+        if len(paths) > 1:
+            self.add_overlay_paths(paths[1:])
 
     def _on_scan_workdir(self) -> None:
         """The "Scan work dir" button: list every result of the whole work dir."""
@@ -2703,6 +2988,62 @@ class SParamViewer(QWidget):
             return f"{key} {label}"
         return label
 
+    def _plot_overlays(
+        self,
+        ax,
+        ax_ph,
+        plot: str,
+        z0: float,
+        key: str,
+        delta: bool,
+    ):
+        """Draw every visible overlay file; return the (maybe new) phase axis."""
+        if delta:
+            return ax_ph
+        for ov in self.overlays:
+            if not ov.visible:
+                continue
+            data = self._overlay_trace(ov, key)
+            if data is None:
+                continue
+            s, key2, f = data
+            if plot == "Smith":
+                self._draw_smith_extra(
+                    ax,
+                    s,
+                    self._overlay_name(ov, key2),
+                    ov.color,
+                    alpha=0.9,
+                )
+                continue
+            f_ghz = f / 1e9
+            main, phase = self._series_for(plot, s, key2, z0)
+            name = self._overlay_short_label(ov)
+            main = [(f"{label} ({name})", y) for label, y in main]
+            self._plot_series(
+                ax,
+                f_ghz,
+                main,
+                color=ov.color,
+                lw=1.1,
+                alpha=0.9,
+            )
+            if phase:
+                if ax_ph is None:
+                    ax_ph = ax.twinx()
+                    self._style_phase_axis(ax_ph, delta)
+                phase = [(f"{label} ({name})", y) for label, y in phase]
+                self._plot_series(
+                    ax_ph,
+                    f_ghz,
+                    phase,
+                    color=ov.color,
+                    linestyle=":",
+                    lw=0.9,
+                    alpha=0.8,
+                )
+        return ax_ph
+
     def _style_axes(self, ax, plot: str, delta: bool, key: str = "") -> None:
         ax.grid(True, alpha=0.3)
         ylabels = {
@@ -2823,9 +3164,17 @@ class SParamViewer(QWidget):
                             alpha=0.75,
                         )
             n_traces = len(traces)
+            ax_ph = self._plot_overlays(ax, ax_ph, plot, z0, key, delta)
+            n_overlays = sum(1 for ov in self.overlays if ov.visible)
+            overlay_note = (
+                f" + {n_overlays} overlay" + ("s" if n_overlays != 1 else "")
+                if n_overlays
+                else ""
+            )
             label = "trace" if n_traces == 1 else "traces"
             ax.set_title(
-                f"Smith chart — {n_traces} {label}  [Z0={z0:g} \u03a9]"
+                f"Smith chart — {n_traces} {label}{overlay_note}"
+                f"  [Z0={z0:g} \u03a9]"
             )
             self._update_legend(ax)
         else:
@@ -2959,6 +3308,7 @@ class SParamViewer(QWidget):
                             alpha=0.75,
                         )
 
+            ax_ph = self._plot_overlays(ax, ax_ph, plot, z0, key, delta)
             self._style_axes(ax, plot, delta, key=key)
             self._update_legend(ax, ax_ph)
             ax.set_xlabel("Frequency [GHz]")

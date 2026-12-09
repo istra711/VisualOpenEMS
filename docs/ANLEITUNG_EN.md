@@ -1100,7 +1100,7 @@ Two reports answer "is this run trustworthy?" — before and after the solver ra
 
 ![S-parameters](images/sparams_viewer.png)
 
-**S-parameters.** Smith chart, |S| dB, phase, VSWR; click markers, "Go to S-min" jumps to the resonance dip, "Pop out" detaches the plot into its own window. The marker list shows every ticked trace at the marker frequency and updates when traces are ticked or unticked. **Smooth** (0–50 %, 0.5 % steps, 0 % = raw) applies a centred moving average to the displayed traces; |S| in dB and phase are averaged separately, so fast phase rotation (cable/delay ripple) cannot cancel the level. Markers, Smith chart and Q analysis follow the smoothed curve, while exported Touchstone/CSV/ASCII files stay raw.
+**S-parameters.** Smith chart, |S| dB, phase, VSWR; click markers, "Go to S-min" jumps to the resonance dip, "Pop out" detaches the plot into its own window. The marker list shows every ticked trace at the marker frequency and updates when traces are ticked or unticked. **Smooth** (0–50 %, 0.5 % steps, 0 % = raw) applies a centred moving average to the displayed traces; |S| in dB and phase are averaged separately, so fast phase rotation (cable/delay ripple) cannot cancel the level. Markers, Smith chart and Q analysis follow the smoothed curve, while exported Touchstone/CSV/ASCII files stay raw. **Multiple files:** select several .s1p files in the Open dialog (or Compare ▾ → Add overlay file(s)…); the first becomes the current file and the others are drawn as coloured overlays. The Overlays list ticks them on/off and Remove drops one. Overlays keep their own frequency grid and use the same smoothing; markers, Q analysis, Delta and exports still refer to the current file.
 
 
 1. **S-Params Viewer**

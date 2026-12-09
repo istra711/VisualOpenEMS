@@ -11,6 +11,19 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.18.0] - 2026-12-09
+
+### Added
+
+- **Multiple S1P overlays in the S-Params viewer.** Select several `.s1p`
+  files at once in the Open dialog (or use Compare ▾ → Add overlay file(s)…):
+  the first becomes the current trace and the others are drawn as coloured
+  overlays with their file names in the legend. The Overlays list ticks files
+  on/off, Remove drops one and Clear overlays removes all. Overlays keep their
+  own frequency grid, follow the display smoothing and are hidden while Delta
+  is active; markers, Q/resonance analysis and exports continue to use the
+  current file.
+
 ## [0.17.1] - 2026-12-09
 
 ### Fixed
