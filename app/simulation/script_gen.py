@@ -263,7 +263,11 @@ from app.meshing.coord_diag import source_coordinates
 from app.meshing.repair import protected_coordinates
 from app.meshing.polar import ensure_polar_primitive
 from app.meshing.rules import compute_targets
-from app.meshing.bounds import nf2ff_box_center, nf2ff_center_offset
+from app.meshing.bounds import (
+    nf2ff_auto_fit,
+    nf2ff_box_center,
+    nf2ff_center_offset,
+)
 from app.meshing.validators import validate_mesh, report_to_lines
 from app.postproc import fields as fld
 from app.postproc import nf2ff as nf
@@ -1232,6 +1236,28 @@ def main() -> int:
         and project.nf2ff.enabled
         and not project.mesh.is_cylindrical
     ):
+        # "Automatic" NF2FF placement must be applied before the box is built.
+        # A freshly generated project carries the model default (-1..1 mm);
+        # on a 1 m dipole that snaps to a single grid line and produces a
+        # degenerate zero-area NF2FF surface.  Fit it here as well as in the
+        # GUI, so headless runs (project_run.py) are safe too.
+        _box_mode = str(getattr(project.nf2ff, "box_mode", "auto") or "auto").lower()
+        if _box_mode == "auto":
+            _fit = nf2ff_auto_fit(
+                prims, mesh, project.sim, project.boundary, targets
+            )
+            if _fit is not None:
+                _fit_start, _fit_stop = _fit
+                project.nf2ff.start = [float(v) for v in _fit_start]
+                project.nf2ff.stop = [float(v) for v in _fit_stop]
+                project.nf2ff.center = [
+                    0.5 * (float(_fit_start[i]) + float(_fit_stop[i]))
+                    for i in range(3)
+                ]
+                print(
+                    "NF2FF auto-fit to geometry: "
+                    f"{project.nf2ff.start} -> {project.nf2ff.stop}"
+                )
         nf_start = [f32(x) for x in project.nf2ff.start]
         nf_stop = [f32(x) for x in project.nf2ff.stop]
         if domain is not None:
@@ -1284,7 +1310,7 @@ def main() -> int:
             from app.meshing.bounds import nf2ff_box_clearance_units
 
             _clearance, _clear_face = nf2ff_box_clearance_units(
-                primitives, nf_start, nf_stop
+                prims, nf_start, nf_stop
             )
             _lambda = float(targets.lambda_min_units)
             if np.isfinite(_clearance) and _clearance < 0.25 * _lambda:

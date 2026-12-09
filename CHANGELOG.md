@@ -11,6 +11,19 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.16.1] - 2026-12-09
+
+### Fixed
+
+- **Automatic NF2FF fitting for generated/headless runs.** A freshly generated
+  project could keep the 2 mm model-default NF2FF box; on a large structure
+  (e.g. a 1 m dipole) that snaps to a single grid line and produces a
+  degenerate zero-area NF2FF surface. With `nf2ff.box_mode = "auto"`, the
+  generated `project_run.py` now fits the box to the geometry envelope and the
+  configured margin before building it, matching the GUI action. The new
+  `nf2ff_auto_fit()` helper is covered by tests for the geometry envelope,
+  margin and empty-geometry case.
+
 ## [0.16.0] - 2026-12-09
 
 ### Added

@@ -14,6 +14,7 @@ import pytest
 
 from app.meshing.bounds import (
     domain_air_margin_units,
+    nf2ff_auto_fit,
     nf2ff_box_center,
     nf2ff_box_clearance_units,
     nf2ff_center_offset,
@@ -81,6 +82,31 @@ def test_antenna_default_fraction_is_half_lambda():
     margin = nf2ff_fit_margin_units(mesh, sim, _boundary(), targets)
     # default 0.5 * lambda(f_start) == the default air margin, so the 0.8 cap wins
     assert margin == pytest.approx(0.8 * air)
+
+
+def test_auto_fit_uses_geometry_envelope_and_margin():
+    # Two 489 mm dipole arms + 5 mm radius: x = +/-494, y/z = +/-5.
+    prims = [
+        {"kind": "box", "start": [-494.0, -5.0, -5.0], "stop": [-5.0, 5.0, 5.0]},
+        {"kind": "box", "start": [5.0, -5.0, -5.0], "stop": [494.0, 5.0, 5.0]},
+    ]
+    mesh = _mesh()
+    targets = _targets()
+    sim = SimpleNamespace(antenna_mode=False)
+    result = nf2ff_auto_fit(prims, mesh, sim, _boundary(), targets)
+    assert result is not None
+    start, stop = result
+    margin = nf2ff_fit_margin_units(mesh, sim, _boundary(), targets)
+    assert start[0] == pytest.approx(-494.0 - margin)
+    assert stop[0] == pytest.approx(494.0 + margin)
+    assert start[1] == pytest.approx(-5.0 - margin)
+    assert stop[2] == pytest.approx(5.0 + margin)
+    assert start[0] < 0.0 < stop[0]
+    assert start[1] < 0.0 < stop[1]
+
+
+def test_auto_fit_returns_none_without_geometry():
+    assert nf2ff_auto_fit([], _mesh(), SimpleNamespace(antenna_mode=False), _boundary(), _targets()) is None
 
 
 def test_box_clearance_reports_the_closest_face():
