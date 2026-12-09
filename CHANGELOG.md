@@ -11,6 +11,17 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.19.0] - 2026-12-09
+
+### Added
+
+- **Per-trace smoothing in the S-Params viewer.** The Smooth percentage now
+  applies only to the traces ticked in the new **Smooth…** dialog next to the
+  trace list; unticked traces stay raw in the plot, markers, Smith chart,
+  Q/resonance analysis, reference/delta overlays and overlay files. The trace
+  header shows the scope (all, none or 3/16). All traces are smoothed by
+  default, so the previous behaviour is unchanged until a trace is unticked.
+
 ## [0.18.2] - 2026-12-09
 
 ### Fixed

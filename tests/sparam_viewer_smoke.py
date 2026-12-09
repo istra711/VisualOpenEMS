@@ -20,6 +20,7 @@ import numpy as np
 
 from app.ui.sparam_viewer import (
     SParamOverlayDialog,
+    SParamSmoothDialog,
     SParamViewer,
     find_latest_sparam_files,
     load_network_from_path,
@@ -89,6 +90,36 @@ def main() -> int:
     viewer.restore_graph_to_tab()
     app.processEvents()
     print("display smoothing OK")
+
+    # --- selective smoothing ----------------------------------------------
+    viewer.set_smoothing_percent(10)
+    raw_s11 = viewer._trace_from_matrix(
+        np.asarray(viewer.network.s), "S11"
+    ).copy()
+    raw_s22 = viewer._trace_from_matrix(
+        np.asarray(viewer.network.s), "S22"
+    ).copy()
+    viewer._smooth_excluded = {"S11"}
+    viewer._update_smooth_scope()
+    if not np.array_equal(viewer._trace("S11"), raw_s11):
+        print("FAIL: excluded S11 is not raw")
+        return 19
+    if np.allclose(viewer._trace("S22"), raw_s22):
+        print("FAIL: S22 should still be smoothed")
+        return 19
+    expected_scope = f"{viewer.trace_list.count() - 1}/{viewer.trace_list.count()}"
+    if viewer.lbl_smooth_scope.text() != expected_scope:
+        print("FAIL: smoothing scope label", viewer.lbl_smooth_scope.text())
+        return 19
+    smooth_dlg = SParamSmoothDialog(["S11", "S22"], {"S11"}, 10, viewer)
+    if smooth_dlg.selected_keys() != ["S22"]:
+        print("FAIL: smooth dialog states")
+        return 19
+    smooth_dlg.close()
+    viewer._smooth_excluded = set()
+    viewer._update_smooth_scope()
+    viewer.set_smoothing_percent(0)
+    print("selective smoothing OK")
 
     # --- multiple S1P overlays --------------------------------------------
     s1p_files = [p for p in files if p.suffix.lower() == ".s1p"]

@@ -1111,10 +1111,11 @@ After a successful Run
     Phase, Γ, Z, Y, VSWR, RL — or All formats for every format at once).
   • Plot |S| in dB (and other formats), Smith chart.
   • Smooth: centred moving average over a percentage of the loaded frequency
-    points (0–50 %, 0 = raw; 0.5 % steps). |S| in dB and phase are averaged
-    separately, so fast phase rotation (cable/delay ripple) cannot cancel the
-    level. Applies to the displayed traces, markers, Smith chart and Q
-    analysis; exported Touchstone/CSV/ASCII files stay raw.
+    points (0–50 %, 0 = raw; 0.5 % steps). Smooth… next to the trace list
+    chooses which traces use it; unticked traces stay raw. It applies to the
+    selected traces, markers, Smith chart and Q analysis. |S| in dB and phase
+    are averaged separately, so fast phase rotation (cable/delay ripple)
+    cannot cancel the level; exported Touchstone/CSV/ASCII files stay raw.
   • Multiple files: Overlays… opens a checkbox list of the S-parameter files
     in the current folder (Browse… adds another folder); tick several files
     without Ctrl-click. Alternatively, select several .s1p files in Open….

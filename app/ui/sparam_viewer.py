@@ -217,6 +217,71 @@ class SParamOverlayDialog(QDialog):
         return out
 
 
+class SParamSmoothDialog(QDialog):
+    """Checkbox list: which traces use the Smooth percentage."""
+
+    def __init__(
+        self,
+        keys: list[str],
+        excluded: set[str],
+        percent: float,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Trace smoothing")
+        self.resize(320, 360)
+        layout = QVBoxLayout(self)
+        pct = f"{float(percent):g}"
+        layout.addWidget(
+            QLabel(
+                f"Tick the traces that use the {pct} % smoothing.\n"
+                "Unticked traces stay raw."
+            )
+        )
+        self.list = QListWidget()
+        layout.addWidget(self.list, 1)
+        excluded = set(excluded)
+        for key in keys:
+            item = QListWidgetItem(key)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Unchecked
+                if key in excluded
+                else Qt.CheckState.Checked
+            )
+            self.list.addItem(item)
+
+        row = QHBoxLayout()
+        btn_all = QPushButton("All")
+        btn_all.clicked.connect(lambda *_: self._check_all(True))
+        btn_none = QPushButton("None")
+        btn_none.clicked.connect(lambda *_: self._check_all(False))
+        row.addWidget(btn_all)
+        row.addWidget(btn_none)
+        row.addStretch(1)
+        layout.addLayout(row)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _check_all(self, checked: bool) -> None:
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        for index in range(self.list.count()):
+            self.list.item(index).setCheckState(state)
+
+    def selected_keys(self) -> list[str]:
+        return [
+            self.list.item(index).text()
+            for index in range(self.list.count())
+            if self.list.item(index).checkState() == Qt.CheckState.Checked
+        ]
+
+
 def find_latest_sparam_files(work_dir: Path) -> list[Path]:
     """Discover sparams.s*p / sparams.json, newest first.
 
@@ -282,8 +347,9 @@ class SParamGraphWindow(QMainWindow):
         self.spn_smooth.setSuffix(" %")
         self.spn_smooth.setToolTip(
             "Centred moving average over this percentage of the loaded points.\n"
-            "0 % = raw data. |S| in dB and phase are smoothed separately, so a\n"
-            "fast phase rotation (cable/delay ripple) cannot cancel the level.\n"
+            "0 % = raw data. Only traces ticked in Smooth… (main tab) use it;\n"
+            "unticked traces stay raw. |S| in dB and phase are smoothed\n"
+            "separately, so a fast phase rotation cannot cancel the level.\n"
             "Display/analysis only; exported files stay raw."
         )
         bar.addWidget(self.spn_smooth)
@@ -451,6 +517,8 @@ class SParamViewer(QWidget):
         self.reference_port_map: list[int] = []
         #: Additional files drawn as coloured overlays (display-only).
         self.overlays: list[SParamOverlay] = []
+        #: Trace keys that stay raw while the Smooth percentage applies to others.
+        self._smooth_excluded: set[str] = set()
         self._previous_run_available = False
         self._reference_aligned = None
         self._reference_aligned_key = None
@@ -517,7 +585,8 @@ class SParamViewer(QWidget):
         self.spn_smoothing.setSuffix(" %")
         self.spn_smoothing.setToolTip(
             "Centred moving average over this percentage of the loaded points.\n"
-            "0 % = raw data. |S| in dB and phase are smoothed separately, so a\n"
+            "0 % = raw data. Only traces ticked in Smooth… use it; unticked\n"
+            "traces stay raw. |S| in dB and phase are smoothed separately, so\n"
             "fast phase rotation (cable/delay ripple) cannot cancel the level.\n"
             "Affects traces, markers, Smith chart and Q/resonance analysis.\n"
             "Display-only: exported Touchstone/CSV/ASCII stay raw."
@@ -674,14 +743,31 @@ class SParamViewer(QWidget):
             self._on_file_context_menu
         )
         lv.addWidget(self.file_list)
-        lv.addWidget(QLabel("Traces (check to show)"))
+        trace_header = QHBoxLayout()
+        trace_header.addWidget(QLabel("Traces (check to show)"))
+        trace_header.addStretch(1)
+        self.lbl_smooth_scope = QLabel("–")
+        self.lbl_smooth_scope.setToolTip(
+            "How many traces use the Smooth percentage"
+        )
+        self.lbl_smooth_scope.setStyleSheet("color: #555;")
+        trace_header.addWidget(self.lbl_smooth_scope)
+        self.btn_smooth_traces = QPushButton("Smooth…")
+        self.btn_smooth_traces.setToolTip(
+            "Choose which traces use the Smooth percentage; unticked traces stay raw"
+        )
+        self.btn_smooth_traces.setEnabled(False)
+        trace_header.addWidget(self.btn_smooth_traces)
+        lv.addLayout(trace_header)
         self.trace_list = QListWidget()
         self.trace_list.setMaximumHeight(155)
         self.trace_list.setToolTip(
             "Tick every S-parameter you want to see in the plot.\n"
             "The bold/current entry (Primary) drives marker placement and\n"
             "cursor/analysis; it must also be ticked to be visible.\n"
-            "The marker list shows values for every ticked trace."
+            "The marker list shows values for every ticked trace.\n"
+            "Smooth… next to this header chooses which traces use the\n"
+            "Smooth percentage; unticked traces stay raw."
         )
         lv.addWidget(self.trace_list)
         # --- additional overlay files (hidden until at least one is loaded) --
@@ -773,6 +859,7 @@ class SParamViewer(QWidget):
         self.cmb_plot.currentIndexChanged.connect(self._on_plot_changed)
         self.cmb_port.currentIndexChanged.connect(self._on_primary_trace_changed)
         self.spn_smoothing.valueChanged.connect(self._on_smoothing_changed)
+        self.btn_smooth_traces.clicked.connect(self._on_choose_smoothed_traces)
         self.cmb_trace_set.currentTextChanged.connect(self._on_trace_preset_changed)
         self.trace_list.itemChanged.connect(self._on_trace_item_changed)
         # itemClicked (not currentItemChanged) keeps a right-click for the
@@ -904,7 +991,9 @@ class SParamViewer(QWidget):
         mapped = self._mapped_reference_key(key)
         if mapped is None:
             return None
-        return self._smooth_trace(self._trace_from_matrix(matrix, mapped))
+        return self._smooth_trace(
+            self._trace_from_matrix(matrix, mapped), key
+        )
 
     def _port_map_summary(self) -> str:
         if self.reference_network is None:
@@ -1234,7 +1323,7 @@ class SParamViewer(QWidget):
             return None
         if s is None:
             return None
-        s = self._smooth_trace(s)
+        s = self._smooth_trace(s, key2)
         if s is None or not self._trace_has_data(s):
             return None
         try:
@@ -1307,9 +1396,61 @@ class SParamViewer(QWidget):
             win.spn_smooth.blockSignals(False)
         self._redraw()
 
-    def _smooth_trace(self, data):
+    def _all_trace_keys(self) -> list[str]:
+        return [
+            self.trace_list.item(index).text()
+            for index in range(self.trace_list.count())
+        ]
+
+    def _update_smooth_scope(self) -> None:
+        """Refresh the 'all / 3/16' indicator next to the trace list."""
+        if not hasattr(self, "lbl_smooth_scope"):
+            return
+        keys = self._all_trace_keys()
+        if not keys:
+            text = "–"
+            tip = "No traces loaded"
+        else:
+            smoothed = sum(1 for key in keys if key not in self._smooth_excluded)
+            total = len(keys)
+            if smoothed == total:
+                text = "all"
+            elif smoothed == 0:
+                text = "none"
+            else:
+                text = f"{smoothed}/{total}"
+            tip = f"Smoothing applies to {smoothed} of {total} traces"
+        self.lbl_smooth_scope.setText(text)
+        self.lbl_smooth_scope.setToolTip(tip)
+        if hasattr(self, "btn_smooth_traces"):
+            self.btn_smooth_traces.setToolTip(
+                "Choose which traces use the Smooth percentage.\n" + tip + "."
+            )
+
+    def _on_choose_smoothed_traces(self) -> None:
+        keys = self._all_trace_keys()
+        if not keys:
+            return
+        dlg = SParamSmoothDialog(
+            keys=keys,
+            excluded=self._smooth_excluded,
+            percent=self.smoothing_percent(),
+            parent=self,
+        )
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        selected = set(dlg.selected_keys())
+        # Replace the selection with the current trace set so keys from an
+        # older file do not silently keep an exclusion.
+        self._smooth_excluded = {key for key in keys if key not in selected}
+        self._update_smooth_scope()
+        self._redraw()
+
+    def _smooth_trace(self, data, key: str | None = None):
         if data is None:
             return None
+        if key is not None and key in self._smooth_excluded:
+            return data
         return smooth_complex_trace(data, self.smoothing_percent())
 
     def _update_compare_controls(self) -> None:
@@ -1336,6 +1477,8 @@ class SParamViewer(QWidget):
             self.btn_overlay_pick.setEnabled(has_current)
         if hasattr(self, "btn_overlay_add"):
             self.btn_overlay_add.setEnabled(has_current)
+        if hasattr(self, "btn_smooth_traces"):
+            self.btn_smooth_traces.setEnabled(has_current)
         if hasattr(self, "act_clear_overlays"):
             self.act_clear_overlays.setEnabled(bool(self.overlays))
         self.reference_bar.setVisible(has_ref)
@@ -1646,6 +1789,7 @@ class SParamViewer(QWidget):
         self.cmb_trace_set.setCurrentText("Single trace")
         self.cmb_trace_set.blockSignals(False)
         self._syncing_traces = False
+        self._update_smooth_scope()
 
     def _checked_traces(self) -> list[str]:
         """Currently ticked S-parameter names (in matrix order)."""
@@ -2820,9 +2964,12 @@ class SParamViewer(QWidget):
                 j = int(key[2]) - 1
                 s = self.network.s
                 if s.ndim == 3 and s.shape[1] > i and s.shape[2] > j:
-                    return self._smooth_trace(np.asarray(s[:, i, j], dtype=complex))
+                    return self._smooth_trace(
+                        np.asarray(s[:, i, j], dtype=complex), key
+                    )
             return self._smooth_trace(
-                np.asarray(self.network[key].s[:, 0, 0], dtype=complex)
+                np.asarray(self.network[key].s[:, 0, 0], dtype=complex),
+                key,
             )
         except Exception:  # noqa: BLE001
             return None
