@@ -765,8 +765,8 @@ class SParamViewer(QWidget):
         lv.addLayout(marker_bar)
         self.marker_list = QListWidget()
         self.marker_list.setToolTip(
-            "One row per marker frequency and ticked trace.\n"
-            "Ticking/unticking a trace updates these values automatically."
+            "One row per marker frequency and every visible trace of every\n"
+            "loaded file. Ticking/unticking a trace updates these values."
         )
         lv.addWidget(self.marker_list)
         fmt_row = QHBoxLayout()
@@ -2696,6 +2696,7 @@ class SParamViewer(QWidget):
         z0: float,
         ref_val: complex | None = None,
         ref_active: bool = False,
+        label: str | None = None,
     ) -> str:
         """List row: all formats combined, or the selected marker style only.
 
@@ -2703,7 +2704,7 @@ class SParamViewer(QWidget):
         magnitude difference; ``ref_val=None`` means the reference exists but
         the corresponding S-matrix cell is missing.
         """
-        head = f"{f_ghz:.4f} GHz {key}"
+        head = f"{f_ghz:.4f} GHz {label or key}"
         ref_db: float | None = None
         if ref_active and ref_val is not None and (
             math.isfinite(ref_val.real) and math.isfinite(ref_val.imag)
@@ -2738,7 +2739,7 @@ class SParamViewer(QWidget):
             return "  ".join(parts)
         if style == "Delta":
             if not ref_active:
-                return f"{head}  no reference"
+                return f"{head}  {db:.2f} dB"
             if ref_db is None:
                 return f"{head}  ref no data"
             return (
@@ -2912,11 +2913,17 @@ class SParamViewer(QWidget):
         f_target: float,
         f_ref: float,
         z0: float,
+        f_array=None,
+        label: str | None = None,
     ) -> str:
         """One list row with frequencies and the dB difference only."""
-        idx_t = int(np.argmin(np.abs(self.network.f - f_target)))
-        idx_r = int(np.argmin(np.abs(self.network.f - f_ref)))
-        head = f"Δ {self.network.f[idx_t]/1e9:.4f} GHz {key}"
+        freqs = np.asarray(
+            f_array if f_array is not None else self.network.f,
+            dtype=float,
+        ).ravel()
+        idx_t = int(np.argmin(np.abs(freqs - f_target)))
+        idx_r = int(np.argmin(np.abs(freqs - f_ref)))
+        head = f"Δ {freqs[idx_t]/1e9:.4f} GHz {label or key}"
         if s is None or idx_t >= len(s) or idx_r >= len(s):
             return f"{head}  no data"
         val = complex(s[idx_t])
@@ -2928,14 +2935,14 @@ class SParamViewer(QWidget):
             and math.isfinite(ref.imag)
         ):
             return f"{head}  no data"
-        df = (float(self.network.f[idx_t]) - float(self.network.f[idx_r])) / 1e9
+        df = (float(freqs[idx_t]) - float(freqs[idx_r])) / 1e9
         mag_t, mag_r = abs(val), abs(ref)
         d_db = 20.0 * math.log10(max(mag_t, 1e-15) / max(mag_r, 1e-15))
         parts = [
             head,
             f"Δf {df * 1000.0:+.3g} MHz",
             f"Δ|S| {d_db:+.3f} dB",
-            f"(ref {self.network.f[idx_r]/1e9:.4f} GHz)",
+            f"(ref {freqs[idx_r]/1e9:.4f} GHz)",
         ]
         return "  ".join(parts)
 
@@ -3435,54 +3442,123 @@ class SParamViewer(QWidget):
             if self.network is None:
                 self._selected_marker = None
                 return
-            keys = self._checked_traces()
-            if not keys:
+            if not any(
+                ds.visible
+                and any(series.visible for series in ds.traces.values())
+                for ds in self.datasets
+            ):
                 return
-            z0 = self._z0_from_network()
-            self._marker_z0 = z0
+            active_z0 = self._z0_from_network()
+            self._marker_z0 = active_z0
             reference_s = (
                 self._aligned_reference_s() if self._reference_visible() else None
             )
             for f in self.markers:
-                idx = int(np.argmin(np.abs(self.network.f - f)))
-                f_ghz = float(self.network.f[idx]) / 1e9
+                active_f = np.asarray(self.network.f, dtype=float).ravel()
+                active_idx = int(np.argmin(np.abs(active_f - f)))
+                f_store = float(active_f[active_idx])
                 ref_f = self._delta_refs.get(float(f))
                 tag = self._marker_tags.get(float(f))
-                for key in keys:
-                    s = self._trace(key)
-                    has_data = s is not None and self._trace_has_data(s)
-                    if ref_f is not None:
-                        text = self._delta_marker_text(
-                            key, s if has_data else None, float(f), float(ref_f), z0
-                        )
+                for ds_index, ds in enumerate(self.datasets):
+                    if not ds.visible:
+                        continue
+                    if (
+                        ds_index == self._reference_dataset_index
+                        and ds_index != self.active_dataset_index
+                    ):
+                        continue
+                    f_arr = np.asarray(ds.network.f, dtype=float).ravel()
+                    if f_arr.size == 0:
+                        continue
+                    idx = int(np.argmin(np.abs(f_arr - f)))
+                    step = (
+                        float(np.median(np.diff(f_arr)))
+                        if f_arr.size > 1
+                        else 0.0
+                    )
+                    if abs(float(f_arr[idx]) - float(f)) > max(
+                        2.0 * step, 1.0
+                    ):
+                        continue
+                    f_ghz = float(f_arr[idx]) / 1e9
+                    if ds_index == self.active_dataset_index:
+                        z0_ds = active_z0
                     else:
-                        val = (
-                            complex(s[idx])
-                            if has_data and idx < len(s)
-                            else complex("nan")
+                        try:
+                            z0_ds = float(network_z0(ds.network))
+                        except Exception:  # noqa: BLE001
+                            z0_ds = 50.0
+                    for key, series in ds.traces.items():
+                        if not series.visible:
+                            continue
+                        s = (
+                            self._trace(key)
+                            if ds_index == self.active_dataset_index
+                            else self._dataset_trace(ds, key)
                         )
-                        ref_trace = self._reference_trace_from_matrix(
-                            reference_s, key
+                        has_data = s is not None and self._trace_has_data(s)
+                        display = (
+                            key
+                            if len(self.datasets) == 1
+                            else f"{self._dataset_label(ds)} · {key}"
                         )
-                        ref_val = (
-                            complex(ref_trace[idx])
-                            if ref_trace is not None and idx < len(ref_trace)
-                            else complex("nan")
+                        row_tag = (
+                            tag
+                            if ds_index == self.active_dataset_index
+                            and key == self.active_key
+                            else None
                         )
-                        text = self._marker_list_text(
-                            key,
-                            val,
-                            f_ghz,
-                            z0,
-                            ref_val=ref_val,
-                            ref_active=reference_s is not None,
+                        if ref_f is not None:
+                            text = self._delta_marker_text(
+                                key,
+                                s if has_data else None,
+                                float(f),
+                                float(ref_f),
+                                z0_ds,
+                                f_array=f_arr,
+                                label=display,
+                            )
+                        else:
+                            val = (
+                                complex(s[idx])
+                                if has_data and idx < len(s)
+                                else complex("nan")
+                            )
+                            ref_active = (
+                                reference_s is not None
+                                and ds_index == self.active_dataset_index
+                            )
+                            ref_trace = (
+                                self._reference_trace_from_matrix(
+                                    reference_s, key
+                                )
+                                if ref_active
+                                else None
+                            )
+                            ref_val = (
+                                complex(ref_trace[idx])
+                                if ref_trace is not None
+                                and idx < len(ref_trace)
+                                else complex("nan")
+                            )
+                            text = self._marker_list_text(
+                                key,
+                                val,
+                                f_ghz,
+                                z0_ds,
+                                ref_val=ref_val,
+                                ref_active=ref_active,
+                                label=display,
+                            )
+                        if row_tag:
+                            text = f"{row_tag}  |  {text}"
+                        item = QListWidgetItem(text)
+                        item.setData(Qt.ItemDataRole.UserRole, f_store)
+                        item.setData(
+                            Qt.ItemDataRole.UserRole + 1,
+                            f"{ds_index}:{key}",
                         )
-                    if tag:
-                        text = f"{tag}  |  {text}"
-                    item = QListWidgetItem(text)
-                    item.setData(Qt.ItemDataRole.UserRole, float(self.network.f[idx]))
-                    item.setData(Qt.ItemDataRole.UserRole + 1, key)
-                    self.marker_list.addItem(item)
+                        self.marker_list.addItem(item)
             # Keep the selected marker row visible after a rebuild.  All trace
             # rows of a marker share the same frequency, so the first match is
             # enough to keep the plot highlight.

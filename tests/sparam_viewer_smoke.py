@@ -149,6 +149,29 @@ def main() -> int:
             return 17
         first_new.traces["S11"].visible = True
         viewer._rebuild_curve_tree()
+        # A marker must list values from every loaded file that covers it.
+        mid = float(np.mean(viewer.network.f))
+        covering = [
+            ds
+            for ds in viewer.datasets[before:]
+            if float(np.min(ds.network.f)) <= mid <= float(np.max(ds.network.f))
+        ]
+        if covering:
+            viewer._clear_markers()
+            viewer._add_marker_at_freq(mid)
+            rows = [
+                viewer.marker_list.item(i).text()
+                for i in range(viewer.marker_list.count())
+            ]
+            for ds in covering:
+                if not any(viewer._dataset_label(ds) in row for row in rows):
+                    print(
+                        "FAIL: marker list misses a loaded file:",
+                        viewer._dataset_label(ds),
+                        rows,
+                    )
+                    return 17
+            viewer._clear_markers()
         viewer.remove_dataset(before)
         viewer.remove_dataset(before)
         if len(viewer.datasets) != before:

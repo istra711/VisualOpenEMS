@@ -1113,7 +1113,7 @@ After a successful Run
     mouse wheel over the cell changes it in 0.1 % steps). The active trace
     drives markers/cursor/Q; click a trace row to make it active. Checkboxes
     hide any trace or file, including the active one. The marker list shows
-    every visible trace of the active file. Smooth all visible… sets one
+    every visible trace of every loaded file. Smooth all visible… sets one
     percentage (0.1 % steps) for all visible traces. |S| in dB and phase are
     averaged separately, so fast phase rotation (cable/delay ripple) cannot
     cancel the level; exported Touchstone/CSV/ASCII files stay raw.
@@ -1138,9 +1138,10 @@ After a successful Run
     The marker list names the function (e.g. "S21 max", "S11 -3dB low",
     "S11 valley"); delta rows show the reference/target frequency, Δf and
     the dB difference only.
-  • Every marker lists its value for **all ticked traces** at that frequency
-    (one list row per trace, including "no data" for empty matrix cells).
-    Ticking another trace adds its rows; unticking one removes them.
+  • Every marker lists its value for **all visible traces of every loaded
+    file** at that frequency (one list row per trace, including "no data" for
+    empty matrix cells). Ticking another trace adds its rows; unticking one
+    removes them.
   • Cursor / markers show frequency + value. Click a marker row to highlight
     that marker in the plot; right-click a marker row for Copy marker value,
     Copy frequency or Delete marker (deletes the marker for all traces;

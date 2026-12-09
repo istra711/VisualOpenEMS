@@ -11,6 +11,16 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.20.2] - 2026-12-09
+
+### Fixed
+
+- **Marker list across files.** Every marker now lists the value for every
+  visible trace of every loaded file that covers the marker frequency, not
+  only the active file. Rows include the file name; the reference/delta
+  columns apply to the active file, and the reference dataset's normal rows
+  are skipped (its values appear as the active rows' ref/delta).
+
 ## [0.20.1] - 2026-12-09
 
 ### Fixed
