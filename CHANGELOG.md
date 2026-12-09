@@ -11,6 +11,22 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.20.1] - 2026-12-09
+
+### Fixed
+
+- **Trace checkboxes in Files & traces** now sync reliably. A wrong
+  `QListWidgetItem.setCheckState(0, …)` call could raise and leave the marker
+  source stale, so checkboxes sometimes appeared dead and the marker list
+  showed only the first trace. Active traces/files can now be hidden like any
+  other row.
+- **Marker list** shows every visible trace of the active file again.
+
+### Added
+
+- Mouse wheel over a Smooth % cell changes it in 0.1 % steps; the Smooth all
+  visible… and context-menu dialogs use 0.1 % steps too.
+
 ## [0.20.0] - 2026-12-09
 
 ### Added

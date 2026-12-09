@@ -1109,13 +1109,14 @@ After a successful Run
   • Plot |S| in dB (and other formats), Smith chart.
   • Marker style picks which format the marker list shows (dB, |S|, Phase,
     Γ, Z, Y, VSWR, RL — or All formats for every format at once).
-  • Each trace has its own Smooth % (double-click the cell; 0 = raw). The
-    active trace is always visible; click a trace row to make it active.
-    Markers, cursor and Q use the active file/trace; the marker list shows
+  • Each trace has its own Smooth % (double-click the cell; 0 = raw;
+    mouse wheel over the cell changes it in 0.1 % steps). The active trace
+    drives markers/cursor/Q; click a trace row to make it active. Checkboxes
+    hide any trace or file, including the active one. The marker list shows
     every visible trace of the active file. Smooth all visible… sets one
-    percentage for all visible traces. |S| in dB and phase are averaged
-    separately, so fast phase rotation (cable/delay ripple) cannot cancel
-    the level; exported Touchstone/CSV/ASCII files stay raw.
+    percentage (0.1 % steps) for all visible traces. |S| in dB and phase are
+    averaged separately, so fast phase rotation (cable/delay ripple) cannot
+    cancel the level; exported Touchstone/CSV/ASCII files stay raw.
   • Reference: right-click a file → Set as reference (or Compare ▾). Delta
     compares the active file with it; the other files are hidden in Delta
     mode. Port mapping and comparison exports work as before.

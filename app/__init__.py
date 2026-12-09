@@ -1,5 +1,5 @@
 """FreeCAD -> openEMS GUI application package."""
 
-__version__ = "0.20.0"
+__version__ = "0.20.1"
 APP_NAME = "VisualopenEMS"
 PROJECT_EXT = ".fcsim.json"

@@ -13,13 +13,15 @@ APP_ROOT = Path(__file__).resolve().parents[1]
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 import numpy as np
 
 from app.ui.sparam_viewer import (
     SParamFilePickerDialog,
+    SParamPercentDialog,
     SParamViewer,
     find_latest_sparam_files,
     load_network_from_path,
@@ -166,7 +168,88 @@ def main() -> int:
     else:
         print("SKIP: fewer than two s1p fixtures for the dataset check")
 
-    # --- active trace stays visible; switching active works ---------------
+    # --- tree checkbox sync, marker rows, wheel smoothing -----------------
+    viewer._activate_dataset(0, "S11")
+    viewer._clear_markers()
+    root = viewer.curve_tree.topLevelItem(0)
+    s21_item = next(
+        (
+            root.child(i)
+            for i in range(root.childCount())
+            if root.child(i).text(1) == "S21"
+        ),
+        None,
+    )
+    if s21_item is None:
+        print("FAIL: S21 tree item missing")
+        return 20
+    s21_item.setCheckState(0, Qt.CheckState.Checked)
+    app.processEvents()
+    if not viewer.datasets[0].traces["S21"].visible:
+        print("FAIL: tree checkbox did not reach the model")
+        return 20
+    hidden_s21 = next(
+        (
+            viewer.trace_list.item(i)
+            for i in range(viewer.trace_list.count())
+            if viewer.trace_list.item(i).text() == "S21"
+        ),
+        None,
+    )
+    if hidden_s21 is None or hidden_s21.checkState() != Qt.CheckState.Checked:
+        print("FAIL: tree checkbox did not sync the marker list source")
+        return 20
+    f_mid = float(np.mean(viewer.network.f))
+    viewer._add_marker_at_freq(f_mid)
+    rows = [
+        viewer.marker_list.item(i).text()
+        for i in range(viewer.marker_list.count())
+    ]
+    if not any("S11" in row for row in rows) or not any(
+        "S21" in row for row in rows
+    ):
+        print("FAIL: marker list does not show every visible trace:", rows)
+        return 20
+    viewer._clear_markers()
+
+    # Mouse wheel over the Smooth % cell: 0.1 % steps.
+    viewer.set_trace_smoothing("S21", 0.0, dataset_index=0)
+    app.processEvents()
+    root = viewer.curve_tree.topLevelItem(0)
+    s21_item = next(
+        root.child(i)
+        for i in range(root.childCount())
+        if root.child(i).text(1) == "S21"
+    )
+    rect = viewer.curve_tree.visualItemRect(s21_item)
+    pos = QPoint(viewer.curve_tree.columnViewportPosition(2) + 10, rect.center().y())
+    wheel = QWheelEvent(
+        QPointF(pos),
+        QPointF(viewer.curve_tree.viewport().mapToGlobal(pos)),
+        QPoint(0, 0),
+        QPoint(0, 120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    QApplication.sendEvent(viewer.curve_tree.viewport(), wheel)
+    app.processEvents()
+    if abs(viewer.datasets[0].traces["S21"].smooth_percent - 0.1) > 1e-9:
+        print(
+            "FAIL: mouse wheel did not add 0.1 %:",
+            viewer.datasets[0].traces["S21"].smooth_percent,
+        )
+        return 20
+    viewer.set_trace_smoothing("S21", 0.0, dataset_index=0)
+    percent_dlg = SParamPercentDialog("Smoothing", "Value:", 1.0, viewer)
+    if percent_dlg.spin.singleStep() != 0.1 or percent_dlg.spin.decimals() != 1:
+        print("FAIL: percent dialog does not use 0.1 % steps")
+        return 20
+    percent_dlg.close()
+    print("tree checkbox / marker rows / wheel smoothing OK")
+
+    # --- visibility and active switching ----------------------------------
     viewer._activate_dataset(0, "S11")
     for i in range(viewer.trace_list.count()):
         item = viewer.trace_list.item(i)
@@ -192,10 +275,9 @@ def main() -> int:
         return 15
     s11_item.setCheckState(Qt.CheckState.Unchecked)
     app.processEvents()
-    if viewer._checked_traces() != ["S11"]:
-        print("FAIL: active trace was hidden")
+    if "S11" in viewer._checked_traces():
+        print("FAIL: S11 checkbox did not hide the trace")
         return 15
-    viewer.datasets[0].traces["S11"].visible = False
     viewer._activate_dataset(0, "S21")
     app.processEvents()
     if viewer.active_key != "S21":

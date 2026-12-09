@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
-    QInputDialog,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -241,6 +240,40 @@ class SParamFilePickerDialog(QDialog):
 SParamOverlayDialog = SParamFilePickerDialog
 
 
+class SParamPercentDialog(QDialog):
+    """Small percentage dialog with 0.1 % steps."""
+
+    def __init__(
+        self,
+        title: str,
+        label: str,
+        value: float,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.resize(340, 150)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(label))
+        self.spin = QDoubleSpinBox()
+        self.spin.setRange(0.0, 50.0)
+        self.spin.setDecimals(1)
+        self.spin.setSingleStep(0.1)
+        self.spin.setSuffix(" %")
+        self.spin.setValue(max(0.0, min(50.0, float(value))))
+        layout.addWidget(self.spin)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def value(self) -> float:
+        return float(self.spin.value())
+
+
 def find_latest_sparam_files(work_dir: Path) -> list[Path]:
     """Discover sparams.s*p / sparams.json, newest first.
 
@@ -302,7 +335,7 @@ class SParamGraphWindow(QMainWindow):
         self.spn_smooth = QDoubleSpinBox()
         self.spn_smooth.setRange(0.0, 50.0)
         self.spn_smooth.setDecimals(1)
-        self.spn_smooth.setSingleStep(0.5)
+        self.spn_smooth.setSingleStep(0.1)
         self.spn_smooth.setSuffix(" %")
         self.spn_smooth.setToolTip(
             "Smoothing percentage of the active trace.\n"
@@ -688,12 +721,14 @@ class SParamViewer(QWidget):
         self.curve_tree.setToolTip(
             "One row per loaded file and S-parameter.\n"
             "Tick the first column to show a file/trace.\n"
-            "Double-click the Smooth % cell to edit (0 = raw).\n"
+            "Double-click the Smooth % cell to edit (0 = raw); mouse wheel\n"
+            "over the cell changes it in 0.1 % steps.\n"
             "Click a trace row to make it active for markers/Q."
         )
         self.curve_tree.setContextMenuPolicy(
             Qt.ContextMenuPolicy.CustomContextMenu
         )
+        self.curve_tree.viewport().installEventFilter(self)
         lv.addWidget(self.curve_tree, 1)
         smooth_row = QHBoxLayout()
         self.btn_smooth_all = QPushButton("Smooth all visible…")
@@ -1353,10 +1388,7 @@ class SParamViewer(QWidget):
                     | Qt.ItemFlag.ItemIsUserCheckable
                     | Qt.ItemFlag.ItemIsEditable
                 )
-                visible = series.visible or (
-                    index == self.active_dataset_index
-                    and key == self.active_key
-                )
+                visible = series.visible
                 trace_item.setCheckState(
                     0,
                     Qt.CheckState.Checked
@@ -1389,13 +1421,9 @@ class SParamViewer(QWidget):
         if data[0] == "dataset":
             index = int(data[1])
             if 0 <= index < len(self.datasets) and column == 0:
-                checked = item.checkState(0) == Qt.CheckState.Checked
-                if not checked and index == self.active_dataset_index:
-                    self._syncing_tree = True
-                    item.setCheckState(0, Qt.CheckState.Checked)
-                    self._syncing_tree = False
-                    return
-                self.datasets[index].visible = checked
+                self.datasets[index].visible = (
+                    item.checkState(0) == Qt.CheckState.Checked
+                )
                 self._redraw()
             return
         index, key = int(data[1]), str(data[2])
@@ -1407,28 +1435,20 @@ class SParamViewer(QWidget):
             return
         if column == 0:
             checked = item.checkState(0) == Qt.CheckState.Checked
-            if (
-                not checked
-                and index == self.active_dataset_index
-                and key == self.active_key
-            ):
-                self._syncing_tree = True
-                item.setCheckState(0, Qt.CheckState.Checked)
-                self._syncing_tree = False
-                return
             series.visible = checked
             if index == self.active_dataset_index:
                 self._syncing_traces = True
-                for row in range(self.trace_list.count()):
-                    trace_item = self.trace_list.item(row)
-                    if trace_item.text() == key:
-                        trace_item.setCheckState(
-                            0,
-                            Qt.CheckState.Checked
-                            if checked
-                            else Qt.CheckState.Unchecked,
-                        )
-                self._syncing_traces = False
+                try:
+                    for row in range(self.trace_list.count()):
+                        trace_item = self.trace_list.item(row)
+                        if trace_item.text() == key:
+                            trace_item.setCheckState(
+                                Qt.CheckState.Checked
+                                if checked
+                                else Qt.CheckState.Unchecked
+                            )
+                finally:
+                    self._syncing_traces = False
             self._redraw()
             return
         if column == 2:
@@ -1438,6 +1458,7 @@ class SParamViewer(QWidget):
             except ValueError:
                 value = series.smooth_percent
             value = max(0.0, min(50.0, value))
+            value = round(value, 1)
             series.smooth_percent = value
             self._syncing_tree = True
             item.setText(2, f"{value:g}")
@@ -1472,6 +1493,63 @@ class SParamViewer(QWidget):
             self._activate_dataset(index, key)
         else:
             self._activate_dataset(int(data[1]), str(data[2]))
+
+    def eventFilter(self, obj, event):
+        if (
+            obj is self.curve_tree.viewport()
+            and event.type() == QEvent.Type.Wheel
+        ):
+            pos = event.position().toPoint()
+            item = self.curve_tree.itemAt(pos)
+            column = self.curve_tree.columnAt(pos.x())
+            if item is not None and column == 2:
+                data = item.data(0, Qt.ItemDataRole.UserRole)
+                if data and data[0] == "series":
+                    delta = 0.1 if event.angleDelta().y() > 0 else -0.1
+                    self._step_trace_smoothing(
+                        int(data[1]), str(data[2]), delta
+                    )
+                    event.accept()
+                    return True
+        return super().eventFilter(obj, event)
+
+    def _find_curve_item(
+        self, index: int, key: str | None = None
+    ) -> QTreeWidgetItem | None:
+        root = self.curve_tree.topLevelItem(index)
+        if root is None:
+            return None
+        if key is None:
+            return root
+        for child_index in range(root.childCount()):
+            child = root.child(child_index)
+            data = child.data(0, Qt.ItemDataRole.UserRole)
+            if data and data[0] == "series" and data[2] == key:
+                return child
+        return None
+
+    def _step_trace_smoothing(
+        self, index: int, key: str, delta: float
+    ) -> None:
+        if not 0 <= index < len(self.datasets):
+            return
+        ds = self.datasets[index]
+        series = ds.traces.get(key)
+        if series is None:
+            return
+        value = round(series.smooth_percent + float(delta), 1)
+        value = max(0.0, min(50.0, value))
+        if abs(value - series.smooth_percent) < 1e-9:
+            return
+        series.smooth_percent = value
+        item = self._find_curve_item(index, key)
+        if item is not None:
+            self._syncing_tree = True
+            item.setText(2, f"{value:g}")
+            self._syncing_tree = False
+        if index == self.active_dataset_index:
+            self._sync_active_controls()
+        self._redraw()
 
     def _on_curve_context_menu(self, pos) -> None:
         item = self.curve_tree.itemAt(pos)
@@ -1534,33 +1612,28 @@ class SParamViewer(QWidget):
         series = ds.traces.get(key)
         if series is None:
             return
-        value, ok = QInputDialog.getDouble(
-            self,
+        dlg = SParamPercentDialog(
             "Smoothing",
             f"{self._dataset_label(ds)} · {key}\nPercentage (0 = raw):",
             float(series.smooth_percent),
-            0.0,
-            50.0,
-            1,
+            self,
         )
-        if ok:
-            self.set_trace_smoothing(key, value, dataset_index=index)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self.set_trace_smoothing(key, dlg.value(), dataset_index=index)
 
     def _prompt_file_smoothing(self, index: int) -> None:
         if not 0 <= index < len(self.datasets):
             return
         ds = self.datasets[index]
-        value, ok = QInputDialog.getDouble(
-            self,
+        dlg = SParamPercentDialog(
             "Smoothing",
             f"{self._dataset_label(ds)}\nPercentage for all traces (0 = raw):",
             1.0,
-            0.0,
-            50.0,
-            1,
+            self,
         )
-        if not ok:
+        if dlg.exec() != QDialog.DialogCode.Accepted:
             return
+        value = dlg.value()
         for series in ds.traces.values():
             series.smooth_percent = value
         self._rebuild_curve_tree()
@@ -1569,17 +1642,15 @@ class SParamViewer(QWidget):
         self._redraw()
 
     def _on_smooth_all(self) -> None:
-        value, ok = QInputDialog.getDouble(
-            self,
+        dlg = SParamPercentDialog(
             "Smooth visible traces",
             "Percentage for every visible trace (0 = raw):",
             1.0,
-            0.0,
-            50.0,
-            1,
+            self,
         )
-        if not ok:
+        if dlg.exec() != QDialog.DialogCode.Accepted:
             return
+        value = dlg.value()
         for ds in self.datasets:
             for series in ds.traces.values():
                 if series.visible:
@@ -1606,6 +1677,7 @@ class SParamViewer(QWidget):
         if series is None:
             return
         value = max(0.0, min(50.0, float(percent)))
+        value = round(value, 1)
         series.smooth_percent = value
         self._rebuild_curve_tree()
         if index == self.active_dataset_index:
@@ -1717,6 +1789,7 @@ class SParamViewer(QWidget):
         if ds is None or self.active_key not in ds.traces:
             return
         value = max(0.0, min(50.0, float(percent)))
+        value = round(value, 1)
         if abs(ds.traces[self.active_key].smooth_percent - value) > 1e-9:
             ds.traces[self.active_key].smooth_percent = value
             self._rebuild_curve_tree()
@@ -2193,16 +2266,6 @@ class SParamViewer(QWidget):
                     ds.traces[key].visible = (
                         item.checkState() == Qt.CheckState.Checked
                     )
-            # The active trace is always visible.
-            if self.active_key in ds.traces:
-                ds.traces[self.active_key].visible = True
-                self._syncing_traces = True
-                for i in range(self.trace_list.count()):
-                    item = self.trace_list.item(i)
-                    if item.text() == self.active_key:
-                        item.setCheckState(Qt.CheckState.Checked)
-                        break
-                self._syncing_traces = False
         keys = self._checked_traces()
         if keys and self.active_key not in keys:
             self.active_key = keys[0]
