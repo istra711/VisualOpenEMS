@@ -11,6 +11,27 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.20.0] - 2026-12-09
+
+### Added
+
+- **Curve-centric multi-file S-parameter viewer.** The S-Params tab now has a
+  Files & traces tree for up to four files. Each file expands into its
+  S-parameters; every trace has its own **Smooth %** (0 = raw), and one trace
+  is active for markers, cursor, Q analysis and export. The other files stay
+  visible as comparison curves with their own colours and line styles.
+- **Reference as a file role.** Right-click a file → Set as reference; Delta
+  compares the active file with it. Port mapping and comparison exports stay.
+- **Smooth all visible…** sets one smoothing percentage for every visible
+  trace.
+
+### Changed
+
+- The separate overlay list, trace list and Smooth… dialog are replaced by the
+  Files & traces tree. Files are peers (no current/overlay split); markers,
+  Q/resonance and exports still use the active file. Per-trace smoothing is
+  edited directly in the tree.
+
 ## [0.19.0] - 2026-12-09
 
 ### Added

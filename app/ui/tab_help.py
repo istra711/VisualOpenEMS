@@ -1103,42 +1103,35 @@ Notes
 
 After a successful Run
   • Loads Touchstone (sparams.sNp) + simulation JSON from the work folder.
-  • Loaded files lists each entry as subpath relative to the work dir (full
-    path in the tooltip); click an entry to load it. It starts scoped to the
-    current project — "Scan work dir" lists the S-params of ALL projects in
-    the work directory.
-  • Marker style picks which format the marker list shows (dB, |S|,
-    Phase, Γ, Z, Y, VSWR, RL — or All formats for every format at once).
+  • Files & traces: up to four files. Add… opens a checkbox picker of the
+    current folder (Browse… adds another folder; no Ctrl-click needed);
+    Remove drops the selected file. Expand a file to see its S-parameters.
   • Plot |S| in dB (and other formats), Smith chart.
-  • Smooth: centred moving average over a percentage of the loaded frequency
-    points (0–50 %, 0 = raw; 0.5 % steps). Smooth… next to the trace list
-    chooses which traces use it; unticked traces stay raw. It applies to the
-    selected traces, markers, Smith chart and Q analysis. |S| in dB and phase
-    are averaged separately, so fast phase rotation (cable/delay ripple)
-    cannot cancel the level; exported Touchstone/CSV/ASCII files stay raw.
-  • Multiple files: Overlays… opens a checkbox list of the S-parameter files
-    in the current folder (Browse… adds another folder); tick several files
-    without Ctrl-click. Alternatively, select several .s1p files in Open….
-    The current trace stays the current file; the Overlays list ticks overlays
-    on/off and Remove drops one. Overlays keep their own frequency grid and
-    use the same smoothing; markers, Q/resonance, Delta and exports still
-    refer to the current file.
+  • Marker style picks which format the marker list shows (dB, |S|, Phase,
+    Γ, Z, Y, VSWR, RL — or All formats for every format at once).
+  • Each trace has its own Smooth % (double-click the cell; 0 = raw). The
+    active trace is always visible; click a trace row to make it active.
+    Markers, cursor and Q use the active file/trace; the marker list shows
+    every visible trace of the active file. Smooth all visible… sets one
+    percentage for all visible traces. |S| in dB and phase are averaged
+    separately, so fast phase rotation (cable/delay ripple) cannot cancel
+    the level; exported Touchstone/CSV/ASCII files stay raw.
+  • Reference: right-click a file → Set as reference (or Compare ▾). Delta
+    compares the active file with it; the other files are hidden in Delta
+    mode. Port mapping and comparison exports work as before.
   • Zoom/pan: use the toolbar magnifier or hand. While either is active,
     clicks control the view and do not add markers (the cursor readout pauses
     too); adding, hiding, deleting or clearing markers keeps the current zoom.
-  • Traces (check to show): tick every S-parameter that should be visible.
-    Only ticked traces are drawn; with no tick the plot shows a clear empty
-    state. Primary selects the trace for cursor/marker analysis and is drawn
-    only when its checkbox is ticked. Presets select groups; Single trace
-    checks the Primary trace.
+  • Presets select trace groups of the active file; Single trace checks the
+    active trace. Only ticked traces are drawn.
   • Marker: left-click the plot to snap a marker to the nearest data point.
   • Right-click the plot for smart markers: add here, delta marker from the
     selected marker, trace minimum/maximum, nearest peak/valley, the two
-    -3 dB points around the primary trace's peak/null (reflection uses the
+    -3 dB points around the active trace's peak/null (reflection uses the
     accepted power 1−|Sii|², the same response as the Q table), or the band
     center.
   • Resonances / Q… (toolbar Q…, right-click, or the analysis dialog) detects
-    f0, the 3-dB bandwidth and the loaded Q of the primary trace. Reflection
+    f0, the 3-dB bandwidth and the loaded Q of the active trace. Reflection
     (Sii) uses the accepted power 1−|Sii|²; transmission (Sij) uses the |Sij|
     peak. The table can mark every f0 on the plot and be copied.
     The marker list names the function (e.g. "S21 max", "S11 -3dB low",

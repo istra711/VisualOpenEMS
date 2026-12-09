@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -31,6 +33,8 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -81,17 +85,33 @@ OVERLAY_COLORS = (
 
 
 @dataclass
-class SParamOverlay:
-    """One extra network drawn on top of the current S-parameters."""
+class SParamSeries:
+    """One S-parameter trace inside a loaded dataset."""
+
+    key: str
+    visible: bool = True
+    smooth_percent: float = 0.0
+
+
+@dataclass
+class SParamDataset:
+    """One loaded S-parameter file with its per-trace display settings."""
 
     path: Path
     network: object
     color: str
     visible: bool = True
+    traces: dict[str, SParamSeries] = field(default_factory=dict)
 
 
-class SParamOverlayDialog(QDialog):
-    """Checkbox picker for overlay files (no Ctrl-click needed)."""
+#: Maximum number of files in one comparison workspace.
+MAX_DATASETS = 4
+#: File colours; the first four are the normal palette.
+DATASET_COLORS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728")
+
+
+class SParamFilePickerDialog(QDialog):
+    """Checkbox picker for S-parameter files (no Ctrl-click needed)."""
 
     def __init__(
         self,
@@ -101,7 +121,7 @@ class SParamOverlayDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("S-parameter overlays")
+        self.setWindowTitle("S-parameter files")
         self.resize(540, 440)
         self._folder = Path(folder) if folder is not None else None
         self._current = self._norm(current)
@@ -110,8 +130,8 @@ class SParamOverlayDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(
             QLabel(
-                "Tick the files to draw as coloured overlays.\n"
-                "The current file is not listed; use Browse… for another folder."
+                "Tick the files to load (maximum 4).\n"
+                "Use Browse… for another folder."
             )
         )
         self.list = QListWidget()
@@ -196,7 +216,7 @@ class SParamOverlayDialog(QDialog):
         start = str(self._folder or Path.cwd())
         paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Add overlay files",
+            "Add S-parameter files",
             start,
             SPARAM_DIALOG_FILTER,
         )
@@ -217,69 +237,8 @@ class SParamOverlayDialog(QDialog):
         return out
 
 
-class SParamSmoothDialog(QDialog):
-    """Checkbox list: which traces use the Smooth percentage."""
-
-    def __init__(
-        self,
-        keys: list[str],
-        excluded: set[str],
-        percent: float,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("Trace smoothing")
-        self.resize(320, 360)
-        layout = QVBoxLayout(self)
-        pct = f"{float(percent):g}"
-        layout.addWidget(
-            QLabel(
-                f"Tick the traces that use the {pct} % smoothing.\n"
-                "Unticked traces stay raw."
-            )
-        )
-        self.list = QListWidget()
-        layout.addWidget(self.list, 1)
-        excluded = set(excluded)
-        for key in keys:
-            item = QListWidgetItem(key)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(
-                Qt.CheckState.Unchecked
-                if key in excluded
-                else Qt.CheckState.Checked
-            )
-            self.list.addItem(item)
-
-        row = QHBoxLayout()
-        btn_all = QPushButton("All")
-        btn_all.clicked.connect(lambda *_: self._check_all(True))
-        btn_none = QPushButton("None")
-        btn_none.clicked.connect(lambda *_: self._check_all(False))
-        row.addWidget(btn_all)
-        row.addWidget(btn_none)
-        row.addStretch(1)
-        layout.addLayout(row)
-
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok
-            | QDialogButtonBox.StandardButton.Cancel
-        )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
-
-    def _check_all(self, checked: bool) -> None:
-        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
-        for index in range(self.list.count()):
-            self.list.item(index).setCheckState(state)
-
-    def selected_keys(self) -> list[str]:
-        return [
-            self.list.item(index).text()
-            for index in range(self.list.count())
-            if self.list.item(index).checkState() == Qt.CheckState.Checked
-        ]
+# Backwards-compatible name used by older tests.
+SParamOverlayDialog = SParamFilePickerDialog
 
 
 def find_latest_sparam_files(work_dir: Path) -> list[Path]:
@@ -339,18 +298,17 @@ class SParamGraphWindow(QMainWindow):
         bar.addWidget(QLabel("Trace"))
         self.cmb_port = QComboBox()
         bar.addWidget(self.cmb_port)
-        bar.addWidget(QLabel("Smooth"))
+        bar.addWidget(QLabel("Smooth active"))
         self.spn_smooth = QDoubleSpinBox()
         self.spn_smooth.setRange(0.0, 50.0)
         self.spn_smooth.setDecimals(1)
         self.spn_smooth.setSingleStep(0.5)
         self.spn_smooth.setSuffix(" %")
         self.spn_smooth.setToolTip(
-            "Centred moving average over this percentage of the loaded points.\n"
-            "0 % = raw data. Only traces ticked in Smooth… (main tab) use it;\n"
-            "unticked traces stay raw. |S| in dB and phase are smoothed\n"
-            "separately, so a fast phase rotation cannot cancel the level.\n"
-            "Display/analysis only; exported files stay raw."
+            "Smoothing percentage of the active trace.\n"
+            "0 % = raw data. Per-trace values are edited in the main tab's\n"
+            "Files & traces tree; this box changes the active trace.\n"
+            "|S| in dB and phase are smoothed separately; exports stay raw."
         )
         bar.addWidget(self.spn_smooth)
         layout.addLayout(bar)
@@ -433,9 +391,9 @@ class SParamGraphWindow(QMainWindow):
             v.cmb_port.blockSignals(True)
             v.cmb_port.setCurrentText(text)
             v.cmb_port.blockSignals(False)
-        # The pop-out's single Trace box means "show exactly this trace".
-        if text and hasattr(v, "_select_only_trace"):
-            v._select_only_trace(text, redraw=False)
+        # The pop-out's Trace box selects the active trace; it must not hide
+        # the other visible traces of the file.
+        v._on_primary_trace_changed()
         v._redraw()
         self.lbl_info.setText(v.lbl_info.text())
 
@@ -515,10 +473,13 @@ class SParamViewer(QWidget):
         self.reference_meta: dict = {}
         #: 0-based current→reference port map; -1 = unmapped
         self.reference_port_map: list[int] = []
-        #: Additional files drawn as coloured overlays (display-only).
-        self.overlays: list[SParamOverlay] = []
-        #: Trace keys that stay raw while the Smooth percentage applies to others.
-        self._smooth_excluded: set[str] = set()
+        #: Loaded files (maximum MAX_DATASETS) with per-trace display settings.
+        self.datasets: list[SParamDataset] = []
+        self.active_dataset_index = -1
+        self.active_key = ""
+        #: Index into ``datasets`` when the reference is one of them, else -1.
+        self._reference_dataset_index = -1
+        self._syncing_tree = False
         self._previous_run_available = False
         self._reference_aligned = None
         self._reference_aligned_key = None
@@ -546,8 +507,8 @@ class SParamViewer(QWidget):
         self.btn_open.setToolTip(
             "Open S-parameters: a Touchstone file (.sNp), sparams.json or a\n"
             "results JSON of this app.\n"
-            "Select several .s1p files at once: the first becomes the current\n"
-            "trace, the others are drawn as coloured overlays."
+            "Select several files at once: they are added as datasets\n"
+            "(maximum 4) and shown in the Files & traces tree."
         )
         self.btn_reload = QPushButton("Reload")
         self.btn_reload.setToolTip("Reload the currently loaded S-parameter file")
@@ -565,7 +526,7 @@ class SParamViewer(QWidget):
         self.btn_export.setEnabled(False)
         self.btn_q = QPushButton("Q…")
         self.btn_q.setToolTip(
-            "Detect resonances and loaded Q on the primary trace.\n"
+            "Detect resonances and loaded Q on the active trace.\n"
             "Reflection (Sii): accepted-power -3 dB; transmission (Sij): peak -3 dB.\n"
             "Shows f0, bandwidth and Q in a table; can mark each f0 on the plot."
         )
@@ -574,22 +535,8 @@ class SParamViewer(QWidget):
         self.cmb_plot.addItems(self.PLOT_TYPES)
         self.cmb_port = QComboBox()
         self.cmb_port.setToolTip(
-            "Primary trace for marker placement / cursor / analysis.\n"
-            "It is visible only when its trace is ticked in the list.\n"
-            "The marker list shows every ticked trace at the marker frequency."
-        )
-        self.spn_smoothing = QDoubleSpinBox()
-        self.spn_smoothing.setRange(0.0, 50.0)
-        self.spn_smoothing.setDecimals(1)
-        self.spn_smoothing.setSingleStep(0.5)
-        self.spn_smoothing.setSuffix(" %")
-        self.spn_smoothing.setToolTip(
-            "Centred moving average over this percentage of the loaded points.\n"
-            "0 % = raw data. Only traces ticked in Smooth… use it; unticked\n"
-            "traces stay raw. |S| in dB and phase are smoothed separately, so\n"
-            "fast phase rotation (cable/delay ripple) cannot cancel the level.\n"
-            "Affects traces, markers, Smith chart and Q/resonance analysis.\n"
-            "Display-only: exported Touchstone/CSV/ASCII stay raw."
+            "Active trace for marker placement / cursor / analysis.\n"
+            "The marker list shows every ticked trace of the active file."
         )
         self.cmb_trace_set = QComboBox()
         self.cmb_trace_set.addItems(self.TRACE_PRESETS)
@@ -638,30 +585,12 @@ class SParamViewer(QWidget):
         self.act_clear_reference.triggered.connect(
             lambda *_: self.clear_reference()
         )
-        self.compare_menu.addSeparator()
-        self.act_add_overlays = self.compare_menu.addAction(
-            "Add overlay file(s)…"
-        )
-        self.act_add_overlays.setToolTip(
-            "Open the overlay picker and tick one or more S-parameter files\n"
-            "to draw them next to the current trace."
-        )
-        self.act_add_overlays.triggered.connect(
-            lambda *_: self._on_add_overlays()
-        )
-        self.act_clear_overlays = self.compare_menu.addAction("Clear overlays")
-        self.act_clear_overlays.setToolTip("Remove all overlay files")
-        self.act_clear_overlays.triggered.connect(
-            lambda *_: self.clear_overlays()
-        )
         for action in (
             self.act_open_reference,
             self.act_previous_run,
             self.act_port_map,
             self.act_show_reference,
             self.act_clear_reference,
-            self.act_add_overlays,
-            self.act_clear_overlays,
         ):
             action.setEnabled(False)
 
@@ -676,10 +605,8 @@ class SParamViewer(QWidget):
         bar.addWidget(self.cmb_plot)
         bar.addWidget(QLabel("Preset"))
         bar.addWidget(self.cmb_trace_set)
-        bar.addWidget(QLabel("Primary"))
+        bar.addWidget(QLabel("Active"))
         bar.addWidget(self.cmb_port)
-        bar.addWidget(QLabel("Smooth"))
-        bar.addWidget(self.spn_smoothing)
         bar.addStretch(1)
         self.lbl_project = QLabel("Project: Untitled")
         self.lbl_project.setToolTip("Currently open VisualopenEMS project")
@@ -722,81 +649,74 @@ class SParamViewer(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         files_header = QHBoxLayout()
-        files_header.addWidget(QLabel("Loaded files"))
+        files_header.addWidget(QLabel("Files & traces"))
         files_header.addStretch(1)
+        self.btn_add_files = QPushButton("Add…")
+        self.btn_add_files.setToolTip(
+            "Load up to 4 S-parameter files (checkbox picker, no Ctrl-click)"
+        )
+        self.btn_remove_dataset = QPushButton("Remove")
+        self.btn_remove_dataset.setToolTip("Remove the selected file")
+        self.btn_reload = QPushButton("Reload")
+        self.btn_reload.setToolTip("Reload the active S-parameter file")
+        files_header.addWidget(self.btn_add_files)
+        files_header.addWidget(self.btn_remove_dataset)
         files_header.addWidget(self.btn_reload)
-        files_header.addWidget(self.btn_scan)
-        self.btn_overlay_pick = QPushButton("Overlays…")
-        self.btn_overlay_pick.setToolTip(
-            "Tick several S-parameter files to overlay them on the current plot"
-        )
-        files_header.addWidget(self.btn_overlay_pick)
         lv.addLayout(files_header)
-        self.file_list = QListWidget()
-        self.file_list.setToolTip(
-            "Click a result to load it as the current S-parameters.\n"
-            "Right-click: load as current or use as reference without\n"
-            "replacing the current result."
+        self.curve_tree = QTreeWidget()
+        self.curve_tree.setColumnCount(4)
+        self.curve_tree.setHeaderLabels(["", "File / trace", "Smooth %", "Active"])
+        self.curve_tree.setRootIsDecorated(True)
+        self.curve_tree.setIndentation(14)
+        self.curve_tree.setAlternatingRowColors(True)
+        self.curve_tree.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
         )
-        self.file_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.curve_tree.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+        )
+        header = self.curve_tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        self.curve_tree.setColumnWidth(0, 44)
+        self.curve_tree.setColumnWidth(2, 64)
+        self.curve_tree.setColumnWidth(3, 44)
+        self.curve_tree.setToolTip(
+            "One row per loaded file and S-parameter.\n"
+            "Tick the first column to show a file/trace.\n"
+            "Double-click the Smooth % cell to edit (0 = raw).\n"
+            "Click a trace row to make it active for markers/Q."
+        )
+        self.curve_tree.setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu
+        )
+        lv.addWidget(self.curve_tree, 1)
+        smooth_row = QHBoxLayout()
+        self.btn_smooth_all = QPushButton("Smooth all visible…")
+        self.btn_smooth_all.setToolTip(
+            "Set one smoothing percentage for every visible trace"
+        )
+        smooth_row.addWidget(self.btn_smooth_all)
+        smooth_row.addStretch(1)
+        lv.addLayout(smooth_row)
+        # Hidden compatibility lists: the marker/preset logic and the host's
+        # discovery helpers still use them; the tree is the visible control.
+        self.trace_list = QListWidget()
+        self.trace_list.setVisible(False)
+        self.trace_list.setMaximumHeight(0)
+        self.file_list = QListWidget()
+        self.file_list.setVisible(False)
+        self.file_list.setMaximumHeight(0)
+        self.file_list.setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu
+        )
         self.file_list.customContextMenuRequested.connect(
             self._on_file_context_menu
         )
-        lv.addWidget(self.file_list)
-        trace_header = QHBoxLayout()
-        trace_header.addWidget(QLabel("Traces (check to show)"))
-        trace_header.addStretch(1)
-        self.lbl_smooth_scope = QLabel("–")
-        self.lbl_smooth_scope.setToolTip(
-            "How many traces use the Smooth percentage"
-        )
-        self.lbl_smooth_scope.setStyleSheet("color: #555;")
-        trace_header.addWidget(self.lbl_smooth_scope)
-        self.btn_smooth_traces = QPushButton("Smooth…")
-        self.btn_smooth_traces.setToolTip(
-            "Choose which traces use the Smooth percentage; unticked traces stay raw"
-        )
-        self.btn_smooth_traces.setEnabled(False)
-        trace_header.addWidget(self.btn_smooth_traces)
-        lv.addLayout(trace_header)
-        self.trace_list = QListWidget()
-        self.trace_list.setMaximumHeight(155)
-        self.trace_list.setToolTip(
-            "Tick every S-parameter you want to see in the plot.\n"
-            "The bold/current entry (Primary) drives marker placement and\n"
-            "cursor/analysis; it must also be ticked to be visible.\n"
-            "The marker list shows values for every ticked trace.\n"
-            "Smooth… next to this header chooses which traces use the\n"
-            "Smooth percentage; unticked traces stay raw."
-        )
-        lv.addWidget(self.trace_list)
-        # --- additional overlay files (hidden until at least one is loaded) --
-        self.overlay_box = QWidget()
-        overlay_layout = QVBoxLayout(self.overlay_box)
-        overlay_layout.setContentsMargins(0, 0, 0, 0)
-        overlay_head = QHBoxLayout()
-        overlay_head.addWidget(QLabel("Overlays"))
-        overlay_head.addStretch(1)
-        self.btn_overlay_add = QPushButton("Add…")
-        self.btn_overlay_add.setToolTip(
-            "Choose overlay files: tick several files in one list"
-        )
-        self.btn_overlay_remove = QPushButton("Remove")
-        self.btn_overlay_remove.setToolTip("Remove the selected overlay")
-        overlay_head.addWidget(self.btn_overlay_add)
-        overlay_head.addWidget(self.btn_overlay_remove)
-        overlay_layout.addLayout(overlay_head)
-        self.overlay_list = QListWidget()
-        self.overlay_list.setMaximumHeight(96)
-        self.overlay_list.setToolTip(
-            "Additional S-parameter files drawn on top of the current result.\n"
-            "Tick a file to show it, untick to hide it.\n"
-            "Overlays are display-only: markers, Q analysis and exports use\n"
-            "the current file. They are hidden while Delta is active."
-        )
-        overlay_layout.addWidget(self.overlay_list)
-        self.overlay_box.setVisible(False)
-        lv.addWidget(self.overlay_box)
         marker_bar = QHBoxLayout()
         marker_bar.addWidget(QLabel("Markers (click plot to add)"))
         self.chk_markers_visible = QCheckBox("show")
@@ -844,10 +764,9 @@ class SParamViewer(QWidget):
         self.canvas.mpl_connect("axes_leave_event", self._on_leave)
 
         self.btn_open.clicked.connect(self._on_open)
-        self.btn_overlay_pick.clicked.connect(self._on_add_overlays)
-        self.btn_overlay_add.clicked.connect(self._on_add_overlays)
-        self.btn_overlay_remove.clicked.connect(self._on_remove_overlay)
-        self.overlay_list.itemChanged.connect(self._on_overlay_item_changed)
+        self.btn_add_files.clicked.connect(self._on_add_files)
+        self.btn_remove_dataset.clicked.connect(self._on_remove_dataset)
+        self.btn_smooth_all.clicked.connect(self._on_smooth_all)
         self.btn_reload.clicked.connect(self._reload_current)
         self.btn_scan.clicked.connect(self._on_scan_workdir)
         self.btn_export.clicked.connect(self._on_export)
@@ -858,10 +777,13 @@ class SParamViewer(QWidget):
         self.cmb_plot.currentTextChanged.connect(self._on_plot_changed)
         self.cmb_plot.currentIndexChanged.connect(self._on_plot_changed)
         self.cmb_port.currentIndexChanged.connect(self._on_primary_trace_changed)
-        self.spn_smoothing.valueChanged.connect(self._on_smoothing_changed)
-        self.btn_smooth_traces.clicked.connect(self._on_choose_smoothed_traces)
         self.cmb_trace_set.currentTextChanged.connect(self._on_trace_preset_changed)
         self.trace_list.itemChanged.connect(self._on_trace_item_changed)
+        self.curve_tree.itemChanged.connect(self._on_curve_item_changed)
+        self.curve_tree.itemClicked.connect(self._on_curve_item_clicked)
+        self.curve_tree.customContextMenuRequested.connect(
+            self._on_curve_context_menu
+        )
         # itemClicked (not currentItemChanged) keeps a right-click for the
         # context menu from immediately replacing the current result.
         self.file_list.itemClicked.connect(self._on_file_selected)
@@ -893,7 +815,7 @@ class SParamViewer(QWidget):
         self.btn_q_dialog = QPushButton("Resonances / Q…")
         self.btn_q_dialog.setToolTip(
             "Detect resonance frequencies, 3-dB bandwidth and loaded Q on the\n"
-            "primary trace; optionally place a marker at every f0."
+            "active trace; optionally place a marker at every f0."
         )
         self.btn_clear_markers = QPushButton("Clear markers")
         self.btn_popout = QPushButton("Pop out graph")
@@ -991,8 +913,14 @@ class SParamViewer(QWidget):
         mapped = self._mapped_reference_key(key)
         if mapped is None:
             return None
+        percent = self.smoothing_percent()
+        if 0 <= self._reference_dataset_index < len(self.datasets):
+            ref_ds = self.datasets[self._reference_dataset_index]
+            ref_series = ref_ds.traces.get(mapped)
+            if ref_series is not None:
+                percent = ref_series.smooth_percent
         return self._smooth_trace(
-            self._trace_from_matrix(matrix, mapped), key
+            self._trace_from_matrix(matrix, mapped), percent
         )
 
     def _port_map_summary(self) -> str:
@@ -1087,6 +1015,14 @@ class SParamViewer(QWidget):
             self.clear_reference()
             return
         self.reference_network = network
+        self._reference_dataset_index = next(
+            (
+                index
+                for index, ds in enumerate(self.datasets)
+                if ds.network is network
+            ),
+            -1,
+        )
         self.reference_path = Path(path) if path else None
         self.reference_meta = dict(meta or {})
         if self.reference_path is not None:
@@ -1111,6 +1047,7 @@ class SParamViewer(QWidget):
         self._update_compare_controls()
         self._sync_reference_label()
         self._refresh_markers()
+        self._rebuild_curve_tree()
         self._redraw()
         self.reference_changed.emit()
 
@@ -1122,16 +1059,18 @@ class SParamViewer(QWidget):
         self.reference_label = ""
         self.reference_meta = {}
         self.reference_port_map = []
+        self._reference_dataset_index = -1
         self._reference_aligned = None
         self._reference_aligned_key = None
         self._update_compare_controls()
         self._sync_reference_label()
         self._refresh_markers()
+        self._rebuild_curve_tree()
         self._redraw()
         if had_reference:
             self.reference_changed.emit()
 
-    # ----- additional overlay files ---------------------------------------
+    # ----- datasets and per-trace display settings ------------------------
     @staticmethod
     def _norm_path(path: Path | str) -> str:
         try:
@@ -1143,49 +1082,95 @@ class SParamViewer(QWidget):
     def _same_path(cls, a: Path | str, b: Path | str) -> bool:
         return cls._norm_path(a) == cls._norm_path(b)
 
-    def _next_overlay_color(self) -> str:
-        used = {ov.color for ov in self.overlays}
-        for color in OVERLAY_COLORS:
+    @staticmethod
+    def _network_keys(network) -> list[str]:
+        try:
+            nports = int(network.nports)
+        except Exception:  # noqa: BLE001
+            return []
+        if nports < 1:
+            return []
+        if nports == 1:
+            return ["S11"]
+        return [
+            f"S{i}{j}"
+            for i in range(1, nports + 1)
+            for j in range(1, nports + 1)
+        ]
+
+    def _next_dataset_color(self) -> str:
+        used = {ds.color for ds in self.datasets}
+        for color in DATASET_COLORS:
             if color not in used:
                 return color
-        return OVERLAY_COLORS[len(self.overlays) % len(OVERLAY_COLORS)]
+        return DATASET_COLORS[len(self.datasets) % len(DATASET_COLORS)]
 
-    def _overlay_short_label(self, ov: SParamOverlay) -> str:
-        stem = ov.path.stem
-        if sum(1 for other in self.overlays if other.path.stem == stem) > 1:
-            parent = ov.path.parent.name
+    def _dataset_label(self, ds: SParamDataset) -> str:
+        stem = ds.path.stem
+        if sum(1 for other in self.datasets if other.path.stem == stem) > 1:
+            parent = ds.path.parent.name
             if parent:
                 stem = f"{parent}/{stem}"
         return stem
 
-    def add_overlay_paths(self, paths, *, show_error: bool = True) -> int:
-        """Load extra networks and draw them as coloured overlays.
+    def _active_dataset(self) -> SParamDataset | None:
+        if 0 <= self.active_dataset_index < len(self.datasets):
+            return self.datasets[self.active_dataset_index]
+        return None
 
-        The current network and the reference are left untouched.  A file that
-        is already current or already overlaid is skipped.
-        """
+    def _dataset_index_by_path(self, path: Path | str) -> int:
+        for index, ds in enumerate(self.datasets):
+            if self._same_path(ds.path, path):
+                return index
+        return -1
+
+    def _make_dataset(self, path: Path, network) -> SParamDataset:
+        traces: dict[str, SParamSeries] = {}
+        for index, key in enumerate(self._network_keys(network)):
+            traces[key] = SParamSeries(
+                key=key,
+                visible=(index == 0),
+                smooth_percent=0.0,
+            )
+        return SParamDataset(
+            path=Path(path),
+            network=network,
+            color=self._next_dataset_color(),
+            traces=traces,
+        )
+
+    @staticmethod
+    def _first_visible_key(ds: SParamDataset) -> str:
+        for key, series in ds.traces.items():
+            if series.visible:
+                return key
+        return next(iter(ds.traces), "")
+
+    def add_datasets(self, paths, *, show_error: bool = True) -> int:
+        """Load files as datasets (up to MAX_DATASETS)."""
         added = 0
         failed: list[tuple[Path, str]] = []
+        skipped: list[Path] = []
         for raw in paths:
             path = Path(raw)
-            if self.network_path is not None and self._same_path(
-                path, self.network_path
-            ):
+            if self._dataset_index_by_path(path) >= 0:
+                skipped.append(path)
                 continue
-            if any(self._same_path(path, ov.path) for ov in self.overlays):
-                continue
+            if len(self.datasets) >= MAX_DATASETS:
+                if show_error:
+                    QMessageBox.information(
+                        self,
+                        "Files & traces",
+                        f"At most {MAX_DATASETS} files can be compared at once.\n"
+                        "Remove a file first.",
+                    )
+                break
             try:
                 ntwk = load_network_from_path(path)
             except Exception as exc:  # noqa: BLE001
                 failed.append((path, str(exc)))
                 continue
-            self.overlays.append(
-                SParamOverlay(
-                    path=path,
-                    network=ntwk,
-                    color=self._next_overlay_color(),
-                )
-            )
+            self.datasets.append(self._make_dataset(path, ntwk))
             added += 1
         if failed and show_error:
             detail = "\n".join(f"{p.name}: {msg}" for p, msg in failed[:6])
@@ -1193,152 +1178,501 @@ class SParamViewer(QWidget):
                 detail += f"\n… and {len(failed) - 6} more"
             QMessageBox.warning(
                 self,
-                "Overlay files",
-                "Could not load these overlay files:\n\n" + detail,
+                "Files & traces",
+                "Could not load these files:\n\n" + detail,
             )
-        self._refresh_overlay_list()
-        self._update_compare_controls()
-        self._redraw()
+        if added:
+            if self.active_dataset_index < 0:
+                self._activate_dataset(len(self.datasets) - added)
+            else:
+                self._rebuild_curve_tree()
+                self._update_compare_controls()
+                self._redraw()
+        elif skipped and self.active_dataset_index < 0:
+            index = self._dataset_index_by_path(skipped[0])
+            if index >= 0:
+                self._activate_dataset(index)
         return added
 
-    def add_overlay_path(self, path: Path | str, *, show_error: bool = True) -> bool:
-        return self.add_overlay_paths([path], show_error=show_error) == 1
+    def _on_add_files(self) -> None:
+        ds = self._active_dataset()
+        folder = ds.path.parent if ds is not None else (self.work_dir or Path.cwd())
+        dlg = SParamFilePickerDialog(
+            folder=folder,
+            current=ds.path if ds is not None else None,
+            selected=[],
+            parent=self,
+        )
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self.add_datasets(dlg.selected_paths())
 
-    def remove_overlay(self, index: int) -> None:
-        if 0 <= index < len(self.overlays):
-            del self.overlays[index]
-            self._refresh_overlay_list()
-            self._update_compare_controls()
-            self._redraw()
-
-    def clear_overlays(self) -> None:
-        if not self.overlays:
+    def remove_dataset(self, index: int) -> None:
+        if not 0 <= index < len(self.datasets):
             return
-        self.overlays.clear()
-        self._refresh_overlay_list()
+        was_active = index == self.active_dataset_index
+        if index == self._reference_dataset_index:
+            self.clear_reference()
+        del self.datasets[index]
+        if self._reference_dataset_index > index:
+            self._reference_dataset_index -= 1
+        if was_active:
+            if self.datasets:
+                self._activate_dataset(min(index, len(self.datasets) - 1))
+            else:
+                self._activate_dataset(-1)
+            return
+        if self.active_dataset_index > index:
+            self.active_dataset_index -= 1
+        self._rebuild_curve_tree()
         self._update_compare_controls()
         self._redraw()
 
-    def _refresh_overlay_list(self) -> None:
-        if not hasattr(self, "overlay_list"):
+    def _on_remove_dataset(self) -> None:
+        item = self.curve_tree.currentItem()
+        if item is None:
             return
-        self.overlay_list.blockSignals(True)
-        self.overlay_list.clear()
-        for ov in self.overlays:
-            item = QListWidgetItem(self._overlay_short_label(ov))
-            item.setToolTip(str(ov.path))
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(
-                Qt.CheckState.Checked if ov.visible else Qt.CheckState.Unchecked
+        data = item.data(0, Qt.ItemDataRole.UserRole)
+        if data:
+            self.remove_dataset(int(data[1]))
+
+    def _activate_dataset(
+        self,
+        index: int,
+        key: str | None = None,
+        *,
+        clear_markers: bool = False,
+    ) -> None:
+        if not 0 <= index < len(self.datasets):
+            self.active_dataset_index = -1
+            self.active_key = ""
+            self.network = None
+            self.network_path = None
+            self._reference_aligned = None
+            self._reference_aligned_key = None
+            if clear_markers:
+                self.markers = []
+                self._marker_tags.clear()
+                self._delta_refs.clear()
+                self._selected_marker = None
+            self._populate_ports()
+            self._rebuild_curve_tree()
+            self._update_compare_controls()
+            self._sync_reference_label()
+            self._refresh_markers()
+            self._redraw()
+            return
+        ds = self.datasets[index]
+        self.active_dataset_index = index
+        ds.visible = True
+        if key not in ds.traces:
+            key = self._first_visible_key(ds)
+        self.active_key = key or ""
+        if self.active_key in ds.traces:
+            ds.traces[self.active_key].visible = True
+        self.network = ds.network
+        self.network_path = ds.path
+        self._reference_aligned = None
+        self._reference_aligned_key = None
+        if clear_markers:
+            self.markers = []
+            self._marker_tags.clear()
+            self._delta_refs.clear()
+            self._selected_marker = None
+        if self.reference_network is not None:
+            self._refresh_reference_port_map()
+        self._populate_ports()
+        self.cmb_port.blockSignals(True)
+        if self.cmb_port.count() and self.active_key:
+            self.cmb_port.setCurrentText(self.active_key)
+        self.cmb_port.blockSignals(False)
+        self._sync_active_controls()
+        self._rebuild_curve_tree()
+        self._update_compare_controls()
+        self._sync_reference_label()
+        self._refresh_markers()
+        self._redraw()
+
+    def _sync_active_controls(self) -> None:
+        value = self.smoothing_percent()
+        win = getattr(self, "_graph_win", None)
+        if win is not None and hasattr(win, "spn_smooth"):
+            win.spn_smooth.blockSignals(True)
+            win.spn_smooth.setValue(value)
+            win.spn_smooth.blockSignals(False)
+        if win is not None and hasattr(win, "cmb_port"):
+            win.cmb_port.blockSignals(True)
+            win.cmb_port.clear()
+            win.cmb_port.addItems(
+                [self.cmb_port.itemText(i) for i in range(self.cmb_port.count())]
             )
-            item.setData(Qt.ItemDataRole.UserRole, str(ov.path))
+            if win.cmb_port.count() and self.active_key:
+                win.cmb_port.setCurrentText(self.active_key)
+            win.cmb_port.blockSignals(False)
+        if hasattr(self, "cmb_port") and self.cmb_port.count() and self.active_key:
+            self.cmb_port.blockSignals(True)
+            self.cmb_port.setCurrentText(self.active_key)
+            self.cmb_port.blockSignals(False)
+
+    def _rebuild_curve_tree(self) -> None:
+        if not hasattr(self, "curve_tree"):
+            return
+        self._syncing_tree = True
+        self.curve_tree.blockSignals(True)
+        self.curve_tree.clear()
+        for index, ds in enumerate(self.datasets):
+            file_item = QTreeWidgetItem(["", self._dataset_label(ds), "", ""])
+            file_item.setData(0, Qt.ItemDataRole.UserRole, ("dataset", index))
+            file_item.setFlags(
+                file_item.flags() | Qt.ItemFlag.ItemIsUserCheckable
+            )
+            file_item.setCheckState(
+                0,
+                Qt.CheckState.Checked
+                if ds.visible
+                else Qt.CheckState.Unchecked,
+            )
+            file_item.setToolTip(1, str(ds.path))
             pix = QPixmap(10, 10)
-            pix.fill(QColor(ov.color))
-            item.setIcon(QIcon(pix))
-            self.overlay_list.addItem(item)
-        self.overlay_list.blockSignals(False)
-        if hasattr(self, "overlay_box"):
-            self.overlay_box.setVisible(bool(self.overlays))
-        if hasattr(self, "act_clear_overlays"):
-            self.act_clear_overlays.setEnabled(bool(self.overlays))
+            pix.fill(QColor(ds.color))
+            file_item.setIcon(1, QIcon(pix))
+            font = file_item.font(1)
+            font.setBold(True)
+            file_item.setFont(1, font)
+            if index == self._reference_dataset_index:
+                file_item.setText(3, "Ref")
+            self.curve_tree.addTopLevelItem(file_item)
+            for key, series in ds.traces.items():
+                trace_item = QTreeWidgetItem(
+                    ["", key, f"{series.smooth_percent:g}", ""]
+                )
+                trace_item.setData(
+                    0, Qt.ItemDataRole.UserRole, ("series", index, key)
+                )
+                trace_item.setFlags(
+                    trace_item.flags()
+                    | Qt.ItemFlag.ItemIsUserCheckable
+                    | Qt.ItemFlag.ItemIsEditable
+                )
+                visible = series.visible or (
+                    index == self.active_dataset_index
+                    and key == self.active_key
+                )
+                trace_item.setCheckState(
+                    0,
+                    Qt.CheckState.Checked
+                    if visible
+                    else Qt.CheckState.Unchecked,
+                )
+                trace_item.setToolTip(
+                    2,
+                    "Smoothing percentage (0 = raw, maximum 50 %)",
+                )
+                if (
+                    index == self.active_dataset_index
+                    and key == self.active_key
+                ):
+                    trace_item.setText(3, "●")
+                    tf = trace_item.font(1)
+                    tf.setBold(True)
+                    trace_item.setFont(1, tf)
+                file_item.addChild(trace_item)
+            file_item.setExpanded(index == self.active_dataset_index)
+        self.curve_tree.blockSignals(False)
+        self._syncing_tree = False
 
-    def _on_overlay_item_changed(self, item: QListWidgetItem) -> None:
-        row = self.overlay_list.row(item)
-        if 0 <= row < len(self.overlays):
-            visible = item.checkState() == Qt.CheckState.Checked
-            if self.overlays[row].visible != visible:
-                self.overlays[row].visible = visible
+    def _on_curve_item_changed(self, item: QTreeWidgetItem, column: int) -> None:
+        if self._syncing_tree:
+            return
+        data = item.data(0, Qt.ItemDataRole.UserRole)
+        if not data:
+            return
+        if data[0] == "dataset":
+            index = int(data[1])
+            if 0 <= index < len(self.datasets) and column == 0:
+                checked = item.checkState(0) == Qt.CheckState.Checked
+                if not checked and index == self.active_dataset_index:
+                    self._syncing_tree = True
+                    item.setCheckState(0, Qt.CheckState.Checked)
+                    self._syncing_tree = False
+                    return
+                self.datasets[index].visible = checked
                 self._redraw()
-
-    def _on_add_overlays(self) -> None:
-        if self.network is None:
             return
-        folder = (
-            self.network_path.parent
-            if self.network_path
-            else (self.work_dir or Path.cwd())
+        index, key = int(data[1]), str(data[2])
+        if not 0 <= index < len(self.datasets):
+            return
+        ds = self.datasets[index]
+        series = ds.traces.get(key)
+        if series is None:
+            return
+        if column == 0:
+            checked = item.checkState(0) == Qt.CheckState.Checked
+            if (
+                not checked
+                and index == self.active_dataset_index
+                and key == self.active_key
+            ):
+                self._syncing_tree = True
+                item.setCheckState(0, Qt.CheckState.Checked)
+                self._syncing_tree = False
+                return
+            series.visible = checked
+            if index == self.active_dataset_index:
+                self._syncing_traces = True
+                for row in range(self.trace_list.count()):
+                    trace_item = self.trace_list.item(row)
+                    if trace_item.text() == key:
+                        trace_item.setCheckState(
+                            0,
+                            Qt.CheckState.Checked
+                            if checked
+                            else Qt.CheckState.Unchecked,
+                        )
+                self._syncing_traces = False
+            self._redraw()
+            return
+        if column == 2:
+            text = item.text(2).replace(",", ".").replace("%", "").strip()
+            try:
+                value = float(text)
+            except ValueError:
+                value = series.smooth_percent
+            value = max(0.0, min(50.0, value))
+            series.smooth_percent = value
+            self._syncing_tree = True
+            item.setText(2, f"{value:g}")
+            self._syncing_tree = False
+            if index == self.active_dataset_index:
+                self._sync_active_controls()
+            self._redraw()
+            return
+        # Column 1 / 3 are not editable: restore the display text.
+        self._syncing_tree = True
+        item.setText(1, key)
+        item.setText(
+            3,
+            "●"
+            if index == self.active_dataset_index and key == self.active_key
+            else "",
         )
-        dlg = SParamOverlayDialog(
-            folder=folder,
-            current=self.network_path,
-            selected=[ov.path for ov in self.overlays],
-            parent=self,
+        self._syncing_tree = False
+
+    def _on_curve_item_clicked(self, item: QTreeWidgetItem, column: int) -> None:
+        data = item.data(0, Qt.ItemDataRole.UserRole)
+        if not data or column in (0, 2):
+            return
+        if data[0] == "dataset":
+            index = int(data[1])
+            ds = self.datasets[index]
+            key = (
+                self.active_key
+                if index == self.active_dataset_index
+                else self._first_visible_key(ds)
+            )
+            self._activate_dataset(index, key)
+        else:
+            self._activate_dataset(int(data[1]), str(data[2]))
+
+    def _on_curve_context_menu(self, pos) -> None:
+        item = self.curve_tree.itemAt(pos)
+        if item is None:
+            return
+        data = item.data(0, Qt.ItemDataRole.UserRole)
+        if not data:
+            return
+        menu = QMenu(self)
+        if data[0] == "dataset":
+            index = int(data[1])
+            ds = self.datasets[index]
+            act_ref = menu.addAction("Set as reference")
+            act_ref.setEnabled(ds.network is not self.reference_network)
+            act_clear = menu.addAction("Clear reference")
+            act_clear.setEnabled(self.reference_network is not None)
+            menu.addSeparator()
+            act_reload = menu.addAction("Reload file")
+            act_remove = menu.addAction("Remove file")
+            chosen = menu.exec(
+                self.curve_tree.viewport().mapToGlobal(pos)
+            )
+            if chosen is act_ref:
+                self.set_dataset_reference(index)
+            elif chosen is act_clear:
+                self.clear_reference()
+            elif chosen is act_reload:
+                self.reload_dataset(index)
+            elif chosen is act_remove:
+                self.remove_dataset(index)
+            return
+        index, key = int(data[1]), str(data[2])
+        act_active = menu.addAction("Make active")
+        act_smooth = menu.addAction("Smooth this trace…")
+        act_file = menu.addAction("Smooth all traces of this file…")
+        chosen = menu.exec(self.curve_tree.viewport().mapToGlobal(pos))
+        if chosen is act_active:
+            self._activate_dataset(index, key)
+        elif chosen is act_smooth:
+            self._prompt_trace_smoothing(index, key)
+        elif chosen is act_file:
+            self._prompt_file_smoothing(index)
+
+    def set_dataset_reference(self, index: int) -> None:
+        if not 0 <= index < len(self.datasets):
+            return
+        ds = self.datasets[index]
+        self._reference_dataset_index = index
+        self.set_reference(
+            ds.network,
+            ds.path,
+            label=self._dataset_label(ds),
         )
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        self._rebuild_curve_tree()
+
+    def _prompt_trace_smoothing(self, index: int, key: str) -> None:
+        if not 0 <= index < len(self.datasets):
             return
-        wanted = dlg.selected_paths()
-        # Unticking an existing overlay removes it; new ticks are loaded below.
-        self.overlays = [
-            ov
-            for ov in self.overlays
-            if any(self._same_path(ov.path, path) for path in wanted)
-        ]
-        known = {self._norm_path(ov.path) for ov in self.overlays}
-        new_paths = [
-            path for path in wanted if self._norm_path(path) not in known
-        ]
-        self.add_overlay_paths(new_paths)
-
-    def _on_remove_overlay(self) -> None:
-        self.remove_overlay(self.overlay_list.currentRow())
-
-    def _drop_current_from_overlays(self) -> None:
-        if self.network_path is None or not self.overlays:
+        ds = self.datasets[index]
+        series = ds.traces.get(key)
+        if series is None:
             return
-        kept = [
-            ov
-            for ov in self.overlays
-            if not self._same_path(ov.path, self.network_path)
-        ]
-        if len(kept) != len(self.overlays):
-            self.overlays = kept
-            self._refresh_overlay_list()
+        value, ok = QInputDialog.getDouble(
+            self,
+            "Smoothing",
+            f"{self._dataset_label(ds)} · {key}\nPercentage (0 = raw):",
+            float(series.smooth_percent),
+            0.0,
+            50.0,
+            1,
+        )
+        if ok:
+            self.set_trace_smoothing(key, value, dataset_index=index)
 
-    def _overlay_key(self, ntwk, key: str) -> str | None:
-        """Use the current trace on the overlay; fall back to S11."""
-        try:
-            nports = int(ntwk.nports)
-        except Exception:  # noqa: BLE001
-            return None
-        if nports < 1:
-            return None
-        if (
-            len(key) == 3
-            and key[0] == "S"
-            and key[1].isdigit()
-            and key[2].isdigit()
-        ):
-            i, j = int(key[1]), int(key[2])
-            if 1 <= i <= nports and 1 <= j <= nports:
-                return key
-        return "S11"
+    def _prompt_file_smoothing(self, index: int) -> None:
+        if not 0 <= index < len(self.datasets):
+            return
+        ds = self.datasets[index]
+        value, ok = QInputDialog.getDouble(
+            self,
+            "Smoothing",
+            f"{self._dataset_label(ds)}\nPercentage for all traces (0 = raw):",
+            1.0,
+            0.0,
+            50.0,
+            1,
+        )
+        if not ok:
+            return
+        for series in ds.traces.values():
+            series.smooth_percent = value
+        self._rebuild_curve_tree()
+        if index == self.active_dataset_index:
+            self._sync_active_controls()
+        self._redraw()
 
-    def _overlay_trace(self, ov: SParamOverlay, key: str):
-        key2 = self._overlay_key(ov.network, key)
-        if key2 is None:
-            return None
-        try:
-            s = self._trace_from_matrix(np.asarray(ov.network.s), key2)
-        except Exception:  # noqa: BLE001
-            return None
-        if s is None:
-            return None
-        s = self._smooth_trace(s, key2)
-        if s is None or not self._trace_has_data(s):
-            return None
-        try:
-            f = np.asarray(ov.network.f, dtype=float).ravel()
-        except Exception:  # noqa: BLE001
-            return None
-        if f.size != np.asarray(s).size:
-            return None
-        return s, key2, f
+    def _on_smooth_all(self) -> None:
+        value, ok = QInputDialog.getDouble(
+            self,
+            "Smooth visible traces",
+            "Percentage for every visible trace (0 = raw):",
+            1.0,
+            0.0,
+            50.0,
+            1,
+        )
+        if not ok:
+            return
+        for ds in self.datasets:
+            for series in ds.traces.values():
+                if series.visible:
+                    series.smooth_percent = value
+        self._rebuild_curve_tree()
+        self._sync_active_controls()
+        self._redraw()
 
-    def _overlay_name(self, ov: SParamOverlay, key: str) -> str:
-        name = self._overlay_short_label(ov)
-        if key and key != "S11":
-            name = f"{name} {key}"
-        return name
+    def set_trace_smoothing(
+        self,
+        key: str,
+        percent: float,
+        dataset_index: int | None = None,
+    ) -> None:
+        index = (
+            self.active_dataset_index
+            if dataset_index is None
+            else int(dataset_index)
+        )
+        if not 0 <= index < len(self.datasets):
+            return
+        ds = self.datasets[index]
+        series = ds.traces.get(key)
+        if series is None:
+            return
+        value = max(0.0, min(50.0, float(percent)))
+        series.smooth_percent = value
+        self._rebuild_curve_tree()
+        if index == self.active_dataset_index:
+            self._sync_active_controls()
+        self._redraw()
+
+    def _dataset_trace(self, ds: SParamDataset, key: str):
+        series = ds.traces.get(key)
+        if series is None:
+            return None
+        raw = self._trace_from_matrix(np.asarray(ds.network.s), key)
+        if raw is None:
+            return None
+        return self._smooth_trace(raw, series.smooth_percent)
+
+    def _series_linestyle(self, ds: SParamDataset, key: str) -> str:
+        keys = list(ds.traces)
+        try:
+            index = keys.index(key)
+        except ValueError:
+            index = 0
+        return ("-", "--", "-.", ":")[index % 4]
+
+    def _series_label_suffix(
+        self, ds: SParamDataset, percent: float
+    ) -> str:
+        pct = f"{percent:g} %" if percent > 0 else "raw"
+        if len(self.datasets) > 1:
+            return f" ({self._dataset_label(ds)}, {pct})"
+        return f" ({pct})" if percent > 0 else ""
+
+    def reload_dataset(self, index: int) -> bool:
+        if not 0 <= index < len(self.datasets):
+            return False
+        ds = self.datasets[index]
+        try:
+            ntwk = load_network_from_path(ds.path)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(
+                self,
+                "Reload failed",
+                f"{ds.path}\n\n{type(exc).__name__}: {exc}",
+            )
+            return False
+        ds.network = ntwk
+        keys = self._network_keys(ntwk)
+        old = ds.traces
+        ds.traces = {}
+        for pos, key in enumerate(keys):
+            ds.traces[key] = old.get(
+                key,
+                SParamSeries(key=key, visible=(pos == 0)),
+            )
+        if index == self.active_dataset_index:
+            self.network = ntwk
+            if self.active_key not in ds.traces:
+                self.active_key = self._first_visible_key(ds)
+            self._populate_ports()
+            self.cmb_port.blockSignals(True)
+            if self.cmb_port.count() and self.active_key:
+                self.cmb_port.setCurrentText(self.active_key)
+            self.cmb_port.blockSignals(False)
+            self._sync_active_controls()
+        self._rebuild_curve_tree()
+        self._update_compare_controls()
+        self._redraw()
+        return True
 
     def reference_descriptor(self) -> dict | None:
         """JSON-serialisable provenance of the loaded reference."""
@@ -1372,86 +1706,31 @@ class SParamViewer(QWidget):
         self._redraw()
 
     def smoothing_percent(self) -> float:
-        spin = getattr(self, "spn_smoothing", None)
-        return float(spin.value()) if spin is not None else 0.0
+        ds = self._active_dataset()
+        if ds is None or self.active_key not in ds.traces:
+            return 0.0
+        return float(ds.traces[self.active_key].smooth_percent)
 
     def set_smoothing_percent(self, percent: float) -> None:
-        """Set the display smoothing (0–50 % of the loaded points)."""
-        spin = getattr(self, "spn_smoothing", None)
-        if spin is None:
+        """Set the smoothing of the active trace (0–50 %)."""
+        ds = self._active_dataset()
+        if ds is None or self.active_key not in ds.traces:
             return
         value = max(0.0, min(50.0, float(percent)))
-        if abs(float(spin.value()) - value) > 1e-9:
-            spin.blockSignals(True)
-            spin.setValue(value)
-            spin.blockSignals(False)
-        self._on_smoothing_changed()
+        if abs(ds.traces[self.active_key].smooth_percent - value) > 1e-9:
+            ds.traces[self.active_key].smooth_percent = value
+            self._rebuild_curve_tree()
+            self._sync_active_controls()
+            self._redraw()
 
     def _on_smoothing_changed(self, *_args) -> None:
-        value = self.smoothing_percent()
-        win = getattr(self, "_graph_win", None)
-        if win is not None and hasattr(win, "spn_smooth"):
-            win.spn_smooth.blockSignals(True)
-            win.spn_smooth.setValue(value)
-            win.spn_smooth.blockSignals(False)
+        self._sync_active_controls()
         self._redraw()
 
-    def _all_trace_keys(self) -> list[str]:
-        return [
-            self.trace_list.item(index).text()
-            for index in range(self.trace_list.count())
-        ]
-
-    def _update_smooth_scope(self) -> None:
-        """Refresh the 'all / 3/16' indicator next to the trace list."""
-        if not hasattr(self, "lbl_smooth_scope"):
-            return
-        keys = self._all_trace_keys()
-        if not keys:
-            text = "–"
-            tip = "No traces loaded"
-        else:
-            smoothed = sum(1 for key in keys if key not in self._smooth_excluded)
-            total = len(keys)
-            if smoothed == total:
-                text = "all"
-            elif smoothed == 0:
-                text = "none"
-            else:
-                text = f"{smoothed}/{total}"
-            tip = f"Smoothing applies to {smoothed} of {total} traces"
-        self.lbl_smooth_scope.setText(text)
-        self.lbl_smooth_scope.setToolTip(tip)
-        if hasattr(self, "btn_smooth_traces"):
-            self.btn_smooth_traces.setToolTip(
-                "Choose which traces use the Smooth percentage.\n" + tip + "."
-            )
-
-    def _on_choose_smoothed_traces(self) -> None:
-        keys = self._all_trace_keys()
-        if not keys:
-            return
-        dlg = SParamSmoothDialog(
-            keys=keys,
-            excluded=self._smooth_excluded,
-            percent=self.smoothing_percent(),
-            parent=self,
-        )
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
-        selected = set(dlg.selected_keys())
-        # Replace the selection with the current trace set so keys from an
-        # older file do not silently keep an exclusion.
-        self._smooth_excluded = {key for key in keys if key not in selected}
-        self._update_smooth_scope()
-        self._redraw()
-
-    def _smooth_trace(self, data, key: str | None = None):
+    def _smooth_trace(self, data, percent: float = 0.0):
         if data is None:
             return None
-        if key is not None and key in self._smooth_excluded:
-            return data
-        return smooth_complex_trace(data, self.smoothing_percent())
+        return smooth_complex_trace(data, percent)
 
     def _update_compare_controls(self) -> None:
         """Enable compare widgets to match the loaded data and plot type."""
@@ -1461,6 +1740,8 @@ class SParamViewer(QWidget):
         has_current = self.network is not None
         if hasattr(self, "btn_q"):
             self.btn_q.setEnabled(has_current)
+        if hasattr(self, "btn_export"):
+            self.btn_export.setEnabled(has_current)
         if hasattr(self, "btn_q_dialog"):
             self.btn_q_dialog.setEnabled(has_current)
         self.btn_compare.setEnabled(has_current)
@@ -1471,16 +1752,14 @@ class SParamViewer(QWidget):
         self.act_port_map.setEnabled(has_ref and has_current)
         self.act_show_reference.setEnabled(has_ref)
         self.act_clear_reference.setEnabled(has_ref)
-        if hasattr(self, "act_add_overlays"):
-            self.act_add_overlays.setEnabled(has_current)
-        if hasattr(self, "btn_overlay_pick"):
-            self.btn_overlay_pick.setEnabled(has_current)
-        if hasattr(self, "btn_overlay_add"):
-            self.btn_overlay_add.setEnabled(has_current)
-        if hasattr(self, "btn_smooth_traces"):
-            self.btn_smooth_traces.setEnabled(has_current)
-        if hasattr(self, "act_clear_overlays"):
-            self.act_clear_overlays.setEnabled(bool(self.overlays))
+        if hasattr(self, "btn_add_files"):
+            self.btn_add_files.setEnabled(len(self.datasets) < MAX_DATASETS)
+        if hasattr(self, "btn_remove_dataset"):
+            self.btn_remove_dataset.setEnabled(bool(self.datasets))
+        if hasattr(self, "btn_smooth_all"):
+            self.btn_smooth_all.setEnabled(bool(self.datasets))
+        if hasattr(self, "curve_tree"):
+            self.curve_tree.setEnabled(bool(self.datasets))
         self.reference_bar.setVisible(has_ref)
         self.lbl_reference.setVisible(has_ref)
         self.chk_delta.setEnabled(
@@ -1635,9 +1914,13 @@ class SParamViewer(QWidget):
             gw.lbl_trust.setVisible(bool(text))
 
     def clear(self) -> None:
-        """Drop the loaded network (empty diagram) — e.g. project without results."""
+        """Drop the loaded files (empty diagram) — e.g. project without results."""
         self.network = None
         self.network_path = None
+        self.datasets.clear()
+        self.active_dataset_index = -1
+        self.active_key = ""
+        self._reference_dataset_index = -1
         self.reference_network = None
         self.reference_path = None
         self.reference_label = ""
@@ -1645,8 +1928,6 @@ class SParamViewer(QWidget):
         self.reference_port_map = []
         self._reference_aligned = None
         self._reference_aligned_key = None
-        self.overlays.clear()
-        self._refresh_overlay_list()
         self.markers = []
         self._marker_tags.clear()
         self._delta_refs.clear()
@@ -1655,6 +1936,7 @@ class SParamViewer(QWidget):
             self.btn_export.setEnabled(False)
         if hasattr(self, "btn_compare"):
             self.btn_compare.setEnabled(False)
+        self._rebuild_curve_tree()
         self._update_compare_controls()
         self._sync_reference_label()
         self._populate_ports()
@@ -1691,35 +1973,36 @@ class SParamViewer(QWidget):
                     f"{path}\n\n{message}",
                 )
             return False
-        self.network = ntwk
-        self.network_path = actual
-        self._reference_aligned = None
-        self._reference_aligned_key = None
-        self._drop_current_from_overlays()
-        if self.reference_network is not None:
-            self._refresh_reference_port_map()
-        self.markers = []
-        self._marker_tags.clear()
-        self._delta_refs.clear()
-        self._selected_marker = None
-        if hasattr(self, "btn_export"):
-            self.btn_export.setEnabled(True)
-        if hasattr(self, "btn_compare"):
-            self.btn_compare.setEnabled(True)
-        self._update_compare_controls()
-        self._sync_reference_label()
-        self.set_untrusted(None)
-        self._populate_ports()
-        self._refresh_markers()
+        actual = Path(actual)
+        existing = self._dataset_index_by_path(actual)
+        if existing >= 0:
+            self._activate_dataset(existing)
+            self.set_untrusted(None)
+        else:
+            ds = self._make_dataset(actual, ntwk)
+            if len(self.datasets) >= MAX_DATASETS:
+                replace = (
+                    self.active_dataset_index
+                    if 0 <= self.active_dataset_index < len(self.datasets)
+                    else 0
+                )
+                if replace == self._reference_dataset_index:
+                    self.clear_reference()
+                self.datasets[replace] = ds
+                index = replace
+            else:
+                self.datasets.append(ds)
+                index = len(self.datasets) - 1
+            self._activate_dataset(index, clear_markers=True)
+            self.set_untrusted(None)
         info = (
-            f"{path.name}: {ntwk.nports} port(s), {len(ntwk.f)} pts, "
+            f"{actual.name}: {ntwk.nports} port(s), {len(ntwk.f)} pts, "
             f"{ntwk.f[0]/1e9:.4g}–{ntwk.f[-1]/1e9:.4g} GHz"
         )
         missing = self._missing_traces(ntwk)
         if missing:
             info += "  · no data: " + ", ".join(missing)
         self.lbl_info.setText(info)
-        self._redraw()
         return True
 
     @staticmethod
@@ -1770,26 +2053,56 @@ class SParamViewer(QWidget):
         self._populate_traces(names)
 
     def _populate_traces(self, names: list[str] | None = None) -> None:
-        """Fill the checkable trace list and start with one primary trace."""
+        """Fill the hidden trace list from the active dataset's series."""
         if names is None:
             names = [self.cmb_port.itemText(i) for i in range(self.cmb_port.count())]
+        ds = self._active_dataset()
         self._syncing_traces = True
         self.trace_list.blockSignals(True)
         self.trace_list.clear()
-        primary = self.cmb_port.currentText() or (names[0] if names else "")
+        primary = self.active_key if self.active_key in names else ""
+        if not primary:
+            if ds is not None:
+                primary = self._first_visible_key(ds)
+            if not primary and names:
+                primary = names[0]
         for name in names:
+            if ds is not None:
+                series = ds.traces.setdefault(
+                    name,
+                    SParamSeries(key=name, visible=(name == primary)),
+                )
+                if name == primary:
+                    series.visible = True
+                checked = series.visible
+            else:
+                checked = name == primary
             item = QListWidgetItem(name)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(
-                Qt.CheckState.Checked if name == primary else Qt.CheckState.Unchecked
+                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
             )
             self.trace_list.addItem(item)
         self.trace_list.blockSignals(False)
+        if primary:
+            self.active_key = primary
+            self.cmb_port.blockSignals(True)
+            self.cmb_port.setCurrentText(primary)
+            self.cmb_port.blockSignals(False)
         self.cmb_trace_set.blockSignals(True)
-        self.cmb_trace_set.setCurrentText("Single trace")
+        visible = [
+            name
+            for index, name in enumerate(names)
+            if self.trace_list.item(index).checkState()
+            == Qt.CheckState.Checked
+        ]
+        self.cmb_trace_set.setCurrentText(
+            "Single trace" if len(visible) == 1 else "Custom"
+        )
         self.cmb_trace_set.blockSignals(False)
         self._syncing_traces = False
-        self._update_smooth_scope()
+        if self.datasets:
+            self._rebuild_curve_tree()
 
     def _checked_traces(self) -> list[str]:
         """Currently ticked S-parameter names (in matrix order)."""
@@ -1801,24 +2114,33 @@ class SParamViewer(QWidget):
         return keys
 
     def _set_checked_traces(self, keys: list[str], preset: str | None = None) -> None:
-        """Check exactly ``keys`` and make the first one the primary trace."""
+        """Check exactly ``keys`` and make the first one the active trace."""
         wanted = set(keys)
+        ds = self._active_dataset()
         self._syncing_traces = True
         self.trace_list.blockSignals(True)
         first = ""
         for i in range(self.trace_list.count()):
             item = self.trace_list.item(i)
-            checked = item.text() in wanted
+            key = item.text()
+            checked = key in wanted
             item.setCheckState(
                 Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
             )
+            if ds is not None and key in ds.traces:
+                ds.traces[key].visible = checked
             if checked and not first:
-                first = item.text()
+                first = key
         self.trace_list.blockSignals(False)
         if first:
+            self.active_key = first
+            if ds is not None and first in ds.traces:
+                ds.traces[first].visible = True
             self.cmb_port.blockSignals(True)
             self.cmb_port.setCurrentText(first)
             self.cmb_port.blockSignals(False)
+        else:
+            self.active_key = ""
         if preset is not None:
             self.cmb_trace_set.blockSignals(True)
             self.cmb_trace_set.setCurrentText(preset)
@@ -1832,6 +2154,7 @@ class SParamViewer(QWidget):
         else:
             self.trace_list.setCurrentRow(-1)
             self.trace_list.clearSelection()
+        self._rebuild_curve_tree()
 
     def _select_only_trace(self, key: str, *, redraw: bool = True) -> None:
         self._set_checked_traces([key], "Single trace")
@@ -1843,23 +2166,60 @@ class SParamViewer(QWidget):
             return
         key = self.cmb_port.currentText()
         if key:
-            self._set_checked_traces([key], "Single trace")
+            ds = self._active_dataset()
+            if ds is not None and key in ds.traces:
+                ds.traces[key].visible = True
+            self.active_key = key
+            self._syncing_traces = True
+            for i in range(self.trace_list.count()):
+                item = self.trace_list.item(i)
+                if item.text() == key:
+                    item.setCheckState(Qt.CheckState.Checked)
+                    break
+            self._syncing_traces = False
+            self._sync_active_controls()
+            self._rebuild_curve_tree()
         self._redraw()
 
     def _on_trace_item_changed(self, _item: QListWidgetItem) -> None:
         if self._syncing_traces:
             return
+        ds = self._active_dataset()
+        if ds is not None:
+            for i in range(self.trace_list.count()):
+                item = self.trace_list.item(i)
+                key = item.text()
+                if key in ds.traces:
+                    ds.traces[key].visible = (
+                        item.checkState() == Qt.CheckState.Checked
+                    )
+            # The active trace is always visible.
+            if self.active_key in ds.traces:
+                ds.traces[self.active_key].visible = True
+                self._syncing_traces = True
+                for i in range(self.trace_list.count()):
+                    item = self.trace_list.item(i)
+                    if item.text() == self.active_key:
+                        item.setCheckState(Qt.CheckState.Checked)
+                        break
+                self._syncing_traces = False
         keys = self._checked_traces()
-        if keys and self.cmb_port.currentText() not in keys:
+        if keys and self.active_key not in keys:
+            self.active_key = keys[0]
             self.cmb_port.blockSignals(True)
             self.cmb_port.setCurrentText(keys[0])
             self.cmb_port.blockSignals(False)
-        if not keys:
+        elif not keys:
+            self.active_key = ""
+            self.cmb_port.blockSignals(True)
+            self.cmb_port.setCurrentIndex(-1)
+            self.cmb_port.blockSignals(False)
             self.trace_list.setCurrentRow(-1)
             self.trace_list.clearSelection()
         self.cmb_trace_set.blockSignals(True)
         self.cmb_trace_set.setCurrentText("Custom")
         self.cmb_trace_set.blockSignals(False)
+        self._rebuild_curve_tree()
         self._redraw()
 
     def _on_trace_preset_changed(self, text: str) -> None:
@@ -1907,7 +2267,7 @@ class SParamViewer(QWidget):
         if not self.load_path(paths[0]):
             return
         if len(paths) > 1:
-            self.add_overlay_paths(paths[1:])
+            self.add_datasets(paths[1:])
 
     def _on_scan_workdir(self) -> None:
         """The "Scan work dir" button: list every result of the whole work dir."""
@@ -1978,10 +2338,10 @@ class SParamViewer(QWidget):
             self.load_reference_path(path)
 
     def _reload_current(self) -> None:
-        if self.network_path:
+        if self.active_dataset_index >= 0:
+            self.reload_dataset(self.active_dataset_index)
+        elif self.network_path:
             self.load_path(self.network_path)
-        else:
-            self._on_scan()
 
     # ----- export --------------------------------------------------------
     def _export_default_dir(self) -> Path:
@@ -2958,6 +3318,9 @@ class SParamViewer(QWidget):
     def _trace(self, key: str) -> np.ndarray | None:
         if self.network is None:
             return None
+        ds = self._active_dataset()
+        series = ds.traces.get(key) if ds is not None else None
+        percent = series.smooth_percent if series is not None else 0.0
         try:
             if len(key) == 3 and key[0] == "S" and key[1].isdigit() and key[2].isdigit():
                 i = int(key[1]) - 1
@@ -2965,11 +3328,11 @@ class SParamViewer(QWidget):
                 s = self.network.s
                 if s.ndim == 3 and s.shape[1] > i and s.shape[2] > j:
                     return self._smooth_trace(
-                        np.asarray(s[:, i, j], dtype=complex), key
+                        np.asarray(s[:, i, j], dtype=complex), percent
                     )
             return self._smooth_trace(
                 np.asarray(self.network[key].s[:, 0, 0], dtype=complex),
-                key,
+                percent,
             )
         except Exception:  # noqa: BLE001
             return None
@@ -3308,60 +3671,91 @@ class SParamViewer(QWidget):
             return f"{key} {label}"
         return label
 
-    def _plot_overlays(
+    def _series_smith_label(self, ds: SParamDataset, key: str) -> str:
+        series = ds.traces.get(key)
+        percent = series.smooth_percent if series is not None else 0.0
+        if len(self.datasets) <= 1:
+            return f"{key} · {percent:g} %" if percent > 0 else key
+        pct = f"{percent:g} %" if percent > 0 else "raw"
+        return f"{self._dataset_label(ds)} · {key} · {pct}"
+
+    def _reference_percent(self, key: str) -> float:
+        if 0 <= self._reference_dataset_index < len(self.datasets):
+            series = self.datasets[self._reference_dataset_index].traces.get(key)
+            if series is not None:
+                return float(series.smooth_percent)
+        return self.smoothing_percent()
+
+    def _reference_label_suffix(self, key: str) -> str:
+        if 0 <= self._reference_dataset_index < len(self.datasets):
+            ref_ds = self.datasets[self._reference_dataset_index]
+            pct = self._reference_percent(key)
+            pct_text = f"{pct:g} %" if pct > 0 else "raw"
+            return f" (ref: {self._dataset_label(ref_ds)}, {pct_text})"
+        return " (ref)"
+
+    def _plot_other_datasets(
         self,
         ax,
         ax_ph,
         plot: str,
         z0: float,
-        key: str,
         delta: bool,
+        active_index: int,
     ):
-        """Draw every visible overlay file; return the (maybe new) phase axis."""
+        """Draw every visible trace of the non-active datasets."""
         if delta:
             return ax_ph
-        for ov in self.overlays:
-            if not ov.visible:
+        for index, ds in enumerate(self.datasets):
+            if index == active_index or not ds.visible:
                 continue
-            data = self._overlay_trace(ov, key)
-            if data is None:
+            if index == self._reference_dataset_index:
                 continue
-            s, key2, f = data
-            if plot == "Smith":
-                self._draw_smith_extra(
+            for key, series in ds.traces.items():
+                if not series.visible:
+                    continue
+                s = self._dataset_trace(ds, key)
+                if s is None or not self._trace_has_data(s):
+                    continue
+                if plot == "Smith":
+                    self._draw_smith_extra(
+                        ax,
+                        s,
+                        self._series_smith_label(ds, key),
+                        ds.color,
+                        linestyle=self._series_linestyle(ds, key),
+                        alpha=0.9,
+                    )
+                    continue
+                f_ghz = np.asarray(ds.network.f, dtype=float).ravel() / 1e9
+                main, phase = self._series_for(plot, s, key, z0)
+                suffix = self._series_label_suffix(
+                    ds, series.smooth_percent
+                )
+                main = [(f"{label}{suffix}", y) for label, y in main]
+                self._plot_series(
                     ax,
-                    s,
-                    self._overlay_name(ov, key2),
-                    ov.color,
+                    f_ghz,
+                    main,
+                    color=ds.color,
+                    linestyle=self._series_linestyle(ds, key),
+                    lw=1.1,
                     alpha=0.9,
                 )
-                continue
-            f_ghz = f / 1e9
-            main, phase = self._series_for(plot, s, key2, z0)
-            name = self._overlay_short_label(ov)
-            main = [(f"{label} ({name})", y) for label, y in main]
-            self._plot_series(
-                ax,
-                f_ghz,
-                main,
-                color=ov.color,
-                lw=1.1,
-                alpha=0.9,
-            )
-            if phase:
-                if ax_ph is None:
-                    ax_ph = ax.twinx()
-                    self._style_phase_axis(ax_ph, delta)
-                phase = [(f"{label} ({name})", y) for label, y in phase]
-                self._plot_series(
-                    ax_ph,
-                    f_ghz,
-                    phase,
-                    color=ov.color,
-                    linestyle=":",
-                    lw=0.9,
-                    alpha=0.8,
-                )
+                if phase:
+                    if ax_ph is None:
+                        ax_ph = ax.twinx()
+                        self._style_phase_axis(ax_ph, delta)
+                    phase = [(f"{label}{suffix}", y) for label, y in phase]
+                    self._plot_series(
+                        ax_ph,
+                        f_ghz,
+                        phase,
+                        color=ds.color,
+                        linestyle=":",
+                        lw=0.9,
+                        alpha=0.8,
+                    )
         return ax_ph
 
     def _style_axes(self, ax, plot: str, delta: bool, key: str = "") -> None:
@@ -3426,8 +3820,8 @@ class SParamViewer(QWidget):
                 0.5,
                 0.5,
                 "No S-parameter traces selected\n\n"
-                "Tick one or more traces in the list on the left.\n"
-                "The Primary trace is drawn only when it is ticked.",
+                "Tick one or more traces in the Files & traces tree.\n"
+                "The active trace is always shown.",
                 ha="center",
                 va="center",
                 fontsize=11,
@@ -3461,6 +3855,22 @@ class SParamViewer(QWidget):
             self._refresh_markers()
             return
         key, s = traces[0]
+        active = self._active_dataset()
+        active_color = active.color if active is not None else "C0"
+        active_series = active.traces.get(key) if active is not None else None
+        active_pct = (
+            active_series.smooth_percent
+            if active_series is not None
+            else 0.0
+        )
+        active_suffix = (
+            self._series_label_suffix(active, active_pct)
+            if active is not None
+            else ""
+        )
+        ref_color = "#444444"
+        if 0 <= self._reference_dataset_index < len(self.datasets):
+            ref_color = self.datasets[self._reference_dataset_index].color
 
         f_ghz = self.network.f / 1e9
         z0 = self._z0_from_network()
@@ -3470,34 +3880,72 @@ class SParamViewer(QWidget):
         ax_ph = None
 
         if plot == "Smith":
-            self._draw_smith(ax, s, key)
-            for idx, (extra_key, extra_s) in enumerate(traces[1:], start=1):
-                self._draw_smith_extra(ax, extra_s, extra_key, f"C{idx % 10}")
+            self._draw_smith(
+                ax,
+                s,
+                key,
+                color=active_color,
+                label=(
+                    self._series_smith_label(active, key)
+                    if active is not None
+                    else key
+                ),
+            )
+            for extra_key, extra_s in traces[1:]:
+                self._draw_smith_extra(
+                    ax,
+                    extra_s,
+                    (
+                        self._series_smith_label(active, extra_key)
+                        if active is not None
+                        else extra_key
+                    ),
+                    active_color,
+                    linestyle=(
+                        self._series_linestyle(active, extra_key)
+                        if active is not None
+                        else "-"
+                    ),
+                )
             if reference_s is not None:
-                for idx, (name, _current_s) in enumerate(traces):
+                for name, _current_s in traces:
                     ref_trace = self._reference_trace_from_matrix(
                         reference_s, name
                     )
                     if ref_trace is not None and self._trace_has_data(ref_trace):
+                        ref_label = (
+                            self._series_smith_label(active, name)
+                            if active is not None
+                            else name
+                        )
                         self._draw_smith_extra(
                             ax,
                             ref_trace,
-                            f"{name} (ref)",
-                            f"C{idx % 10}",
+                            f"{ref_label} (ref)",
+                            ref_color,
                             linestyle="--",
                             alpha=0.75,
                         )
-            n_traces = len(traces)
-            ax_ph = self._plot_overlays(ax, ax_ph, plot, z0, key, delta)
-            n_overlays = sum(1 for ov in self.overlays if ov.visible)
-            overlay_note = (
-                f" + {n_overlays} overlay" + ("s" if n_overlays != 1 else "")
-                if n_overlays
-                else ""
+            ax_ph = self._plot_other_datasets(
+                ax, ax_ph, plot, z0, delta, self.active_dataset_index
             )
+            n_traces = len(traces)
+            n_other = sum(
+                1
+                for index, ds in enumerate(self.datasets)
+                if index
+                not in (
+                    self.active_dataset_index,
+                    self._reference_dataset_index,
+                )
+                and ds.visible
+                for series in ds.traces.values()
+                if series.visible
+            )
+            note = f" + {n_other} other" if n_other else ""
             label = "trace" if n_traces == 1 else "traces"
             ax.set_title(
-                f"Smith chart — {n_traces} {label}{overlay_note}"
+                f"Smith chart — {n_traces} {label}{note}"
                 f"  [Z0={z0:g} \u03a9]"
             )
             self._update_legend(ax)
@@ -3518,22 +3966,46 @@ class SParamViewer(QWidget):
                         current_phase = self._delta_phase_series(
                             key, s, ref_trace
                         )
-            self._plot_series(ax, f_ghz, current_main, lw=1.4)
+            current_main = [
+                (f"{label}{active_suffix}", y)
+                for label, y in current_main
+            ]
+            self._plot_series(
+                ax,
+                f_ghz,
+                current_main,
+                color=active_color,
+                lw=1.6,
+            )
             if current_phase:
                 ax_ph = ax.twinx()
+                current_phase = [
+                    (f"{label}{active_suffix}", y)
+                    for label, y in current_phase
+                ]
                 self._plot_series(
                     ax_ph,
                     f_ghz,
                     current_phase,
                     linestyle="--",
                     lw=1.2,
-                    color="tab:green",
+                    color=active_color,
                 )
                 self._style_phase_axis(ax_ph, delta)
 
-            # --- overlay the other checked current traces -----------------
-            for idx, (extra_key, extra_s) in enumerate(traces[1:], start=1):
-                color = f"C{idx % 10}"
+            # --- the other visible traces of the active file ---------------
+            for extra_key, extra_s in traces[1:]:
+                series = (
+                    active.traces.get(extra_key)
+                    if active is not None
+                    else None
+                )
+                pct = series.smooth_percent if series is not None else 0.0
+                suffix = (
+                    self._series_label_suffix(active, pct)
+                    if active is not None
+                    else ""
+                )
                 extra_main, extra_phase = self._series_for(
                     plot, extra_s, extra_key, z0
                 )
@@ -3572,18 +4044,37 @@ class SParamViewer(QWidget):
                         (self._display_label(plot, label, extra_key, True), y)
                         for label, y in extra_main
                     ]
-                self._plot_series(ax, f_ghz, extra_main, color=color, lw=1.3)
+                extra_main = [
+                    (f"{label}{suffix}", y)
+                    for label, y in extra_main
+                ]
+                self._plot_series(
+                    ax,
+                    f_ghz,
+                    extra_main,
+                    color=active_color,
+                    linestyle=(
+                        self._series_linestyle(active, extra_key)
+                        if active is not None
+                        else "-"
+                    ),
+                    lw=1.1,
+                )
                 if extra_phase:
                     if ax_ph is None:
                         ax_ph = ax.twinx()
                         self._style_phase_axis(ax_ph, delta)
+                    extra_phase = [
+                        (f"{label}{suffix}", y)
+                        for label, y in extra_phase
+                    ]
                     self._plot_series(
                         ax_ph,
                         f_ghz,
                         extra_phase,
-                        color=color,
-                        lw=1.0,
-                        linestyle="--",
+                        color=active_color,
+                        lw=0.9,
+                        linestyle=":",
                     )
 
             # --- dashed reference overlay ---------------------------------
@@ -3597,10 +4088,11 @@ class SParamViewer(QWidget):
                     reference_main, reference_phase = self._series_for(
                         plot, ref_trace, name, z0
                     )
-                    color = f"C{idx % 10}"
+                    ref_suffix = self._reference_label_suffix(name)
                     reference_main = [
                         (
-                            f"{self._display_label(plot, label, name, idx > 0)} (ref)",
+                            f"{self._display_label(plot, label, name, idx > 0)}"
+                            f"{ref_suffix}",
                             y,
                         )
                         for label, y in reference_main
@@ -3609,7 +4101,7 @@ class SParamViewer(QWidget):
                         ax,
                         f_ghz,
                         reference_main,
-                        color=color,
+                        color=ref_color,
                         linestyle="--",
                         lw=1.2,
                         alpha=0.75,
@@ -3619,20 +4111,22 @@ class SParamViewer(QWidget):
                             ax_ph = ax.twinx()
                             self._style_phase_axis(ax_ph, delta)
                         reference_phase = [
-                            (f"{label} (ref)", y)
+                            (f"{label}{ref_suffix}", y)
                             for label, y in reference_phase
                         ]
                         self._plot_series(
                             ax_ph,
                             f_ghz,
                             reference_phase,
-                            color=color,
+                            color=ref_color,
                             linestyle=":",
                             lw=1.0,
                             alpha=0.75,
                         )
 
-            ax_ph = self._plot_overlays(ax, ax_ph, plot, z0, key, delta)
+            ax_ph = self._plot_other_datasets(
+                ax, ax_ph, plot, z0, delta, self.active_dataset_index
+            )
             self._style_axes(ax, plot, delta, key=key)
             self._update_legend(ax, ax_ph)
             ax.set_xlabel("Frequency [GHz]")
@@ -3739,7 +4233,17 @@ class SParamViewer(QWidget):
                 )
                 self._marker_artists.append(txt)
 
-    def _draw_smith(self, ax, s: np.ndarray, key: str) -> None:
+    def _draw_smith(
+        self,
+        ax,
+        s: np.ndarray,
+        key: str,
+        *,
+        color: str = "tab:blue",
+        label: str | None = None,
+        linestyle: str = "-",
+        lw: float = 1.6,
+    ) -> None:
         """Full scikit-rf Smith chart (impedance + admittance grid, labels, VSWR)."""
         drawn = False
         try:
@@ -3775,7 +4279,15 @@ class SParamViewer(QWidget):
         # (unmeasured cells) are skipped and never become start/end points.
         ok = np.isfinite(s)
         re, im = np.real(s), np.imag(s)
-        ax.plot(re, im, "-", color="tab:blue", lw=1.6, zorder=4, label=key)
+        ax.plot(
+            re,
+            im,
+            linestyle,
+            color=color,
+            lw=lw,
+            zorder=4,
+            label=label or key,
+        )
         if ok.any():
             first, last = int(np.flatnonzero(ok)[0]), int(np.flatnonzero(ok)[-1])
             ax.plot(re[first], im[first], "g+", ms=10, mew=2, zorder=5, label="start")

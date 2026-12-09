@@ -19,8 +19,7 @@ from PySide6.QtWidgets import QApplication
 import numpy as np
 
 from app.ui.sparam_viewer import (
-    SParamOverlayDialog,
-    SParamSmoothDialog,
+    SParamFilePickerDialog,
     SParamViewer,
     find_latest_sparam_files,
     load_network_from_path,
@@ -54,7 +53,7 @@ def main() -> int:
     print("ports combo:", [viewer.cmb_port.itemText(i) for i in range(viewer.cmb_port.count())])
     print("trace S11", None if viewer._trace("S11") is None else viewer._trace("S11").shape)
 
-    # --- display smoothing ------------------------------------------------
+    # --- display smoothing (active trace) --------------------------------
     raw_s11 = viewer._trace("S11")
     if raw_s11 is None:
         print("FAIL: S11 trace missing for smoothing check")
@@ -65,8 +64,8 @@ def main() -> int:
     if smoothed_s11 is None or np.array_equal(raw_copy, smoothed_s11):
         print("FAIL: 10 % smoothing did not change the trace")
         return 16
-    if viewer.spn_smoothing.value() != 10:
-        print("FAIL: smoothing spinbox not at 10 %")
+    if viewer.smoothing_percent() != 10:
+        print("FAIL: active trace smoothing is not 10 %")
         return 16
     viewer.set_smoothing_percent(0)
     if not np.allclose(viewer._trace("S11"), raw_copy):
@@ -81,7 +80,7 @@ def main() -> int:
     popout.spn_smooth.setValue(5)
     app.processEvents()
     if viewer.smoothing_percent() != 5:
-        print("FAIL: pop-out smoothing did not reach the viewer")
+        print("FAIL: pop-out smoothing did not reach the active trace")
         return 16
     viewer.set_smoothing_percent(0)
     if popout.spn_smooth.value() != 0:
@@ -91,128 +90,130 @@ def main() -> int:
     app.processEvents()
     print("display smoothing OK")
 
-    # --- selective smoothing ----------------------------------------------
-    viewer.set_smoothing_percent(10)
+    # --- per-trace smoothing ----------------------------------------------
     raw_s11 = viewer._trace_from_matrix(
         np.asarray(viewer.network.s), "S11"
     ).copy()
     raw_s22 = viewer._trace_from_matrix(
         np.asarray(viewer.network.s), "S22"
     ).copy()
-    viewer._smooth_excluded = {"S11"}
-    viewer._update_smooth_scope()
-    if not np.array_equal(viewer._trace("S11"), raw_s11):
-        print("FAIL: excluded S11 is not raw")
-        return 19
+    viewer.set_trace_smoothing("S22", 5.0, dataset_index=0)
     if np.allclose(viewer._trace("S22"), raw_s22):
-        print("FAIL: S22 should still be smoothed")
+        print("FAIL: S22 should be smoothed at 5 %")
         return 19
-    expected_scope = f"{viewer.trace_list.count() - 1}/{viewer.trace_list.count()}"
-    if viewer.lbl_smooth_scope.text() != expected_scope:
-        print("FAIL: smoothing scope label", viewer.lbl_smooth_scope.text())
+    viewer.set_trace_smoothing("S11", 0.0, dataset_index=0)
+    if not np.array_equal(viewer._trace("S11"), raw_s11):
+        print("FAIL: S11 at 0 % is not raw")
         return 19
-    smooth_dlg = SParamSmoothDialog(["S11", "S22"], {"S11"}, 10, viewer)
-    if smooth_dlg.selected_keys() != ["S22"]:
-        print("FAIL: smooth dialog states")
+    if viewer.smoothing_percent() != 0:
+        print("FAIL: active S11 should report 0 %")
         return 19
-    smooth_dlg.close()
-    viewer._smooth_excluded = set()
-    viewer._update_smooth_scope()
-    viewer.set_smoothing_percent(0)
-    print("selective smoothing OK")
+    viewer._activate_dataset(0, "S22")
+    if viewer.smoothing_percent() != 5:
+        print("FAIL: active S22 should report 5 %")
+        return 19
+    viewer.set_trace_smoothing("S22", 0.0, dataset_index=0)
+    viewer._activate_dataset(0, "S11")
+    print("per-trace smoothing OK")
 
-    # --- multiple S1P overlays --------------------------------------------
+    # --- multiple files / datasets ---------------------------------------
     s1p_files = [p for p in files if p.suffix.lower() == ".s1p"]
     if len(s1p_files) >= 2:
-        viewer.load_path(touch)
-        added = viewer.add_overlay_paths(s1p_files[:2], show_error=False)
-        if added != 2 or len(viewer.overlays) != 2:
-            print("FAIL: overlay files not loaded")
+        viewer._activate_dataset(0, "S11")
+        before = len(viewer.datasets)
+        added = viewer.add_datasets(s1p_files[:2], show_error=False)
+        if added != 2 or len(viewer.datasets) != before + 2:
+            print("FAIL: dataset files not loaded")
             return 17
-        if viewer.overlay_list.count() != 2:
-            print("FAIL: overlay list not populated")
+        if viewer.curve_tree.topLevelItemCount() != len(viewer.datasets):
+            print("FAIL: dataset tree not populated")
             return 17
         viewer._redraw()
         app.processEvents()
         legend = viewer.figure.axes[0].get_legend()
         labels = [t.get_text() for t in legend.get_texts()] if legend else []
-        for ov in viewer.overlays:
-            name = viewer._overlay_short_label(ov)
+        for ds in viewer.datasets[before:]:
+            name = viewer._dataset_label(ds)
             if not any(name in label for label in labels):
-                print("FAIL: overlay missing from legend:", name, labels)
+                print("FAIL: dataset missing from legend:", name, labels)
                 return 17
-        item = viewer.overlay_list.item(0)
-        item.setCheckState(Qt.CheckState.Unchecked)
+        first_new = viewer.datasets[before]
+        first_new.traces["S11"].visible = False
+        viewer._rebuild_curve_tree()
+        viewer._redraw()
         app.processEvents()
-        if viewer.overlays[0].visible:
-            print("FAIL: overlay visibility toggle did not reach the model")
+        if first_new.traces["S11"].visible:
+            print("FAIL: dataset visibility toggle did not reach the model")
             return 17
-        item.setCheckState(Qt.CheckState.Checked)
-        app.processEvents()
-        viewer.overlay_list.setCurrentRow(0)
-        viewer._on_remove_overlay()
-        if len(viewer.overlays) != 1:
-            print("FAIL: removing one overlay removed the wrong number")
+        first_new.traces["S11"].visible = True
+        viewer._rebuild_curve_tree()
+        viewer.remove_dataset(before)
+        viewer.remove_dataset(before)
+        if len(viewer.datasets) != before:
+            print("FAIL: removing datasets left the wrong number")
             return 17
-        viewer.clear_overlays()
-        if viewer.overlays or viewer.overlay_list.count():
-            print("FAIL: clear overlays left entries behind")
-            return 17
-        picker = SParamOverlayDialog(s1p_files[0].parent, None, [], viewer)
+        picker = SParamFilePickerDialog(s1p_files[0].parent, None, [], viewer)
         if picker.list.count() < 1:
-            print("FAIL: overlay picker lists no files")
+            print("FAIL: file picker lists no files")
             return 17
         picker._check_all(True)
         if not picker.selected_paths():
-            print("FAIL: overlay picker returns no checked files")
+            print("FAIL: file picker returns no checked files")
             return 17
         picker.close()
-        print("overlay picker OK")
-        print("multiple overlay files OK")
+        print("file picker OK")
+        print("multiple files OK")
     else:
-        print("SKIP: fewer than two s1p fixtures for the overlay check")
+        print("SKIP: fewer than two s1p fixtures for the dataset check")
 
-    # --- trace visibility: no fallback to the Primary trace ---------------
+    # --- active trace stays visible; switching active works ---------------
+    viewer._activate_dataset(0, "S11")
     for i in range(viewer.trace_list.count()):
-        viewer.trace_list.item(i).setCheckState(Qt.CheckState.Unchecked)
+        item = viewer.trace_list.item(i)
+        if item.text() != "S11":
+            item.setCheckState(Qt.CheckState.Unchecked)
     app.processEvents()
-    viewer._redraw()
-    app.processEvents()
-    if viewer._checked_traces():
-        print("FAIL: unchecked trace list still reports visible traces")
+    if viewer._checked_traces() != ["S11"]:
+        print(
+            "FAIL: active trace should be the only visible trace",
+            viewer._checked_traces(),
+        )
         return 15
-    ax = viewer.figure.axes[0]
-    empty_text = " ".join(t.get_text() for t in ax.texts)
-    if "No S-parameter traces selected" not in empty_text:
-        print("FAIL: no-trace empty state missing:", empty_text)
-        return 15
-    if ax.lines:
-        print("FAIL: unchecked trace list still draws lines")
-        return 15
-
-    s21_item = next(
+    s11_item = next(
         (
             viewer.trace_list.item(i)
             for i in range(viewer.trace_list.count())
-            if viewer.trace_list.item(i).text() == "S21"
+            if viewer.trace_list.item(i).text() == "S11"
         ),
         None,
     )
-    if s21_item is None:
-        print("FAIL: S21 trace item missing")
+    if s11_item is None:
+        print("FAIL: S11 trace item missing")
         return 15
-    s21_item.setCheckState(Qt.CheckState.Checked)
+    s11_item.setCheckState(Qt.CheckState.Unchecked)
     app.processEvents()
-    viewer._redraw()
+    if viewer._checked_traces() != ["S11"]:
+        print("FAIL: active trace was hidden")
+        return 15
+    viewer.datasets[0].traces["S11"].visible = False
+    viewer._activate_dataset(0, "S21")
     app.processEvents()
-    if viewer._checked_traces() != ["S21"]:
-        print("FAIL: selecting S21 check state:", viewer._checked_traces())
+    if viewer.active_key != "S21":
+        print("FAIL: S21 did not become active")
         return 15
     labels = [line.get_label() for line in viewer.figure.axes[0].lines]
-    if "S21" not in labels or "S11" in labels:
-        print("FAIL: selecting only S21 still draws S11:", labels)
+    if not any("S21" in label for label in labels):
+        print("FAIL: active S21 is not drawn:", labels)
         return 15
-    print("trace visibility/no-fallback OK")
+    if any("S11" in label for label in labels):
+        print("FAIL: hidden S11 is still drawn:", labels)
+        return 15
+    viewer.datasets[0].traces["S21"].visible = False
+    viewer._activate_dataset(0, "S11")
+    viewer.datasets[0].traces["S11"].visible = True
+    viewer._rebuild_curve_tree()
+    viewer._redraw()
+    print("active trace visibility OK")
 
     # --- explicit export: Touchstone, CSV, ASCII --------------------------
     import tempfile
@@ -362,7 +363,9 @@ def main() -> int:
                 return item
         return None
 
-    removed = tr_keys[0]
+    removed = next(
+        (key for key in tr_keys if key != viewer.active_key), tr_keys[0]
+    )
     item = _trace_item(removed)
     if item is None:
         print("FAIL: trace item missing:", removed)
