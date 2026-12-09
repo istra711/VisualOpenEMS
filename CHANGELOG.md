@@ -11,7 +11,7 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
-## [Unreleased]
+## [0.17.0] - 2026-12-09
 
 ### Added
 
