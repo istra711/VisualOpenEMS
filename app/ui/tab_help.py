@@ -1122,6 +1122,9 @@ After a successful Run
     on/off and Remove drops one. Overlays keep their own frequency grid and
     use the same smoothing; markers, Q/resonance, Delta and exports still
     refer to the current file.
+  • Zoom/pan: use the toolbar magnifier or hand. While either is active,
+    clicks control the view and do not add markers (the cursor readout pauses
+    too); adding, hiding, deleting or clearing markers keeps the current zoom.
   • Traces (check to show): tick every S-parameter that should be visible.
     Only ticked traces are drawn; with no tick the plot shows a clear empty
     state. Primary selects the trace for cursor/marker analysis and is drawn

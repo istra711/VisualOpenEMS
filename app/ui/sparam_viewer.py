@@ -783,7 +783,8 @@ class SParamViewer(QWidget):
             "Left-click: add a marker at the nearest data point.\n"
             "Right-click: smart markers (min/max, nearest peak/valley,\n"
             "-3 dB points, band center), clear markers, analysis dialog,\n"
-            "and pop-out graph."
+            "and pop-out graph.\n"
+            "While zoom or pan is active, clicks control the view instead."
         )
 
         if self.work_dir:
@@ -2270,7 +2271,7 @@ class SParamViewer(QWidget):
     def _on_markers_visible_toggled(self, checked: bool) -> None:
         """Hide/show marker cursors; the marker list/project state is kept."""
         self._markers_visible = bool(checked)
-        self._redraw()
+        self._redraw(keep_view=True)
 
     def _clear_markers(self) -> None:
         self.markers = []
@@ -2280,10 +2281,12 @@ class SParamViewer(QWidget):
         # _refresh_markers() clears the list with signals blocked; clearing the
         # QListWidget first would emit currentItemChanged and re-enter _redraw.
         self._refresh_markers()
-        self._redraw()
+        self._redraw(keep_view=True)
         self.markers_changed.emit()
 
-    def _add_marker_at_freq(self, f: float, tag: str = "") -> float:
+    def _add_marker_at_freq(
+        self, f: float, tag: str = "", *, keep_view: bool = False
+    ) -> float:
         """Add/snap a marker to the nearest data point and optionally tag it."""
         if self.network is None:
             return float(f)
@@ -2296,7 +2299,7 @@ class SParamViewer(QWidget):
             self._marker_tags[snapped] = tag
         self._selected_marker = snapped
         self._refresh_markers()
-        self._redraw()
+        self._redraw(keep_view=keep_view)
         self.markers_changed.emit()
         return snapped
 
@@ -2679,7 +2682,20 @@ class SParamViewer(QWidget):
         elif chosen is act_popout:
             self.popout_graph()
 
+    def _toolbar_busy(self) -> bool:
+        """True while the Matplotlib zoom or pan tool owns the mouse."""
+        mode = getattr(getattr(self, "toolbar", None), "mode", None)
+        if mode is None:
+            return False
+        # Matplotlib 3.11 uses _Mode (str-valued); older versions use strings.
+        text = str(mode).rsplit(".", 1)[-1].strip().lower()
+        return text not in ("", "none")
+
     def _on_click(self, event) -> None:
+        if self._toolbar_busy():
+            # Let the zoom rectangle / pan handle the mouse; a marker here
+            # would redraw the figure and cancel the interaction.
+            return
         if event.button == 3 and event.inaxes is not None:
             self._show_plot_context_menu(event)
             return
@@ -2691,9 +2707,13 @@ class SParamViewer(QWidget):
         f = self._freq_from_event(event)
         if f is None:
             return
-        self._add_marker_at_freq(f)
+        self._add_marker_at_freq(f, keep_view=True)
 
     def _on_motion(self, event) -> None:
+        if self._toolbar_busy():
+            # Do not repaint the cursor while the zoom rectangle or pan is
+            # active; it would fight the toolbar's rubber band.
+            return
         if event.inaxes is None or self.network is None:
             self.lbl_info.setText(self.lbl_info.text().split(" | cursor")[0])
             return
@@ -2979,7 +2999,7 @@ class SParamViewer(QWidget):
         ):
             self._selected_marker = None
         self._refresh_markers()
-        self._redraw()
+        self._redraw(keep_view=True)
         self.markers_changed.emit()
 
     # ----- pop-out graph window ------------------------------------------
@@ -3231,7 +3251,11 @@ class SParamViewer(QWidget):
         if handles:
             ax.legend(handles, labels, loc="best", fontsize=8)
 
-    def _redraw(self) -> None:
+    def _redraw(self, *, keep_view: bool = False) -> None:
+        keep_xlim = keep_ylim = None
+        if keep_view and self.figure.axes:
+            old_ax = self.figure.axes[0]
+            keep_xlim, keep_ylim = old_ax.get_xlim(), old_ax.get_ylim()
         self.figure.clear()
         ax = self.figure.add_subplot(111)
         self._cursor_line = None
@@ -3493,6 +3517,9 @@ class SParamViewer(QWidget):
         else:
             self._draw_smith_markers(ax, s, key, z0)
 
+        if keep_xlim is not None and keep_ylim is not None:
+            ax.set_xlim(keep_xlim)
+            ax.set_ylim(keep_ylim)
         self.canvas.draw_idle()
         self._refresh_markers()
 

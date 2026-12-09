@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -453,6 +454,71 @@ def main() -> int:
         print("FAIL: marker list out of sync after delete")
         return 10
     print("delete marker OK:", n_before, "->", len(viewer.markers))
+
+    # --- zoom tool vs. marker clicks -------------------------------------
+    from matplotlib.backend_bases import MouseEvent
+
+    viewer._clear_markers()
+    viewer.cmb_plot.setCurrentText("|S| dB")
+    app.processEvents()
+    canvas = viewer.canvas
+    ax = viewer.figure.axes[0]
+    canvas.draw()
+    x0, x1 = ax.get_xlim()
+    y0, y1 = ax.get_ylim()
+    zx0 = x0 + 0.25 * (x1 - x0)
+    zx1 = x0 + 0.75 * (x1 - x0)
+    zy0 = y0 + 0.25 * (y1 - y0)
+    zy1 = y0 + 0.75 * (y1 - y0)
+    viewer.toolbar.zoom()
+    app.processEvents()
+    p0 = ax.transData.transform((zx0, zy0))
+    p1 = ax.transData.transform((zx1, zy1))
+    MouseEvent("button_press_event", canvas, p0[0], p0[1], button=1)._process()
+    MouseEvent(
+        "motion_notify_event",
+        canvas,
+        p1[0],
+        p1[1],
+        button=1,
+        buttons={1},
+    )._process()
+    MouseEvent("button_release_event", canvas, p1[0], p1[1], button=1)._process()
+    app.processEvents()
+    ax = viewer.figure.axes[0]
+    if viewer.markers:
+        print("FAIL: zoom rectangle added a marker")
+        return 18
+    if abs(ax.get_xlim()[0] - zx0) > 0.2 or abs(ax.get_xlim()[1] - zx1) > 0.2:
+        print("FAIL: zoom rectangle did not change the view", ax.get_xlim(), (zx0, zx1))
+        return 18
+    viewer.toolbar.zoom()
+    app.processEvents()
+    click = SimpleNamespace(
+        button=1,
+        inaxes=ax,
+        xdata=(zx0 + zx1) / 2,
+        ydata=(zy0 + zy1) / 2,
+        x=200,
+        y=200,
+    )
+    viewer._on_click(click)
+    app.processEvents()
+    ax = viewer.figure.axes[0]
+    if len(viewer.markers) != 1:
+        print("FAIL: normal click did not add a marker")
+        return 18
+    if abs(ax.get_xlim()[0] - zx0) > 0.2 or abs(ax.get_xlim()[1] - zx1) > 0.2:
+        print("FAIL: marker click reset the zoom")
+        return 18
+    viewer._clear_markers()
+    app.processEvents()
+    if abs(viewer.figure.axes[0].get_xlim()[0] - zx0) > 0.2:
+        print("FAIL: clearing markers reset the zoom")
+        return 18
+    viewer._redraw()
+    app.processEvents()
+    print("zoom + marker interaction OK")
 
     out = work / "sparam_viewer_smoke.png"
     viewer.canvas.draw()

@@ -11,6 +11,16 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.18.2] - 2026-12-09
+
+### Fixed
+
+- **Zoom and pan in the S-Params viewer.** Marker clicks are now ignored while
+  the Matplotlib zoom or pan tool owns the mouse, so the zoom rectangle is no
+  longer cancelled by a marker redraw; the cursor readout also pauses. Adding,
+  hiding, deleting or clearing markers keeps the current zoom instead of
+  jumping back to the full band.
+
 ## [0.18.1] - 2026-12-09
 
 ### Fixed
