@@ -1142,7 +1142,7 @@ bzw. nachdem der Solver gelaufen ist:
 
 ![S-Params](images/sparams_viewer.png)
 
-**S-Params.** Smith-Chart, |S| dB, Phase, VSWR; Marker per Klick, „Go to S-min“ springt auf das Resonanzminimum, „Pop out“ löst den Plot in ein eigenes Fenster. Die Markerliste zeigt für jede markierte Frequenz die Werte aller angehakten Traces und aktualisiert sich beim An-/Abhaken.
+**S-Params.** Smith-Chart, |S| dB, Phase, VSWR; Marker per Klick, "Go to S-min" springt auf das Resonanzminimum, "Pop out" löst den Plot in ein eigenes Fenster. Die Markerliste zeigt für jede markierte Frequenz die Werte aller angehakten Traces und aktualisiert sich beim An-/Abhaken. **Smooth** (0–50 %) mittelt die angezeigten Spuren über einen zentrierten gleitenden Mittelwert; 0 % sind die Rohdaten. Marker, Smith-Chart und Q-Analyse folgen der geglätteten Kurve, exportierte Touchstone-/CSV-/ASCII-Dateien bleiben Rohdaten.
 
 
 1. **S-Params Viewer**

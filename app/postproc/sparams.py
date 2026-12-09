@@ -1140,3 +1140,53 @@ def load_network_with_source(path: Path | str):
 def load_network_from_path(path: Path | str):
     """Load skrf Network from Touchstone or sparams.json (app export format)."""
     return load_network_with_source(path)[0]
+
+
+def smoothing_window_points(points: int, percent: float) -> int:
+    """Odd moving-average window for a percentage of the loaded points.
+
+    ``0`` (or a trace shorter than three points) disables smoothing.  The
+    percentage is capped at 50 %; an even result is widened by one point so the
+    average stays centred.
+    """
+    points = int(points)
+    try:
+        pct = float(percent)
+    except (TypeError, ValueError):
+        return 1
+    if points < 3 or pct <= 0.0 or not np.isfinite(pct):
+        return 1
+    pct = min(50.0, pct)
+    window = int(round(points * pct / 100.0))
+    if window < 3:
+        window = 3
+    if window % 2 == 0:
+        window += 1
+    if window > points:
+        window = points if points % 2 else points - 1
+    return max(1, window)
+
+
+def smooth_complex_trace(values, percent: float) -> np.ndarray:
+    """Centred moving average of a complex trace (display smoothing).
+
+    Non-finite samples stay gaps; finite neighbours across a gap are averaged
+    with the actual count, so the edges do not invent values.  The raw network
+    is never modified; exports keep the original S-parameters.
+    """
+    data = np.asarray(values, dtype=complex)
+    window = smoothing_window_points(data.size, percent)
+    if window <= 1 or data.size < 3:
+        return data.copy()
+    finite = np.isfinite(data)
+    if not finite.any():
+        return data.copy()
+    weighted = np.where(finite, data, 0)
+    kernel = np.ones(window, dtype=float)
+    sums = np.convolve(weighted, kernel, mode="same")
+    counts = np.convolve(finite.astype(float), kernel, mode="same")
+    out = np.full(data.shape, complex(np.nan, np.nan), dtype=complex)
+    valid = counts > 0
+    out[valid] = sums[valid] / counts[valid]
+    out[~finite] = complex(np.nan, np.nan)
+    return out

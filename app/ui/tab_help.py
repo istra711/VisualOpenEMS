@@ -1110,6 +1110,9 @@ After a successful Run
   • Marker style picks which format the marker list shows (dB, |S|,
     Phase, Γ, Z, Y, VSWR, RL — or All formats for every format at once).
   • Plot |S| in dB (and other formats), Smith chart.
+  • Smooth: centred moving average over a percentage of the loaded frequency
+    points (0–50 %, 0 = raw). Applies to the displayed traces, markers, Smith
+    chart and Q analysis; exported Touchstone/CSV/ASCII files stay raw.
   • Traces (check to show): tick every S-parameter that should be visible.
     Only ticked traces are drawn; with no tick the plot shows a clear empty
     state. Primary selects the trace for cursor/marker analysis and is drawn

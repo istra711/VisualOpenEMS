@@ -11,6 +11,16 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [Unreleased]
+
+### Added
+
+- **S-parameter display smoothing.** The S-Params viewer has a **Smooth**
+  control (0–50 %, 0 = raw) that applies a centred moving average over the
+  loaded frequency points. It affects the plotted traces, markers, Smith chart
+  and Q/resonance analysis, while exported Touchstone/CSV/ASCII data stays
+  raw. The pop-out graph has the same control and stays in sync with the tab.
+
 ## [0.16.1] - 2026-12-09
 
 ### Fixed

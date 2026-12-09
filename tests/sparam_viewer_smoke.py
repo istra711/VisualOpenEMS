@@ -15,6 +15,8 @@ if str(APP_ROOT) not in sys.path:
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+import numpy as np
+
 from app.ui.sparam_viewer import SParamViewer, find_latest_sparam_files, load_network_from_path
 
 
@@ -44,6 +46,43 @@ def main() -> int:
     print("info:", viewer.lbl_info.text())
     print("ports combo:", [viewer.cmb_port.itemText(i) for i in range(viewer.cmb_port.count())])
     print("trace S11", None if viewer._trace("S11") is None else viewer._trace("S11").shape)
+
+    # --- display smoothing ------------------------------------------------
+    raw_s11 = viewer._trace("S11")
+    if raw_s11 is None:
+        print("FAIL: S11 trace missing for smoothing check")
+        return 16
+    raw_copy = raw_s11.copy()
+    viewer.set_smoothing_percent(10)
+    smoothed_s11 = viewer._trace("S11")
+    if smoothed_s11 is None or np.array_equal(raw_copy, smoothed_s11):
+        print("FAIL: 10 % smoothing did not change the trace")
+        return 16
+    if viewer.spn_smoothing.value() != 10:
+        print("FAIL: smoothing spinbox not at 10 %")
+        return 16
+    viewer.set_smoothing_percent(0)
+    if not np.allclose(viewer._trace("S11"), raw_copy):
+        print("FAIL: 0 % smoothing did not restore the raw trace")
+        return 16
+    viewer.popout_graph()
+    app.processEvents()
+    popout = viewer._graph_win
+    if popout is None or popout.spn_smooth.value() != 0:
+        print("FAIL: pop-out smoothing control not initialised")
+        return 16
+    popout.spn_smooth.setValue(5)
+    app.processEvents()
+    if viewer.smoothing_percent() != 5:
+        print("FAIL: pop-out smoothing did not reach the viewer")
+        return 16
+    viewer.set_smoothing_percent(0)
+    if popout.spn_smooth.value() != 0:
+        print("FAIL: pop-out smoothing control not synchronised")
+        return 16
+    viewer.restore_graph_to_tab()
+    app.processEvents()
+    print("display smoothing OK")
 
     # --- trace visibility: no fallback to the Primary trace ---------------
     for i in range(viewer.trace_list.count()):
@@ -90,7 +129,6 @@ def main() -> int:
     # --- explicit export: Touchstone, CSV, ASCII --------------------------
     import tempfile
 
-    import numpy as np
     import skrf as rf
 
     from app.postproc.sparams import (
@@ -315,8 +353,6 @@ def main() -> int:
         return 2
 
     # click-like: add marker at midpoint
-    import numpy as np
-
     f_mid = float(np.mean(viewer.network.f))
     viewer.markers.append(f_mid)
     viewer.markers.sort()

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
@@ -48,6 +49,7 @@ from app.postproc.sparams import (
     mapped_reference_key,
     network_z0,
     normalize_port_map,
+    smooth_complex_trace,
     write_comparison_csv,
     write_comparison_report,
     write_sparam_ascii,
@@ -116,6 +118,17 @@ class SParamGraphWindow(QMainWindow):
         bar.addWidget(QLabel("Trace"))
         self.cmb_port = QComboBox()
         bar.addWidget(self.cmb_port)
+        bar.addWidget(QLabel("Smooth"))
+        self.spn_smooth = QDoubleSpinBox()
+        self.spn_smooth.setRange(0.0, 50.0)
+        self.spn_smooth.setDecimals(0)
+        self.spn_smooth.setSingleStep(1.0)
+        self.spn_smooth.setSuffix(" %")
+        self.spn_smooth.setToolTip(
+            "Centred moving average over this percentage of the loaded points.\n"
+            "0 % = raw data. Display/analysis only; exported files stay raw."
+        )
+        bar.addWidget(self.spn_smooth)
         layout.addLayout(bar)
 
         self.lbl_info = QLabel("")
@@ -151,6 +164,9 @@ class SParamGraphWindow(QMainWindow):
             if viewer.cmb_port.count():
                 self.cmb_port.setCurrentText(viewer.cmb_port.currentText())
             self.cmb_port.blockSignals(False)
+            self.spn_smooth.blockSignals(True)
+            self.spn_smooth.setValue(viewer.smoothing_percent())
+            self.spn_smooth.blockSignals(False)
             self.lbl_info.setText(viewer.lbl_info.text())
             ref = getattr(viewer, "lbl_reference", None)
             if ref is not None:
@@ -168,6 +184,7 @@ class SParamGraphWindow(QMainWindow):
 
         self.cmb_plot.currentTextChanged.connect(self._on_plot_changed)
         self.cmb_port.currentTextChanged.connect(self._on_port_changed)
+        self.spn_smooth.valueChanged.connect(self._on_smoothing_changed)
 
     def set_project_name(self, name: str) -> None:
         self.project_name = str(name or "").strip() or "Untitled"
@@ -197,6 +214,11 @@ class SParamGraphWindow(QMainWindow):
             v._select_only_trace(text, redraw=False)
         v._redraw()
         self.lbl_info.setText(v.lbl_info.text())
+
+    def _on_smoothing_changed(self, value: float) -> None:
+        v = self.viewer
+        if v is not None:
+            v.set_smoothing_percent(float(value))
 
     def closeEvent(self, event) -> None:  # noqa: N802
         v = self.viewer
@@ -326,6 +348,16 @@ class SParamViewer(QWidget):
             "It is visible only when its trace is ticked in the list.\n"
             "The marker list shows every ticked trace at the marker frequency."
         )
+        self.spn_smoothing = QDoubleSpinBox()
+        self.spn_smoothing.setRange(0.0, 50.0)
+        self.spn_smoothing.setDecimals(0)
+        self.spn_smoothing.setSingleStep(1.0)
+        self.spn_smoothing.setSuffix(" %")
+        self.spn_smoothing.setToolTip(
+            "Centred moving average over this percentage of the loaded points.\n"
+            "0 % = raw data. Affects traces, markers, Smith chart and Q/resonance\n"
+            "analysis. Display-only: exported Touchstone/CSV/ASCII stay raw."
+        )
         self.cmb_trace_set = QComboBox()
         self.cmb_trace_set.addItems(self.TRACE_PRESETS)
         self.cmb_trace_set.setToolTip(
@@ -395,6 +427,8 @@ class SParamViewer(QWidget):
         bar.addWidget(self.cmb_trace_set)
         bar.addWidget(QLabel("Primary"))
         bar.addWidget(self.cmb_port)
+        bar.addWidget(QLabel("Smooth"))
+        bar.addWidget(self.spn_smoothing)
         bar.addStretch(1)
         self.lbl_project = QLabel("Project: Untitled")
         self.lbl_project.setToolTip("Currently open VisualopenEMS project")
@@ -520,6 +554,7 @@ class SParamViewer(QWidget):
         self.cmb_plot.currentTextChanged.connect(self._on_plot_changed)
         self.cmb_plot.currentIndexChanged.connect(self._on_plot_changed)
         self.cmb_port.currentIndexChanged.connect(self._on_primary_trace_changed)
+        self.spn_smoothing.valueChanged.connect(self._on_smoothing_changed)
         self.cmb_trace_set.currentTextChanged.connect(self._on_trace_preset_changed)
         self.trace_list.itemChanged.connect(self._on_trace_item_changed)
         # itemClicked (not currentItemChanged) keeps a right-click for the
@@ -650,7 +685,7 @@ class SParamViewer(QWidget):
         mapped = self._mapped_reference_key(key)
         if mapped is None:
             return None
-        return self._trace_from_matrix(matrix, mapped)
+        return self._smooth_trace(self._trace_from_matrix(matrix, mapped))
 
     def _port_map_summary(self) -> str:
         if self.reference_network is None:
@@ -818,6 +853,36 @@ class SParamViewer(QWidget):
     def _on_plot_changed(self, *_args) -> None:
         self._update_compare_controls()
         self._redraw()
+
+    def smoothing_percent(self) -> float:
+        spin = getattr(self, "spn_smoothing", None)
+        return float(spin.value()) if spin is not None else 0.0
+
+    def set_smoothing_percent(self, percent: float) -> None:
+        """Set the display smoothing (0–50 % of the loaded points)."""
+        spin = getattr(self, "spn_smoothing", None)
+        if spin is None:
+            return
+        value = max(0.0, min(50.0, float(percent)))
+        if abs(float(spin.value()) - value) > 1e-9:
+            spin.blockSignals(True)
+            spin.setValue(value)
+            spin.blockSignals(False)
+        self._on_smoothing_changed()
+
+    def _on_smoothing_changed(self, *_args) -> None:
+        value = self.smoothing_percent()
+        win = getattr(self, "_graph_win", None)
+        if win is not None and hasattr(win, "spn_smooth"):
+            win.spn_smooth.blockSignals(True)
+            win.spn_smooth.setValue(value)
+            win.spn_smooth.blockSignals(False)
+        self._redraw()
+
+    def _smooth_trace(self, data):
+        if data is None:
+            return None
+        return smooth_complex_trace(data, self.smoothing_percent())
 
     def _update_compare_controls(self) -> None:
         """Enable compare widgets to match the loaded data and plot type."""
@@ -2293,8 +2358,10 @@ class SParamViewer(QWidget):
                 j = int(key[2]) - 1
                 s = self.network.s
                 if s.ndim == 3 and s.shape[1] > i and s.shape[2] > j:
-                    return np.asarray(s[:, i, j], dtype=complex)
-            return np.asarray(self.network[key].s[:, 0, 0], dtype=complex)
+                    return self._smooth_trace(np.asarray(s[:, i, j], dtype=complex))
+            return self._smooth_trace(
+                np.asarray(self.network[key].s[:, 0, 0], dtype=complex)
+            )
         except Exception:  # noqa: BLE001
             return None
 

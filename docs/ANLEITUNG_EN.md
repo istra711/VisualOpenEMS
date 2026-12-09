@@ -1100,7 +1100,7 @@ Two reports answer "is this run trustworthy?" — before and after the solver ra
 
 ![S-parameters](images/sparams_viewer.png)
 
-**S-parameters.** Smith chart, |S| dB, phase, VSWR; click markers, "Go to S-min" jumps to the resonance dip, "Pop out" detaches the plot into its own window. The marker list shows every ticked trace at the marker frequency and updates when traces are ticked or unticked.
+**S-parameters.** Smith chart, |S| dB, phase, VSWR; click markers, "Go to S-min" jumps to the resonance dip, "Pop out" detaches the plot into its own window. The marker list shows every ticked trace at the marker frequency and updates when traces are ticked or unticked. **Smooth** (0–50 %) applies a centred moving average to the displayed traces; 0 % is raw data. Markers, Smith chart and Q analysis follow the smoothed curve, while exported Touchstone/CSV/ASCII files stay raw.
 
 
 1. **S-Params Viewer**
