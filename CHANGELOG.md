@@ -11,6 +11,17 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.21.0] - 2026-12-10
+
+### Changed
+
+- **VTK 3D antenna pattern.** The 3D pattern now uses a dedicated VTK render
+  window: a fine sphere, smooth Gouraud shading, true key/fill/rim lighting,
+  MSAA/FXAA, a readable scalar bar, an orientation marker and high-resolution
+  PNG export. The Matplotlib 3D view remains the fallback on headless or
+  no-OpenGL systems. The 3D pattern stays in the tab when the graph is popped
+  out; 2D plots can still be popped out.
+
 ## [0.20.2] - 2026-12-09
 
 ### Fixed

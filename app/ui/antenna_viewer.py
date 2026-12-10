@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +35,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSlider,
     QSplitter,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -339,18 +341,24 @@ class AntennaPatternViewer(QWidget):
             "antialias": False,
             "graticule": 30.0,
             "annotate": False,
+            "vtk_theta": 80,
+            "vtk_phi": 160,
         },
         "balanced": {
             "grid": 96,
-            "antialias": False,
+            "antialias": True,
             "graticule": 30.0,
             "annotate": True,
+            "vtk_theta": 140,
+            "vtk_phi": 280,
         },
         "high": {
             "grid": 132,
-            "antialias": False,
+            "antialias": True,
             "graticule": 15.0,
             "annotate": True,
+            "vtk_theta": 200,
+            "vtk_phi": 400,
         },
     }
 
@@ -385,6 +393,25 @@ class AntennaPatternViewer(QWidget):
         self._markers_visible = True
         self._marker_cfg: dict | None = None
         self._graph_win: AntennaGraphWindow | None = None
+        # VTK 3D view (created lazily; matplotlib 3D remains the fallback on
+        # headless/offscreen sessions where no OpenGL context is available)
+        self._vtk_available = False
+        self._vtk_failed = False
+        self._vtk = None
+        self.vtk_iren = None
+        self.vtk_renderer = None
+        self.vtk_title: QLabel | None = None
+        self.vtk_host: QWidget | None = None
+        self.vtk_orientation = None
+        self.vtk_scalar_bar = None
+        self.vtk_graticule_actor = None
+        self.vtk_wire_actor = None
+        self.vtk_pattern_actor = None
+        self.vtk_peak_actor = None
+        self._vtk_label_actor = None
+        self.canvas_page: QWidget | None = None
+        self.vtk_page: QWidget | None = None
+        self.plot_stack: QStackedWidget | None = None
         # last HPBW / VRV results (per cut name), drawn on polar plots
         self._hpbw: dict | None = None
         self._vrv: dict | None = None
@@ -496,6 +523,14 @@ class AntennaPatternViewer(QWidget):
         self.canvas = FigureCanvas(self.figure)
         self.canvas.mpl_connect("button_release_event", self._on_3d_mouse_release)
         self.toolbar = NavigationToolbar(self.canvas, self)
+        self._toolbar_save_action = next(
+            (
+                action
+                for action in self.toolbar.actions()
+                if "save" in action.toolTip().lower()
+            ),
+            None,
+        )
         # 3D controls live inside the plot panel's toolbar (right of the save
         # icon) so the pop-out window — which reparents this panel — shows
         # them without any sync code. They sit in a single container widget
@@ -609,7 +644,31 @@ class AntennaPatternViewer(QWidget):
             av.addWidget(w)
         self.toolbar.addWidget(self.ar_controls)
         rv.addWidget(self.toolbar)
-        rv.addWidget(self.canvas)
+        # 3D uses a VTK render window; all 2D plots keep the matplotlib
+        # canvas.  The stack lives inside the reparented plot panel, so the
+        # pop-out window gets both without extra sync.
+        self.plot_stack = QStackedWidget()
+        self.canvas_page = QWidget()
+        cp = QVBoxLayout(self.canvas_page)
+        cp.setContentsMargins(0, 0, 0, 0)
+        cp.addWidget(self.canvas)
+        self.vtk_page = QWidget()
+        vp = QVBoxLayout(self.vtk_page)
+        vp.setContentsMargins(0, 0, 0, 0)
+        vp.setSpacing(2)
+        self.vtk_title = QLabel("")
+        self.vtk_title.setStyleSheet(
+            "font-weight: 600; color: #20242a; padding: 2px 4px;"
+        )
+        self.vtk_title.setVisible(False)
+        vp.addWidget(self.vtk_title)
+        self.vtk_host = QWidget()
+        vh = QVBoxLayout(self.vtk_host)
+        vh.setContentsMargins(0, 0, 0, 0)
+        vp.addWidget(self.vtk_host, 1)
+        self.plot_stack.addWidget(self.canvas_page)
+        self.plot_stack.addWidget(self.vtk_page)
+        rv.addWidget(self.plot_stack, 1)
         self.right_panel = right
         self._plot_split.addWidget(right)
         self._plot_split.setSizes([260, 740])
@@ -976,6 +1035,22 @@ class AntennaPatternViewer(QWidget):
         """Remember the current (elev, azim) before ``figure.clear()``."""
         if self.cmb_plot.currentText() != "3D Pattern":
             return
+        if self._vtk_available and self.vtk_renderer is not None:
+            try:
+                camera = self.vtk_renderer.GetActiveCamera()
+                pos = np.asarray(camera.GetPosition(), dtype=float)
+                focal = np.asarray(camera.GetFocalPoint(), dtype=float)
+                vec = pos - focal
+                radius = float(np.linalg.norm(vec))
+                if radius > 1e-9:
+                    elev = math.degrees(
+                        math.asin(float(np.clip(vec[2] / radius, -1.0, 1.0)))
+                    )
+                    azim = math.degrees(math.atan2(float(vec[1]), float(vec[0])))
+                    self._view3d = (elev, azim)
+                return
+            except Exception:  # noqa: BLE001
+                pass
         for ax in self.figure.axes:
             if getattr(ax, "name", "") == "3d":
                 try:
@@ -985,8 +1060,12 @@ class AntennaPatternViewer(QWidget):
                 return
 
     def _set_view3d(self, elev: float, azim: float) -> None:
-        """Apply a standard view to the live 3D axes (no full redraw)."""
+        """Apply a standard view to the live 3D view (no full redraw)."""
         self._view3d = (float(elev), float(azim))
+        if self._vtk_available and self.vtk_renderer is not None:
+            self._apply_vtk_camera()
+            self._vtk_render()
+            return
         for ax in self.figure.axes:
             if getattr(ax, "name", "") == "3d":
                 ax.view_init(elev=self._view3d[0], azim=self._view3d[1])
@@ -1024,6 +1103,9 @@ class AntennaPatternViewer(QWidget):
 
     def _update_graticule(self) -> None:
         """Re-add/remove the grid lines without rebuilding the 3D surface."""
+        if self._vtk_available and self.vtk_renderer is not None:
+            self._update_vtk_graticule()
+            return
         ax = None
         for candidate in self.figure.axes:
             if getattr(candidate, "name", "") == "3d":
@@ -1044,23 +1126,58 @@ class AntennaPatternViewer(QWidget):
 
     def _on_wireframe_toggled(self, checked: bool) -> None:
         self._show_wireframe = bool(checked)
-        if self.cmb_plot.currentText() == "3D Pattern":
-            self._redraw()
+        if self.cmb_plot.currentText() != "3D Pattern":
+            return
+        if self._vtk_available and self.vtk_wire_actor is not None:
+            self.vtk_wire_actor.SetVisibility(self._show_wireframe)
+            self._vtk_render()
+            return
+        self._redraw()
 
     def _export_3d_png(self) -> None:
-        """Save the current figure at 300 dpi (PNG/PDF/SVG)."""
+        """Save the current 3D view (VTK window or matplotlib figure)."""
         if self.data is None:
             return
+        vtk_mode = (
+            self._vtk_available
+            and self.cmb_plot.currentText() == "3D Pattern"
+        )
+        filters = (
+            "PNG image (*.png)"
+            if vtk_mode
+            else "PNG image (*.png);;PDF document (*.pdf);;SVG image (*.svg)"
+        )
         path, _filter = QFileDialog.getSaveFileName(
             self,
             "Export 3D pattern",
             "antenna_pattern_3d.png",
-            "PNG image (*.png);;PDF document (*.pdf);;SVG image (*.svg)",
+            filters,
         )
         if not path:
             return
         try:
-            self.figure.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
+            if vtk_mode:
+                vtk = self._vtk
+                if vtk is None:
+                    return
+                path = str(Path(path).with_suffix(".png"))
+                self._vtk_render()
+                window_to_image = vtk.vtkWindowToImageFilter()
+                window_to_image.SetInput(self.vtk_iren.GetRenderWindow())
+                window_to_image.SetScale(3)
+                try:
+                    window_to_image.ReadFrontBufferOff()
+                except Exception:  # noqa: BLE001
+                    pass
+                window_to_image.Update()
+                writer = vtk.vtkPNGWriter()
+                writer.SetFileName(path)
+                writer.SetInputConnection(window_to_image.GetOutputPort())
+                writer.Write()
+            else:
+                self.figure.savefig(
+                    path, dpi=300, bbox_inches="tight", facecolor="white"
+                )
         except Exception as exc:  # noqa: BLE001 — show the actual writer error
             QMessageBox.warning(self, "Export failed", str(exc))
 
@@ -1361,6 +1478,17 @@ class AntennaPatternViewer(QWidget):
             # toggle: second click restores the graph to the tab
             self.restore_graph_to_tab()
             return
+        if (
+            self.cmb_plot.currentText() == "3D Pattern"
+            and self._vtk_available
+        ):
+            QMessageBox.information(
+                self,
+                "3D pattern",
+                "The VTK 3D pattern stays in the tab. Switch to a 2D plot to "
+                "pop the graph out.",
+            )
+            return
         win = AntennaGraphWindow(self)
         self._graph_win = win
         win.show()
@@ -1380,6 +1508,7 @@ class AntennaPatternViewer(QWidget):
             win.close()
         except Exception:  # noqa: BLE001
             pass
+        self._destroy_vtk()
         right = self.right_panel
         right.setParent(None)
         self._plot_split.addWidget(right)
@@ -1393,6 +1522,7 @@ class AntennaPatternViewer(QWidget):
         win = self._graph_win
         self._graph_win = None
         win.viewer = None  # type: ignore[assignment]
+        self._destroy_vtk()
         right = self.right_panel
         right.setParent(None)
         self._plot_split.addWidget(right)
@@ -1490,15 +1620,45 @@ class AntennaPatternViewer(QWidget):
         # figure.clear() destroys the 3D axes; keep the user's rotation so
         # cmap/field/quality changes do not snap back to the default view.
         self._capture_3d_view()
-        self.figure.clear()
-        self._marker_cfg = None
+        plot = self.cmb_plot.currentText()
         if self.data is None:
             self._set_dbi_controls_visible(False)
+            if self.plot_stack is not None:
+                self.plot_stack.setCurrentWidget(self.canvas_page)
+            if self.vtk_title is not None:
+                self.vtk_title.setVisible(False)
+            self.figure.clear()
             self.figure.text(0.5, 0.5, "No data loaded", ha="center", va="center")
             self.canvas.draw_idle()
             return
 
-        plot = self.cmb_plot.currentText()
+        # 3D: VTK gives true Gouraud shading and lighting.  Matplotlib 3D
+        # remains the fallback when no OpenGL context is available.
+        if plot == "3D Pattern" and self._ensure_vtk():
+            self.figure.clear()
+            if self.plot_stack is not None:
+                self.plot_stack.setCurrentWidget(self.vtk_page)
+            self._polar_active = False
+            self._set_analysis_mode(False)
+            self._set_dbi_controls_visible(True)
+            self._set_ar_controls_visible(False)
+            if self._toolbar_save_action is not None:
+                self._toolbar_save_action.setEnabled(False)
+            self._plot_3d_vtk()
+            return
+
+        # Leaving 3D tears down the native VTK window; the pop-out panel can
+        # then be reparented safely and a later 3D view recreates it.
+        if self._vtk_available:
+            self._destroy_vtk()
+        if self.plot_stack is not None:
+            self.plot_stack.setCurrentWidget(self.canvas_page)
+        if self.vtk_title is not None:
+            self.vtk_title.setVisible(False)
+        if self._toolbar_save_action is not None:
+            self._toolbar_save_action.setEnabled(True)
+        self.figure.clear()
+        self._marker_cfg = None
         # The 3D plot positions its axes/colorbar explicitly; a tight-layout
         # engine would try to re-layout them (and warns for add_axes).
         try:
@@ -2422,6 +2582,509 @@ class AntennaPatternViewer(QWidget):
         cb.ax.tick_params(labelsize=7, length=2, pad=2, colors="#30343a")
         cb.outline.set_linewidth(0.4)
         cb.outline.set_edgecolor("#b8bcc2")
+
+    # ----- VTK 3D pattern ------------------------------------------------
+    def _ensure_vtk(self) -> bool:
+        """Create the VTK render window once; False on headless/offscreen."""
+        if self._vtk_available:
+            return True
+        if self._vtk_failed:
+            return False
+        # VTK crashes when it cannot get a pixel format (offscreen CI).
+        if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
+            self._vtk_failed = True
+            return False
+        try:
+            from PySide6.QtGui import QOpenGLContext
+
+            probe = QOpenGLContext()
+            if not probe.create():
+                self._vtk_failed = True
+                return False
+        except Exception:  # noqa: BLE001 - old Qt / platform without GL
+            pass
+        if self.vtk_host is None:
+            return False
+        try:
+            from app.ui.vtk_viewer import _vtk
+
+            vtk = _vtk()
+            self._vtk = vtk
+            from vtkmodules.qt.QVTKRenderWindowInteractor import (
+                QVTKRenderWindowInteractor,
+            )
+
+            self.vtk_iren = QVTKRenderWindowInteractor(self.vtk_host)
+            self.vtk_host.layout().addWidget(self.vtk_iren, 1)
+            self.vtk_renderer = vtk.vtkRenderer()
+            self.vtk_renderer.SetBackground(0.97, 0.98, 1.0)
+            self.vtk_renderer.SetBackground2(0.86, 0.90, 0.96)
+            self.vtk_renderer.GradientBackgroundOn()
+            try:
+                self.vtk_renderer.SetUseFXAA(True)
+            except Exception:  # noqa: BLE001 - older VTK
+                pass
+            self.vtk_renderer.AutomaticLightCreationOff()
+            self.vtk_renderer.SetLightFollowCamera(True)
+            for pos, intensity, color in (
+                ((2.0, 1.5, 2.5), 1.0, (1.0, 1.0, 1.0)),
+                ((-2.5, -1.0, 1.0), 0.45, (0.82, 0.88, 1.0)),
+                ((0.0, -2.5, -1.5), 0.35, (1.0, 0.92, 0.82)),
+            ):
+                light = vtk.vtkLight()
+                light.SetPosition(*pos)
+                light.SetFocalPoint(0.0, 0.0, 0.0)
+                light.SetIntensity(intensity)
+                light.SetColor(*color)
+                self.vtk_renderer.AddLight(light)
+            window = self.vtk_iren.GetRenderWindow()
+            window.SetMultiSamples(8)
+            window.AddRenderer(self.vtk_renderer)
+            self.vtk_iren.Initialize()
+            self.vtk_iren.AddObserver(
+                "EndInteractionEvent", self._on_vtk_interaction
+            )
+            self._vtk_available = True
+            QTimer.singleShot(0, self._vtk_fit_window)
+            return True
+        except Exception as exc:  # noqa: BLE001 - no OpenGL/driver
+            self._vtk_failed = True
+            print(f"VTK antenna 3D view unavailable: {exc}")
+            return False
+
+    def _on_vtk_interaction(self, *_args) -> None:
+        self._capture_3d_view()
+
+    def _vtk_render(self) -> None:
+        if not self._vtk_available or self.vtk_iren is None:
+            return
+        try:
+            self.vtk_iren.GetRenderWindow().Render()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _destroy_vtk(self) -> None:
+        """Tear the VTK window down before the plot panel is reparented."""
+        try:
+            if self.vtk_orientation is not None:
+                self.vtk_orientation.SetEnabled(0)
+        except Exception:  # noqa: BLE001
+            pass
+        self.vtk_orientation = None
+        old = self.vtk_iren
+        self.vtk_iren = None
+        self.vtk_renderer = None
+        self.vtk_scalar_bar = None
+        self.vtk_graticule_actor = None
+        self.vtk_wire_actor = None
+        self.vtk_pattern_actor = None
+        self.vtk_peak_actor = None
+        self._vtk_label_actor = None
+        self._vtk_available = False
+        self._vtk_failed = False
+        if old is not None:
+            try:
+                old.GetRenderWindow().Finalize()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                old.setParent(None)
+                old.deleteLater()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _vtk_fit_window(self) -> None:
+        """Resize the VTK render window after a page/pop-out move."""
+        if not self._vtk_available or self.vtk_iren is None:
+            return
+        try:
+            if not self.vtk_iren.isVisible():
+                return
+            width = int(self.vtk_iren.width())
+            height = int(self.vtk_iren.height())
+            if width < 2 or height < 2:
+                host = self.vtk_host
+                if host is None:
+                    return
+                width, height = int(host.width()), int(host.height())
+            if width < 2 or height < 2:
+                return
+            self.vtk_iren.GetRenderWindow().SetSize(width, height)
+            self.vtk_iren.GetRenderWindow().Render()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _vtk_pattern_arrays(self, arr2d, th, ph):
+        """Interpolate a theta/phi pattern onto a fine VTK sphere.
+
+        Returns ``(unit_points, values_dB, theta_deg, phi_deg, sphere_poly)``
+        or ``None``.  This part is render-window independent so it can be
+        tested headless.
+        """
+        vtk = self._vtk
+        if vtk is None:
+            try:
+                from app.ui.vtk_viewer import _vtk
+
+                vtk = _vtk()
+                self._vtk = vtk
+            except Exception:  # noqa: BLE001
+                return None
+        arr = np.asarray(arr2d, dtype=float)
+        th = np.asarray(th, dtype=float).reshape(-1)
+        ph = np.asarray(ph, dtype=float).reshape(-1)
+        if arr.ndim != 2 or arr.shape[0] != th.size or arr.shape[1] != ph.size:
+            return None
+        thu, it = np.unique(th, return_index=True)
+        phu, ip = np.unique(ph, return_index=True)
+        arr = arr[np.ix_(it, ip)]
+        if arr.size == 0 or thu.size < 2 or phu.size < 2:
+            return None
+        fill = float(np.nanmin(arr)) if np.any(np.isfinite(arr)) else 0.0
+        arr = np.nan_to_num(arr, nan=fill, posinf=fill, neginf=fill)
+        # Close the phi seam when the file ends below 360 deg.
+        if phu.size > 1 and phu[-1] < 359.999:
+            phu = np.append(phu, phu[0] + 360.0)
+            arr = np.concatenate([arr, arr[:, :1]], axis=1)
+        try:
+            from scipy.interpolate import RegularGridInterpolator
+
+            method = "cubic" if (thu.size >= 4 and phu.size >= 4) else "linear"
+            interp = RegularGridInterpolator(
+                (thu, phu),
+                arr,
+                method=method,
+                bounds_error=False,
+                fill_value=None,
+            )
+        except Exception:  # noqa: BLE001
+            return None
+
+        preset = self.QUALITY_PRESETS[self._quality]
+        n_theta = max(16, int(preset["vtk_theta"]))
+        n_phi = max(24, int(preset["vtk_phi"]))
+        sphere = vtk.vtkSphereSource()
+        sphere.SetRadius(1.0)
+        # VTK: ThetaResolution = around the axis, PhiResolution = pole to pole
+        sphere.SetThetaResolution(n_phi)
+        sphere.SetPhiResolution(n_theta)
+        sphere.Update()
+        poly = sphere.GetOutput()
+        from vtkmodules.util.numpy_support import vtk_to_numpy
+
+        coords = vtk_to_numpy(poly.GetPoints().GetData()).astype(float).copy()
+        norm = np.linalg.norm(coords, axis=1)
+        norm[norm == 0.0] = 1.0
+        theta = np.degrees(np.arccos(np.clip(coords[:, 2] / norm, -1.0, 1.0)))
+        phi = np.degrees(np.arctan2(coords[:, 1], coords[:, 0])) % 360.0
+        pts = np.column_stack([theta, phi])
+        try:
+            vals = np.asarray(interp(pts), dtype=float)
+        except Exception:  # noqa: BLE001 - cubic failure on odd data
+            interp = RegularGridInterpolator(
+                (thu, phu),
+                arr,
+                method="linear",
+                bounds_error=False,
+                fill_value=None,
+            )
+            vals = np.asarray(interp(pts), dtype=float)
+        finite = np.isfinite(vals)
+        if not finite.any():
+            return None
+        lo = float(np.nanmin(arr))
+        hi = float(np.nanmax(arr))
+        vals = np.clip(np.nan_to_num(vals, nan=lo, posinf=hi, neginf=lo), lo, hi)
+        # Keep the pole rings constant; cubic interpolation can ring there.
+        for mask in (theta < 0.5, theta > 179.5):
+            if np.any(mask):
+                vals[mask] = float(np.mean(vals[mask]))
+        return coords, vals, theta, phi, poly
+
+    def _vtk_lut(self, dmin: float, dmax: float):
+        vtk = self._vtk
+        if vtk is None:
+            return None
+        from matplotlib import colormaps
+
+        try:
+            cmap = colormaps[self.cmb_cmap.currentText()]
+        except KeyError:
+            cmap = colormaps["viridis"]
+        lut = vtk.vtkLookupTable()
+        lut.SetNumberOfTableValues(256)
+        lut.SetRange(float(dmin), float(dmax))
+        for index in range(256):
+            r, g, b, _a = cmap(index / 255.0)
+            lut.SetTableValue(index, float(r), float(g), float(b), 1.0)
+        lut.Build()
+        return lut
+
+    def _vtk_graticule(self, step: float):
+        """Latitude/longitude wire sphere as a VTK actor."""
+        vtk = self._vtk
+        if vtk is None:
+            return None
+        step = max(5.0, float(step))
+        points = vtk.vtkPoints()
+        cells = vtk.vtkCellArray()
+        radius = 1.02
+        n_round = 120
+        for theta in np.arange(step, 180.0, step):
+            start = points.GetNumberOfPoints()
+            tr = math.radians(float(theta))
+            for phi in np.linspace(0.0, 360.0, n_round, endpoint=False):
+                pr = math.radians(float(phi))
+                points.InsertNextPoint(
+                    radius * math.sin(tr) * math.cos(pr),
+                    radius * math.sin(tr) * math.sin(pr),
+                    radius * math.cos(tr),
+                )
+            for i in range(n_round):
+                line = vtk.vtkLine()
+                line.GetPointIds().SetId(0, start + i)
+                line.GetPointIds().SetId(1, start + (i + 1) % n_round)
+                cells.InsertNextCell(line)
+        n_arc = 90
+        for phi in np.arange(0.0, 360.0, step):
+            start = points.GetNumberOfPoints()
+            pr = math.radians(float(phi))
+            for theta in np.linspace(0.0, 180.0, n_arc + 1):
+                tr = math.radians(float(theta))
+                points.InsertNextPoint(
+                    radius * math.sin(tr) * math.cos(pr),
+                    radius * math.sin(tr) * math.sin(pr),
+                    radius * math.cos(tr),
+                )
+            for i in range(n_arc):
+                line = vtk.vtkLine()
+                line.GetPointIds().SetId(0, start + i)
+                line.GetPointIds().SetId(1, start + i + 1)
+                cells.InsertNextCell(line)
+        poly = vtk.vtkPolyData()
+        poly.SetPoints(points)
+        poly.SetLines(cells)
+        mapper = vtk.vtkPolyDataMapper()
+        mapper.SetInputData(poly)
+        actor = vtk.vtkActor()
+        actor.SetMapper(mapper)
+        prop = actor.GetProperty()
+        prop.SetColor(0.42, 0.46, 0.52)
+        prop.SetOpacity(float(self._grid_alpha))
+        prop.SetLineWidth(float(self._grid_width))
+        return actor
+
+    def _apply_vtk_camera(self) -> None:
+        if self.vtk_renderer is None:
+            return
+        camera = self.vtk_renderer.GetActiveCamera()
+        elev, azim = self._view3d
+        e = math.radians(float(elev))
+        a = math.radians(float(azim))
+        distance = 3.25
+        camera.SetPosition(
+            distance * math.cos(e) * math.cos(a),
+            distance * math.cos(e) * math.sin(a),
+            distance * math.sin(e),
+        )
+        camera.SetFocalPoint(0.0, 0.0, 0.0)
+        camera.SetViewUp(0.0, 1.0, 0.0) if abs(elev) > 85.0 else camera.SetViewUp(
+            0.0, 0.0, 1.0
+        )
+        camera.ParallelProjectionOn()
+        camera.SetParallelScale(1.14)
+        self.vtk_renderer.ResetCameraClippingRange()
+
+    def _update_vtk_graticule(self) -> None:
+        if not self._vtk_available or self.vtk_renderer is None:
+            return
+        if self.vtk_graticule_actor is not None:
+            self.vtk_renderer.RemoveActor(self.vtk_graticule_actor)
+            self.vtk_graticule_actor = None
+        if self._show_graticule:
+            preset = self.QUALITY_PRESETS[self._quality]
+            step = (
+                self._grid_step if self._grid_step > 0 else float(preset["graticule"])
+            )
+            self.vtk_graticule_actor = self._vtk_graticule(step)
+            if self.vtk_graticule_actor is not None:
+                self.vtk_renderer.AddActor(self.vtk_graticule_actor)
+        self._vtk_render()
+
+    def _plot_3d_vtk(self) -> None:
+        """Render the 3D pattern with VTK (smooth shading, real lights)."""
+        if not self._ensure_vtk():
+            self._plot_3d()
+            return
+        vtk = self._vtk
+        field = self._selected_3d_field()
+        got = self._pattern_2d(field)
+        if got is None:
+            self.vtk_title.setText(f"{field} not available")
+            self._vtk_render()
+            return
+        if not np.any(np.isfinite(np.asarray(got[0], dtype=float))):
+            self.vtk_title.setText(
+                f"{'Gain' if field == 'gain_dBi' else 'Directivity'} has no "
+                "finite values at this frequency."
+            )
+            self._vtk_render()
+            return
+        arrays = self._vtk_pattern_arrays(*got)
+        if arrays is None:
+            self._plot_3d()
+            return
+        coords, values, _theta, _phi, sphere_poly = arrays
+        data_min = float(np.nanmin(np.asarray(got[0], dtype=float)))
+        data_max = float(np.nanmax(np.asarray(got[0], dtype=float)))
+        dmin, dmax = self._dbi_window()
+        if dmax <= dmin:
+            dmin, dmax = data_min, data_max
+            if dmax - dmin < 0.1:
+                dmin, dmax = dmin - 0.5, dmax + 0.5
+        span = max(dmax - dmin, 1e-9)
+        mode = str(self.cmb_radius.currentData() or "db")
+        if mode == "linear":
+            radius = np.clip(10.0 ** ((values - data_max) / 10.0), 0.0, 1.0)
+        elif mode == "power":
+            radius = np.clip(10.0 ** ((values - data_max) / 20.0), 0.0, 1.0)
+        else:
+            radius = np.clip((values - dmin) / span, 0.0, 1.0)
+        scaled = coords * radius[:, None]
+
+        renderer = self.vtk_renderer
+        if self.vtk_orientation is not None:
+            try:
+                self.vtk_orientation.SetEnabled(0)
+            except Exception:  # noqa: BLE001
+                pass
+            self.vtk_orientation = None
+        renderer.RemoveAllViewProps()
+        self.vtk_graticule_actor = None
+        self.vtk_wire_actor = None
+        self.vtk_pattern_actor = None
+        self.vtk_peak_actor = None
+        self._vtk_label_actor = None
+
+        from vtkmodules.util.numpy_support import numpy_to_vtk
+
+        points = vtk.vtkPoints()
+        points.SetData(numpy_to_vtk(scaled, deep=True))
+        poly = vtk.vtkPolyData()
+        poly.SetPoints(points)
+        poly.SetPolys(sphere_poly.GetPolys())
+        scalars = numpy_to_vtk(values, deep=True)
+        scalars.SetName("gain")
+        poly.GetPointData().SetScalars(scalars)
+        normals = vtk.vtkPolyDataNormals()
+        normals.SetInputData(poly)
+        normals.ComputePointNormalsOn()
+        normals.SplittingOff()
+        normals.Update()
+        lut = self._vtk_lut(dmin, dmax)
+        mapper = vtk.vtkPolyDataMapper()
+        mapper.SetInputConnection(normals.GetOutputPort())
+        mapper.SetLookupTable(lut)
+        mapper.SetScalarRange(float(dmin), float(dmax))
+        mapper.SetScalarModeToUsePointData()
+        mapper.SetColorModeToMapScalars()
+        mapper.InterpolateScalarsBeforeMappingOn()
+        actor = vtk.vtkActor()
+        actor.SetMapper(mapper)
+        prop = actor.GetProperty()
+        prop.SetInterpolationToGouraud()
+        prop.SetAmbient(0.20)
+        prop.SetDiffuse(0.80)
+        prop.SetSpecular(0.28)
+        prop.SetSpecularPower(26.0)
+        prop.SetLighting(True)
+        renderer.AddActor(actor)
+        self.vtk_pattern_actor = actor
+
+        wire_mapper = vtk.vtkPolyDataMapper()
+        wire_mapper.SetInputConnection(normals.GetOutputPort())
+        wire_mapper.ScalarVisibilityOff()
+        wire_actor = vtk.vtkActor()
+        wire_actor.SetMapper(wire_mapper)
+        wprop = wire_actor.GetProperty()
+        wprop.SetRepresentationToWireframe()
+        wprop.SetColor(0.08, 0.09, 0.11)
+        wprop.SetLineWidth(0.45)
+        wprop.SetOpacity(0.25)
+        wire_actor.SetVisibility(self._show_wireframe)
+        renderer.AddActor(wire_actor)
+        self.vtk_wire_actor = wire_actor
+
+        if self._show_graticule:
+            preset = self.QUALITY_PRESETS[self._quality]
+            step = (
+                self._grid_step if self._grid_step > 0 else float(preset["graticule"])
+            )
+            graticule = self._vtk_graticule(step)
+            if graticule is not None:
+                renderer.AddActor(graticule)
+                self.vtk_graticule_actor = graticule
+
+        peak_index = int(np.nanargmax(values))
+        peak_point = scaled[peak_index]
+        peak_value = float(values[peak_index])
+        peak = vtk.vtkSphereSource()
+        peak.SetRadius(0.025)
+        peak.SetCenter(*[float(v) for v in peak_point])
+        peak.SetThetaResolution(16)
+        peak.SetPhiResolution(16)
+        peak.Update()
+        peak_mapper = vtk.vtkPolyDataMapper()
+        peak_mapper.SetInputConnection(peak.GetOutputPort())
+        peak_actor = vtk.vtkActor()
+        peak_actor.SetMapper(peak_mapper)
+        peak_actor.GetProperty().SetColor(0.85, 0.05, 0.15)
+        peak_actor.GetProperty().SetSpecular(0.4)
+        renderer.AddActor(peak_actor)
+        self.vtk_peak_actor = peak_actor
+
+        bar = vtk.vtkScalarBarActor()
+        bar.SetLookupTable(lut)
+        bar.SetTitle("Gain [dBi]" if field != "D_dBi" else "Dmax [dBi]")
+        bar.SetNumberOfLabels(5)
+        bar.SetMaximumWidthInPixels(132)
+        bar.SetMaximumHeightInPixels(520)
+        bar.SetTextPad(4)
+        bar.SetBarRatio(0.28)
+        bar.GetTitleTextProperty().SetColor(0.12, 0.13, 0.16)
+        bar.GetLabelTextProperty().SetColor(0.12, 0.13, 0.16)
+        bar.GetTitleTextProperty().SetFontSize(12)
+        bar.GetLabelTextProperty().SetFontSize(10)
+        bar.SetPosition(0.86, 0.10)
+        bar.SetPosition2(0.12, 0.72)
+        renderer.AddActor2D(bar)
+        self.vtk_scalar_bar = bar
+
+        axes = vtk.vtkAxesActor()
+        axes.SetXAxisLabelText("x")
+        axes.SetYAxisLabelText("y")
+        axes.SetZAxisLabelText("z")
+        axes.SetShaftTypeToLine()
+        axes.SetNormalizedShaftLength(0.8, 0.8, 0.8)
+        widget = vtk.vtkOrientationMarkerWidget()
+        widget.SetOrientationMarker(axes)
+        widget.SetInteractor(self.vtk_iren)
+        widget.SetViewport(0.0, 0.0, 0.18, 0.22)
+        widget.SetEnabled(1)
+        widget.InteractiveOff()
+        self.vtk_orientation = widget
+
+        field_name = "Dmax" if field == "D_dBi" else "Gain"
+        freq_txt = str(self.cmb_freq.currentText()).strip()
+        title = f"{field_name} · {freq_txt} · max {data_max:.1f} dBi"
+        if mode != "db":
+            title += f" · r={self.cmb_radius.currentText()}"
+        self.vtk_title.setText(title)
+        self.vtk_title.setVisible(True)
+        renderer.ResetCamera()
+        self._apply_vtk_camera()
+        self._vtk_render()
+        QTimer.singleShot(0, self._vtk_fit_window)
 
     def _add_orientation_triad(self, ax) -> None:
         """Small x/y/z compass that follows the 3D camera orientation."""

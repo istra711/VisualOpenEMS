@@ -1216,7 +1216,7 @@ bzw. nachdem der Solver gelaufen ist:
 
 ![3D-Muster](images/antenna_3d_pattern.png)
 
-**3D-Muster.** Die drei Raumrichtungen sind mit x/y/z beschriftet. Der Radius ist auf das dBi-Fenster normiert (Regler „dBi min" in der Toolbar), die absoluten Werte liefert die Farbskala rechts.
+**3D-Muster.** VTK-Renderer mit feiner Kugel, Gouraud-Schattierung, echter Key-/Fill-/Rim-Beleuchtung, MSAA/FXAA, Skalarleiste und Orientierungsmarker; ohne OpenGL wird auf die Matplotlib-3D-Ansicht zurückgefallen. Das 3D-Muster bleibt im Tab, 2D-Plots lassen sich weiterhin herauslösen. Die drei Raumrichtungen sind mit x/y/z beschriftet. Der Radius ist auf das dBi-Fenster normiert (Regler „dBi min" in der Toolbar), die absoluten Werte liefert die Farbskala rechts.
 
 ![Polarization-Dialog](images/polarization_dialog.png)
 

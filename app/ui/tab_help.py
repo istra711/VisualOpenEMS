@@ -1188,12 +1188,15 @@ After a successful Run (with NF2FF enabled)
   • Plane cuts show the full 360° plane (phi0 half + phi0+180 mirror half);
     dB radial tick labels are placed at 90°.
   • Freq combo — select the evaluation frequency when several were computed.
-  • 3D checkbox — show the 3D pattern (downsampled for large grids); the
-    dedicated "3D Pattern" plot type always shows it (also in the pop-out
-    window). "3D field" selects Gain or Dmax. Absolute dBi scaling: the
-    "dBi min" slider sets the lower bound (max = pattern max); the window
-    maps to both the surface radius (0 at min, 1 at max) and the color scale
-    (colorbar in dBi, extend arrow when data lies below the window). Raise
+  • 3D pattern - rendered with VTK: fine sphere, smooth (Gouraud) shading,
+    true key/fill/rim lights, MSAA/FXAA, scalar bar and orientation marker.
+    Without OpenGL it falls back to the Matplotlib 3D view. The "3D Pattern"
+    plot type stays in the tab when the graph is popped out; 2D plots can
+    still be popped out. "3D field" selects Gain or Dmax. Absolute dBi
+    scaling: the "dBi min" slider sets the lower bound (max = pattern max);
+    the window maps to both the surface radius (0 at min, 1 at max) and the
+    color scale (colorbar in dBi, extend arrow when data lies below the
+    window). Raise
     the slider to zoom the color gradient into a dBi range of interest.
     "cmap" (top button row, next to the 3D checkbox) selects the colormap of
     the surface and colorbar (viridis, plasma, inferno, turbo, jet, coolwarm,

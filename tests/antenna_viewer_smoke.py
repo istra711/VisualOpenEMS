@@ -281,6 +281,26 @@ def main() -> int:
     # 3D controls: dBi-min slider + field combo; visible in 3D, hidden on cuts
     viewer.cmb_plot.setCurrentText("3D Pattern")
     viewer._redraw()
+    # VTK data path (render-window independent; also runs on offscreen).
+    got3d = viewer._pattern_2d("D_dBi") or viewer._pattern_2d("gain_dBi")
+    if got3d is not None:
+        arrays = viewer._vtk_pattern_arrays(*got3d)
+        if arrays is None:
+            print("FAIL: VTK pattern data is empty")
+            return 9
+        coords, vals, theta, phi, poly = arrays
+        radius = np.linalg.norm(coords, axis=1)
+        if (
+            coords.shape[0] != poly.GetNumberOfPoints()
+            or coords.shape[1] != 3
+            or not np.all(np.isfinite(vals))
+            or float(radius.max()) > 1.0001
+            or float(vals.max()) < -100
+            or float(vals.min()) > 100
+        ):
+            print("FAIL: VTK pattern data invalid", coords.shape, vals.min(), vals.max())
+            return 9
+        print("[3D] VTK data OK:", coords.shape[0], "points", round(float(vals.min()), 2), "..", round(float(vals.max()), 2), "dBi")
     if viewer.slider_dbi_min.isHidden() or viewer.cmb_3d_field.isHidden():
         print("FAIL: 3D controls hidden in 3D plot")
         return 9
