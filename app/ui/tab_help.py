@@ -1191,8 +1191,7 @@ After a successful Run (with NF2FF enabled)
   • 3D pattern - rendered with VTK: fine sphere, smooth (Gouraud) shading,
     true key/fill/rim lights, MSAA/FXAA, scalar bar and orientation marker.
     Without OpenGL it falls back to the Matplotlib 3D view. The "3D Pattern"
-    plot type stays in the tab when the graph is popped out; 2D plots can
-    still be popped out. "3D field" selects Gain or Dmax. Absolute dBi
+    opens an independent VTK window; 2D plots use the standard pop-out. "3D field" selects Gain or Dmax. Absolute dBi
     scaling: the "dBi min" slider sets the lower bound (max = pattern max);
     the window maps to both the surface radius (0 at min, 1 at max) and the
     color scale (colorbar in dBi, extend arrow when data lies below the
@@ -1220,8 +1219,10 @@ After a successful Run (with NF2FF enabled)
   • VRV (F/B) — front-to-back ratio of the current polar cut:
     Gmax − gain at Gmax+180°, in dB and as linear ratio.
     Orange diamond marks the back lobe. Pattern-only, no S-parameters.
-  • Pop out graph — separate window for a large plot; its top row mirrors the
-    tab (Plot, Freq, cmap), so plot type and frequency stay selectable there.
+  • Pop out graph - separate window for a large plot. 2D: its top row mirrors
+    the tab (Plot, Freq, cmap). 3D: a second VTK window fixed to the 3D
+    pattern, mirroring Freq, cmap, field, dBi window, grid/wireframe and
+    camera/zoom in both directions.
   • Analysis menu (right-click any plot) — r min / r max / r step / label
     offset / Opening angle (HPBW) / VRV apply to the polar cuts; Clear markers
     and Pop out graph work on every plot. On the 3D and vs-frequency plots the

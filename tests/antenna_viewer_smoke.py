@@ -465,6 +465,33 @@ def main() -> int:
         return 29
     print("[3D] right-click grid strength/width/density + toggle sync OK")
 
+    # independent 3D pop-out (works as a Matplotlib fallback offscreen)
+    viewer._open_3d_popout()
+    app.processEvents()
+    win3 = viewer._vtk3d_win
+    if win3 is None or not win3.isVisible():
+        print("FAIL: 3D pop-out did not open")
+        return 32
+    if win3.viewer.left_scroll.isVisible() or win3.viewer.cmb_plot.isEnabled():
+        print("FAIL: 3D pop-out layout/plot lock wrong")
+        return 32
+    viewer.cmb_cmap.setCurrentText("turbo")
+    app.processEvents()
+    if win3.viewer.cmb_cmap.currentText() != "turbo":
+        print("FAIL: cmap not mirrored into the 3D pop-out")
+        return 32
+    win3.viewer.cmb_cmap.setCurrentText("viridis")
+    app.processEvents()
+    if viewer.cmb_cmap.currentText() != "viridis":
+        print("FAIL: 3D pop-out cmap not mirrored back")
+        return 32
+    win3.close()
+    app.processEvents()
+    if viewer._vtk3d_win is not None:
+        print("FAIL: 3D pop-out close did not clear the viewer")
+        return 32
+    print("[3D] independent pop-out + sync OK")
+
     viewer.cmb_plot.setCurrentText("E-Plane (phi=90)")
     viewer._redraw()
     if (

@@ -11,6 +11,20 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.22.0] - 2026-12-11
+
+### Added
+
+- **Independent 3D antenna pop-out.** The 3D pattern can be opened in its own
+  VTK window while the tab stays live. It uses a second renderer (no QVTK
+  reparenting) and mirrors frequency, 3D field, colormap, radius mapping,
+  dBi window, graticule/wireframe and camera/zoom in both directions. Closing
+  the window restores the normal pop-out button; loading another result closes
+  the 3D window.
+- The 3D pop-out uses FXAA without MSAA, which keeps multiple VTK windows
+  stable on Windows; the antenna smoke now covers the independent window and
+  its state mirroring.
+
 ## [0.21.6] - 2026-12-10
 
 ### Changed

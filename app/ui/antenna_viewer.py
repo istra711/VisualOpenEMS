@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -306,6 +306,432 @@ class AntennaGraphWindow(QMainWindow):
         super().closeEvent(event)
 
 
+class Antenna3DWindow(QMainWindow):
+    """Independent VTK 3D pattern window.
+
+    The tab's QVTK child is never reparented: this window hosts a second
+    AntennaPatternViewer with its own render window, like the Field Viewer
+    pop-out.  The two viewers share the NF2FF data and mirror the important
+    display state.
+    """
+
+    def __init__(self, source: "AntennaPatternViewer") -> None:
+        super().__init__(None)
+        self.source: AntennaPatternViewer | None = source
+        self.project_name = source.project_name
+        self._closed = False
+        self._syncing = False
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        self.resize(1040, 800)
+        self.setWindowTitle(f"Antenna 3D - {self.project_name}")
+        self.viewer = AntennaPatternViewer(
+            work_dir=source.work_dir, parent=None, quality=source.quality()
+        )
+        self.viewer.set_popout_mode()
+        self.setCentralWidget(self.viewer)
+        self.viewer.set_project_name(self.project_name)
+        self._load_source_data()
+        self._copy_source_state()
+        self._connect_sync()
+        self.viewer.cmb_plot.setEnabled(False)
+        self.viewer.cmb_plot.setToolTip("The 3D pop-out always shows the 3D pattern.")
+        self.viewer._redraw()
+
+    def set_project_name(self, name: str) -> None:
+        self.project_name = str(name or "").strip() or "Untitled"
+        self.setWindowTitle(f"Antenna 3D - {self.project_name}")
+        if self.viewer is not None:
+            self.viewer.set_project_name(self.project_name)
+
+    def _load_source_data(self) -> None:
+        source = self.source
+        if source is None:
+            return
+        if source.data_path is not None:
+            self.viewer.load_path(source.data_path)
+        elif source.data is not None:
+            self.viewer.data = source.data
+            self.viewer.data_path = None
+            self.viewer._update_details()
+
+    def _copy_source_state(self) -> None:
+        source = self.source
+        dst = self.viewer
+        if source is None:
+            return
+        widgets = (
+            dst.cmb_plot,
+            dst.cmb_freq,
+            dst.cmb_3d_field,
+            dst.cmb_cmap,
+            dst.cmb_radius,
+            dst.slider_dbi_min,
+            dst.act_graticule,
+            dst.act_wireframe,
+            dst.chk_grid3d,
+            dst.cmb_grid_step,
+            dst.spn_grid_alpha,
+            dst.spn_grid_width,
+        )
+        for widget in widgets:
+            widget.blockSignals(True)
+        try:
+            index = source.cmb_freq.currentIndex()
+            if 0 <= index < dst.cmb_freq.count():
+                dst.cmb_freq.setCurrentIndex(index)
+            dst.cmb_3d_field.setCurrentText(source.cmb_3d_field.currentText())
+            dst._init_dbi_sliders()
+            dst.slider_dbi_min.setValue(source.slider_dbi_min.value())
+            dst._update_dbi_labels()
+            dst.cmb_cmap.setCurrentText(source.cmb_cmap.currentText())
+            dst.cmb_radius.setCurrentIndex(source.cmb_radius.currentIndex())
+            dst.cmb_plot.setCurrentText("3D Pattern")
+            dst._quality = source.quality()
+            dst._view3d = tuple(source._view3d)
+            dst._vtk_parallel_scale = float(source._vtk_parallel_scale)
+            dst._show_graticule = bool(source._show_graticule)
+            dst._show_wireframe = bool(source._show_wireframe)
+            dst._grid_alpha = float(source._grid_alpha)
+            dst._grid_width = float(source._grid_width)
+            dst._grid_step = float(source._grid_step)
+            dst.act_graticule.setChecked(dst._show_graticule)
+            dst.act_wireframe.setChecked(dst._show_wireframe)
+            dst.chk_grid3d.setChecked(dst._show_graticule)
+            dst.spn_grid_alpha.setValue(dst._grid_alpha)
+            dst.spn_grid_width.setValue(dst._grid_width)
+            if 0 <= source.cmb_grid_step.currentIndex() < dst.cmb_grid_step.count():
+                dst.cmb_grid_step.setCurrentIndex(source.cmb_grid_step.currentIndex())
+        finally:
+            for widget in widgets:
+                widget.blockSignals(False)
+
+    def _connect_sync(self) -> None:
+        source = self.source
+        dst = self.viewer
+        if source is None:
+            return
+        source.cmb_freq.currentIndexChanged.connect(self._pull_freq)
+        dst.cmb_freq.currentIndexChanged.connect(self._push_freq)
+        source.cmb_3d_field.currentTextChanged.connect(self._pull_field)
+        dst.cmb_3d_field.currentTextChanged.connect(self._push_field)
+        source.cmb_cmap.currentTextChanged.connect(self._pull_cmap)
+        dst.cmb_cmap.currentTextChanged.connect(self._push_cmap)
+        source.cmb_radius.currentIndexChanged.connect(self._pull_radius)
+        dst.cmb_radius.currentIndexChanged.connect(self._push_radius)
+        source.slider_dbi_min.valueChanged.connect(self._pull_dbi)
+        dst.slider_dbi_min.valueChanged.connect(self._push_dbi)
+        source.act_graticule.toggled.connect(self._pull_graticule)
+        dst.act_graticule.toggled.connect(self._push_graticule)
+        source.act_wireframe.toggled.connect(self._pull_wireframe)
+        dst.act_wireframe.toggled.connect(self._push_wireframe)
+        source.spn_grid_alpha.valueChanged.connect(self._pull_grid_style)
+        dst.spn_grid_alpha.valueChanged.connect(self._push_grid_style)
+        source.spn_grid_width.valueChanged.connect(self._pull_grid_style)
+        dst.spn_grid_width.valueChanged.connect(self._push_grid_style)
+        source.cmb_grid_step.currentIndexChanged.connect(self._pull_grid_style)
+        dst.cmb_grid_step.currentIndexChanged.connect(self._push_grid_style)
+        source.on_view_changed = self._pull_view
+        dst.on_view_changed = self._push_view
+
+    def _begin_sync(self) -> bool:
+        if self._closed or self._syncing:
+            return False
+        self._syncing = True
+        return True
+
+    def _end_sync(self) -> None:
+        self._syncing = False
+
+    def _pull_freq(self, index: int) -> None:
+        if not self._begin_sync():
+            return
+        try:
+            dst = self.viewer
+            if 0 <= index < dst.cmb_freq.count():
+                dst.cmb_freq.blockSignals(True)
+                dst.cmb_freq.setCurrentIndex(index)
+                dst.cmb_freq.blockSignals(False)
+                dst._update_details()
+                dst._redraw()
+        finally:
+            self._end_sync()
+
+    def _push_freq(self, index: int) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            if 0 <= index < src.cmb_freq.count():
+                src.cmb_freq.blockSignals(True)
+                src.cmb_freq.setCurrentIndex(index)
+                src.cmb_freq.blockSignals(False)
+                src._update_details()
+                src._redraw()
+        finally:
+            self._end_sync()
+
+    def _pull_field(self, text: str) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            dst = self.viewer
+            dst.cmb_3d_field.blockSignals(True)
+            dst.cmb_3d_field.setCurrentText(text)
+            dst.cmb_3d_field.blockSignals(False)
+            dst._init_dbi_sliders()
+            dst.slider_dbi_min.blockSignals(True)
+            dst.slider_dbi_min.setValue(src.slider_dbi_min.value())
+            dst.slider_dbi_min.blockSignals(False)
+            dst._update_dbi_labels()
+            dst._redraw()
+        finally:
+            self._end_sync()
+
+    def _push_field(self, text: str) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            dst = self.viewer
+            src.cmb_3d_field.blockSignals(True)
+            src.cmb_3d_field.setCurrentText(text)
+            src.cmb_3d_field.blockSignals(False)
+            src._init_dbi_sliders()
+            src.slider_dbi_min.blockSignals(True)
+            src.slider_dbi_min.setValue(dst.slider_dbi_min.value())
+            src.slider_dbi_min.blockSignals(False)
+            src._update_dbi_labels()
+            src._redraw()
+        finally:
+            self._end_sync()
+
+    def _pull_cmap(self, text: str) -> None:
+        if not self._begin_sync():
+            return
+        try:
+            self.viewer.cmb_cmap.blockSignals(True)
+            self.viewer.cmb_cmap.setCurrentText(text)
+            self.viewer.cmb_cmap.blockSignals(False)
+            self.viewer._redraw()
+        finally:
+            self._end_sync()
+
+    def _push_cmap(self, text: str) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            self.source.cmb_cmap.blockSignals(True)
+            self.source.cmb_cmap.setCurrentText(text)
+            self.source.cmb_cmap.blockSignals(False)
+            self.source._redraw()
+        finally:
+            self._end_sync()
+
+    def _pull_radius(self, index: int) -> None:
+        if not self._begin_sync():
+            return
+        try:
+            self.viewer.cmb_radius.blockSignals(True)
+            self.viewer.cmb_radius.setCurrentIndex(index)
+            self.viewer.cmb_radius.blockSignals(False)
+            self.viewer._redraw()
+        finally:
+            self._end_sync()
+
+    def _push_radius(self, index: int) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            self.source.cmb_radius.blockSignals(True)
+            self.source.cmb_radius.setCurrentIndex(index)
+            self.source.cmb_radius.blockSignals(False)
+            self.source._redraw()
+        finally:
+            self._end_sync()
+
+    def _pull_dbi(self, value: int) -> None:
+        if not self._begin_sync():
+            return
+        try:
+            self.viewer.slider_dbi_min.blockSignals(True)
+            self.viewer.slider_dbi_min.setValue(value)
+            self.viewer.slider_dbi_min.blockSignals(False)
+            self.viewer._update_dbi_labels()
+            self.viewer._redraw()
+        finally:
+            self._end_sync()
+
+    def _push_dbi(self, value: int) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            self.source.slider_dbi_min.blockSignals(True)
+            self.source.slider_dbi_min.setValue(value)
+            self.source.slider_dbi_min.blockSignals(False)
+            self.source._update_dbi_labels()
+            self.source._redraw()
+        finally:
+            self._end_sync()
+
+    def _pull_graticule(self, checked: bool) -> None:
+        if not self._begin_sync():
+            return
+        try:
+            dst = self.viewer
+            dst.act_graticule.blockSignals(True)
+            dst.act_graticule.setChecked(checked)
+            dst.act_graticule.blockSignals(False)
+            dst.chk_grid3d.blockSignals(True)
+            dst.chk_grid3d.setChecked(checked)
+            dst.chk_grid3d.blockSignals(False)
+            dst._show_graticule = bool(checked)
+            dst._update_graticule()
+        finally:
+            self._end_sync()
+
+    def _push_graticule(self, checked: bool) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            src.act_graticule.blockSignals(True)
+            src.act_graticule.setChecked(checked)
+            src.act_graticule.blockSignals(False)
+            src.chk_grid3d.blockSignals(True)
+            src.chk_grid3d.setChecked(checked)
+            src.chk_grid3d.blockSignals(False)
+            src._show_graticule = bool(checked)
+            src._update_graticule()
+        finally:
+            self._end_sync()
+
+    def _pull_wireframe(self, checked: bool) -> None:
+        if not self._begin_sync():
+            return
+        try:
+            dst = self.viewer
+            dst.act_wireframe.blockSignals(True)
+            dst.act_wireframe.setChecked(checked)
+            dst.act_wireframe.blockSignals(False)
+            dst._on_wireframe_toggled(checked)
+        finally:
+            self._end_sync()
+
+    def _push_wireframe(self, checked: bool) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            src.act_wireframe.blockSignals(True)
+            src.act_wireframe.setChecked(checked)
+            src.act_wireframe.blockSignals(False)
+            src._on_wireframe_toggled(checked)
+        finally:
+            self._end_sync()
+
+    def _pull_grid_style(self, *_args: object) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            dst = self.viewer
+            widgets = (dst.spn_grid_alpha, dst.spn_grid_width, dst.cmb_grid_step)
+            for widget in widgets:
+                widget.blockSignals(True)
+            try:
+                dst.spn_grid_alpha.setValue(src.spn_grid_alpha.value())
+                dst.spn_grid_width.setValue(src.spn_grid_width.value())
+                index = src.cmb_grid_step.currentIndex()
+                if 0 <= index < dst.cmb_grid_step.count():
+                    dst.cmb_grid_step.setCurrentIndex(index)
+                dst._grid_alpha = float(src._grid_alpha)
+                dst._grid_width = float(src._grid_width)
+                dst._grid_step = float(src._grid_step)
+            finally:
+                for widget in widgets:
+                    widget.blockSignals(False)
+            dst._update_graticule()
+        finally:
+            self._end_sync()
+
+    def _push_grid_style(self, *_args: object) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            dst = self.viewer
+            widgets = (src.spn_grid_alpha, src.spn_grid_width, src.cmb_grid_step)
+            for widget in widgets:
+                widget.blockSignals(True)
+            try:
+                src.spn_grid_alpha.setValue(dst.spn_grid_alpha.value())
+                src.spn_grid_width.setValue(dst.spn_grid_width.value())
+                index = dst.cmb_grid_step.currentIndex()
+                if 0 <= index < src.cmb_grid_step.count():
+                    src.cmb_grid_step.setCurrentIndex(index)
+                src._grid_alpha = float(dst._grid_alpha)
+                src._grid_width = float(dst._grid_width)
+                src._grid_step = float(dst._grid_step)
+            finally:
+                for widget in widgets:
+                    widget.blockSignals(False)
+            src._update_graticule()
+        finally:
+            self._end_sync()
+
+    def _pull_view(self) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            dst = self.viewer
+            dst._view3d = tuple(src._view3d)
+            dst._vtk_parallel_scale = float(src._vtk_parallel_scale)
+            if dst._vtk_available and dst.vtk_renderer is not None:
+                dst._apply_vtk_camera()
+                dst._vtk_render()
+        finally:
+            self._end_sync()
+
+    def _push_view(self) -> None:
+        if not self._begin_sync() or self.source is None:
+            return
+        try:
+            src = self.source
+            dst = self.viewer
+            src._view3d = tuple(dst._view3d)
+            src._vtk_parallel_scale = float(dst._vtk_parallel_scale)
+            if src._vtk_available and src.vtk_renderer is not None:
+                src._apply_vtk_camera()
+                src._vtk_render()
+        finally:
+            self._end_sync()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        self.viewer._plot_split.setHandleWidth(0)
+        self.viewer._plot_split.setSizes([0, 1200])
+        QTimer.singleShot(0, self.viewer._vtk_fit_window)
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self._closed = True
+        source = self.source
+        self.source = None
+        if source is not None:
+            source.on_view_changed = None
+        if self.viewer is not None:
+            self.viewer.on_view_changed = None
+            try:
+                self.viewer._destroy_vtk()
+            except Exception:  # noqa: BLE001
+                pass
+        if source is not None:
+            source._on_3d_popout_closed(self)
+        super().closeEvent(event)
+
+
 class AntennaPatternViewer(QWidget):
     """Browse NF2FF antenna patterns: polar cuts, gain vs frequency, 3D pattern."""
 
@@ -393,6 +819,8 @@ class AntennaPatternViewer(QWidget):
         self._markers_visible = True
         self._marker_cfg: dict | None = None
         self._graph_win: AntennaGraphWindow | None = None
+        self._vtk3d_win: Antenna3DWindow | None = None
+        self.on_view_changed = None
         # VTK 3D view (created lazily; matplotlib 3D remains the fallback on
         # headless/offscreen sessions where no OpenGL context is available)
         self._vtk_available = False
@@ -999,6 +1427,7 @@ class AntennaPatternViewer(QWidget):
             if self.vtk_renderer is not None:
                 self._apply_vtk_camera()
                 self._vtk_render()
+                self._notify_view_changed()
             return
         if self._toolbar_home_original is not None:
             self._toolbar_home_original()
@@ -1140,6 +1569,12 @@ class AntennaPatternViewer(QWidget):
         if q == self._quality:
             return
         self._quality = q
+        win3 = getattr(self, "_vtk3d_win", None)
+        if win3 is not None:
+            try:
+                win3.viewer.set_quality(q)
+            except RuntimeError:
+                self._vtk3d_win = None
         if self.cmb_plot.currentText() == "3D Pattern":
             self._redraw()
 
@@ -1179,6 +1614,7 @@ class AntennaPatternViewer(QWidget):
         if self._vtk_available and self.vtk_renderer is not None:
             self._apply_vtk_camera()
             self._vtk_render()
+            self._notify_view_changed()
             return
         for ax in self.figure.axes:
             if getattr(ax, "name", "") == "3d":
@@ -1304,6 +1740,12 @@ class AntennaPatternViewer(QWidget):
         win = getattr(self, "_graph_win", None)
         if win is not None and hasattr(win, "set_project_name"):
             win.set_project_name(self.project_name)
+        win3 = getattr(self, "_vtk3d_win", None)
+        if win3 is not None and hasattr(win3, "set_project_name"):
+            try:
+                win3.set_project_name(self.project_name)
+            except RuntimeError:
+                self._vtk3d_win = None
 
     def set_work_dir(self, work_dir: Path) -> None:
         """Remember the work dir - without filling the file list.
@@ -1312,6 +1754,23 @@ class AntennaPatternViewer(QWidget):
         explicitly), so switching projects does not auto-list unrelated data.
         """
         self.work_dir = Path(work_dir)
+
+    def set_popout_mode(self) -> None:
+        """Compact layout for the independent 3D pop-out window."""
+        self.left_scroll.setVisible(False)
+        self.left_scroll.setMaximumWidth(0)
+        self._plot_split.setHandleWidth(0)
+        self._plot_split.setSizes([0, 1200])
+        for widget in (
+            self.btn_open,
+            self.btn_reload,
+            self.btn_scan,
+            self.btn_polar,
+            self.btn_help,
+            self.btn_popout,
+        ):
+            widget.setVisible(False)
+        self.lbl_info.setVisible(False)
 
     def _on_open(self) -> None:
         # start in the folder of the currently loaded file (or the work dir)
@@ -1448,6 +1907,12 @@ class AntennaPatternViewer(QWidget):
                 gw.lbl_info.setText("")
 
     def load_path(self, path: Path) -> None:
+        win3 = getattr(self, "_vtk3d_win", None)
+        if win3 is not None:
+            try:
+                win3.close()
+            except RuntimeError:
+                self._vtk3d_win = None
         self.markers = []
         self._refresh_markers()
         self._hpbw = None
@@ -1587,27 +2052,69 @@ class AntennaPatternViewer(QWidget):
     def graph_is_popped_out(self) -> bool:
         return self._graph_win is not None
 
+    @property
+    def view3d_is_popped_out(self) -> bool:
+        return self._vtk3d_win is not None
+
+    def _update_popout_button(self) -> None:
+        if self._vtk3d_win is not None:
+            self.btn_popout.setText("Close 3D window")
+        elif self._graph_win is not None:
+            self.btn_popout.setText("Graph popped out")
+        else:
+            self.btn_popout.setText("Pop out graph")
+
+    def _open_3d_popout(self) -> None:
+        try:
+            win = Antenna3DWindow(self)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(
+                self, "3D pop-out", f"Could not open the 3D window:\n{exc}"
+            )
+            return
+        self._vtk3d_win = win
+        win.show()
+        win.raise_()
+        win.activateWindow()
+        self._update_popout_button()
+        self._radial_dlg.close()
+
+    def _close_3d_popout(self) -> None:
+        win = self._vtk3d_win
+        if win is not None:
+            try:
+                win.close()
+            except RuntimeError:
+                self._vtk3d_win = None
+                self._update_popout_button()
+
+    def _on_3d_popout_closed(self, win: "Antenna3DWindow | None" = None) -> None:
+        if win is not None and self._vtk3d_win is not win:
+            return
+        self._vtk3d_win = None
+        self._update_popout_button()
+
     def popout_graph(self) -> None:
         if self._graph_win is not None:
             # toggle: second click restores the graph to the tab
             self.restore_graph_to_tab()
             return
-        if (
-            self.cmb_plot.currentText() == "3D Pattern"
-            and self._vtk_available
-        ):
-            QMessageBox.information(
-                self,
-                "3D pattern",
-                "The VTK 3D pattern stays in the tab. Switch to a 2D plot to "
-                "pop the graph out.",
-            )
+        if self.cmb_plot.currentText() == "3D Pattern" and self._vtk_available:
+            if self._vtk3d_win is not None:
+                self._close_3d_popout()
+            else:
+                self._open_3d_popout()
+            return
+        if self._vtk3d_win is not None:
+            # The button currently means "close the independent 3D window".
+            self._close_3d_popout()
             return
         win = AntennaGraphWindow(self)
         self._graph_win = win
         win.show()
         win.raise_()
         win.activateWindow()
+        self._update_popout_button()
         self._redraw()
         # close the analysis dialog once the graph is popped out
         self._radial_dlg.close()
@@ -1627,7 +2134,7 @@ class AntennaPatternViewer(QWidget):
         right.setParent(None)
         self._plot_split.addWidget(right)
         self._plot_split.setSizes([260, 740])
-        self.btn_popout.setText("Pop out graph")
+        self._update_popout_button()
         self._redraw()
 
     def _on_graph_popout_closed(self) -> None:
@@ -1641,8 +2148,26 @@ class AntennaPatternViewer(QWidget):
         right.setParent(None)
         self._plot_split.addWidget(right)
         self._plot_split.setSizes([260, 740])
-        self.btn_popout.setText("Pop out graph")
+        self._update_popout_button()
         self._redraw()
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        win = getattr(self, "_vtk3d_win", None)
+        if win is not None:
+            # Tear down the tab's VTK context before the pop-out's context
+            # disappears; the reverse order leaves Windows WGL warnings.
+            self.on_view_changed = None
+            if getattr(win, "viewer", None) is not None:
+                win.viewer.on_view_changed = None
+            self._destroy_vtk()
+            try:
+                win.close()
+                QCoreApplication.sendPostedEvents(
+                    None, QEvent.Type.DeferredDelete
+                )
+            except RuntimeError:
+                self._vtk3d_win = None
+        super().closeEvent(event)
 
     # ----- plotting -----------------------------------------------------
     def _freq_index(self) -> int:
@@ -2760,7 +3285,7 @@ class AntennaPatternViewer(QWidget):
                 light.SetColor(*color)
                 self.vtk_renderer.AddLight(light)
             window = self.vtk_iren.GetRenderWindow()
-            window.SetMultiSamples(8)
+            window.SetMultiSamples(0)
             window.AddRenderer(self.vtk_renderer)
             self.vtk_iren.Initialize()
             self.vtk_iren.AddObserver(
@@ -2777,6 +3302,15 @@ class AntennaPatternViewer(QWidget):
 
     def _on_vtk_interaction(self, *_args) -> None:
         self._capture_3d_view()
+        self._notify_view_changed()
+
+    def _notify_view_changed(self) -> None:
+        callback = getattr(self, "on_view_changed", None)
+        if callable(callback):
+            try:
+                callback()
+            except Exception:  # noqa: BLE001 - never break navigation
+                pass
 
     def _focus_vtk(self) -> None:
         if self._vtk_available and self.vtk_iren is not None:
@@ -2813,6 +3347,7 @@ class AntennaPatternViewer(QWidget):
             camera.SetParallelScale(scale)
             self.vtk_renderer.ResetCameraClippingRange()
             self._vtk_render()
+            self._notify_view_changed()
         except Exception:  # noqa: BLE001
             pass
 
