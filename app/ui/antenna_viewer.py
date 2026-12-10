@@ -536,6 +536,46 @@ class AntennaPatternViewer(QWidget):
             ),
             None,
         )
+        self._toolbar_home_action = next(
+            (a for a in self.toolbar.actions() if a.text() == "Home"), None
+        )
+        self._toolbar_mpl_actions = [
+            a
+            for a in self.toolbar.actions()
+            if a.text() in ("Back", "Forward", "Pan", "Zoom", "Subplots", "Customize")
+        ]
+        self._toolbar_mpl_separators = [
+            a for a in self.toolbar.actions() if a.isSeparator()
+        ]
+        self._toolbar_home_original = getattr(self.toolbar, "home", None)
+        self._toolbar_save_original = getattr(self.toolbar, "save_figure", None)
+        self._toolbar_home_tip = (
+            self._toolbar_home_action.toolTip()
+            if self._toolbar_home_action is not None
+            else ""
+        )
+        self._toolbar_save_text = (
+            self._toolbar_save_action.text()
+            if self._toolbar_save_action is not None
+            else "Save"
+        )
+        self._toolbar_save_tip = (
+            self._toolbar_save_action.toolTip()
+            if self._toolbar_save_action is not None
+            else ""
+        )
+        self._toolbar_3d_mode: bool | None = None
+        for action, handler in (
+            (self._toolbar_home_action, self._on_toolbar_home),
+            (self._toolbar_save_action, self._on_toolbar_save),
+        ):
+            if action is None:
+                continue
+            try:
+                action.triggered.disconnect()
+            except (TypeError, RuntimeError):
+                pass
+            action.triggered.connect(handler)
         # 3D controls live inside the plot panel's toolbar (right of the save
         # icon) so the pop-out window — which reparents this panel — shows
         # them without any sync code. They sit in a single container widget
@@ -922,6 +962,54 @@ class AntennaPatternViewer(QWidget):
         self.ar_controls.setVisible(visible)
         self.lbl_ar_phi.setVisible(visible)
         self.cmb_ar_phi.setVisible(visible)
+
+    def _set_toolbar_3d_mode(self, active: bool) -> None:
+        """Repurpose the Matplotlib toolbar for the VTK 3D view.
+
+        Home resets the VTK camera/zoom and Save exports a 3D PNG; the
+        Matplotlib-only pan/zoom/subplot/customize/history actions are hidden.
+        """
+        if getattr(self, "_toolbar_3d_mode", None) == active:
+            return
+        self._toolbar_3d_mode = active
+        for action in getattr(self, "_toolbar_mpl_actions", []):
+            action.setVisible(not active)
+        for action in getattr(self, "_toolbar_mpl_separators", []):
+            action.setVisible(not active)
+        if getattr(self, "_toolbar_home_action", None) is not None:
+            self._toolbar_home_action.setToolTip(
+                "Reset the 3D view and zoom" if active else self._toolbar_home_tip
+            )
+        if getattr(self, "_toolbar_save_action", None) is not None:
+            self._toolbar_save_action.setText(
+                "Export 3D PNG" if active else self._toolbar_save_text
+            )
+            self._toolbar_save_action.setToolTip(
+                "Save the 3D pattern as a high-resolution PNG"
+                if active
+                else self._toolbar_save_tip
+            )
+            self._toolbar_save_action.setEnabled(True)
+
+    def _on_toolbar_home(self, *_args: object) -> None:
+        """Home: reset the VTK camera/zoom, or the Matplotlib view in 2D."""
+        if self._vtk_available and self.cmb_plot.currentText() == "3D Pattern":
+            self._view3d = tuple(self.DEFAULT_VIEW)
+            self._vtk_parallel_scale = 1.14
+            if self.vtk_renderer is not None:
+                self._apply_vtk_camera()
+                self._vtk_render()
+            return
+        if self._toolbar_home_original is not None:
+            self._toolbar_home_original()
+
+    def _on_toolbar_save(self, *_args: object) -> None:
+        """Save: export the VTK 3D pattern, or the Matplotlib figure in 2D."""
+        if self._vtk_available and self.cmb_plot.currentText() == "3D Pattern":
+            self._export_3d_png()
+            return
+        if self._toolbar_save_original is not None:
+            self._toolbar_save_original()
 
     def _update_dbi_labels(self) -> None:
         self.lbl_dbi_min.setText(f"{self.slider_dbi_min.value() / 10.0:.1f}")
@@ -1649,6 +1737,7 @@ class AntennaPatternViewer(QWidget):
         plot = self.cmb_plot.currentText()
         if self.data is None:
             self._set_dbi_controls_visible(False)
+            self._set_toolbar_3d_mode(False)
             if self.plot_stack is not None:
                 self.plot_stack.setCurrentWidget(self.canvas_page)
             if self._vtk_available:
@@ -1670,8 +1759,7 @@ class AntennaPatternViewer(QWidget):
             self._set_analysis_mode(False)
             self._set_dbi_controls_visible(True)
             self._set_ar_controls_visible(False)
-            if self._toolbar_save_action is not None:
-                self._toolbar_save_action.setEnabled(False)
+            self._set_toolbar_3d_mode(True)
             self._plot_3d_vtk()
             return
 
@@ -1685,8 +1773,7 @@ class AntennaPatternViewer(QWidget):
             self._destroy_vtk()
         if self.vtk_title is not None:
             self.vtk_title.setVisible(False)
-        if self._toolbar_save_action is not None:
-            self._toolbar_save_action.setEnabled(True)
+        self._set_toolbar_3d_mode(False)
         self.figure.clear()
         self._marker_cfg = None
         # The 3D plot positions its axes/colorbar explicitly; a tight-layout

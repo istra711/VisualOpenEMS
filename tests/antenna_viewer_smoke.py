@@ -308,6 +308,23 @@ def main() -> int:
     if viewer.slider_dbi_min.isHidden() or viewer.cmb_3d_field.isHidden():
         print("FAIL: 3D controls hidden in 3D plot")
         return 9
+    # The Matplotlib toolbar is repurposed in the VTK 3D view.
+    viewer._set_toolbar_3d_mode(True)
+    if (
+        any(a.isVisible() for a in viewer._toolbar_mpl_actions)
+        or viewer._toolbar_save_action.text() != "Export 3D PNG"
+        or not viewer._toolbar_save_action.isEnabled()
+    ):
+        print("FAIL: 3D toolbar mode")
+        return 9
+    viewer._set_toolbar_3d_mode(False)
+    if (
+        not all(a.isVisible() for a in viewer._toolbar_mpl_actions)
+        or viewer._toolbar_save_action.text() != "Save"
+    ):
+        print("FAIL: 2D toolbar restore")
+        return 9
+    print("[3D] toolbar repurposed (Home/Save), Matplotlib tools hidden")
     ax3d = viewer.figure.axes[0]
     triad = next(
         (a for a in viewer.figure.axes if a.get_gid() == "antenna_triad"), None

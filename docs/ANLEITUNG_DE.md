@@ -1216,7 +1216,7 @@ bzw. nachdem der Solver gelaufen ist:
 
 ![3D-Muster](images/antenna_3d_pattern.png)
 
-**3D-Muster.** VTK-Renderer mit feiner Kugel, Gouraud-Schattierung, echter Key-/Fill-/Rim-Beleuchtung, MSAA/FXAA, Skalarleiste und Orientierungsmarker; ohne OpenGL wird auf die Matplotlib-3D-Ansicht zurückgefallen. Das 3D-Muster bleibt im Tab, 2D-Plots lassen sich weiterhin herauslösen. Die drei Raumrichtungen sind mit x/y/z beschriftet. Der Radius ist auf das dBi-Fenster normiert (Regler „dBi min" in der Toolbar), die absoluten Werte liefert die Farbskala rechts. Navigation: linke Maustaste dreht, mittlere Maustaste verschiebt, Mausrad oder +/− zoomt; Rechtsklick öffnet den Analyse-Dialog.
+**3D-Muster.** VTK-Renderer mit feiner Kugel, Gouraud-Schattierung, echter Key-/Fill-/Rim-Beleuchtung, MSAA/FXAA, Skalarleiste und Orientierungsmarker; ohne OpenGL wird auf die Matplotlib-3D-Ansicht zurückgefallen. Das 3D-Muster bleibt im Tab, 2D-Plots lassen sich weiterhin herauslösen. Die drei Raumrichtungen sind mit x/y/z beschriftet. Der Radius ist auf das dBi-Fenster normiert (Regler „dBi min" in der Toolbar), die absoluten Werte liefert die Farbskala rechts. Navigation: linke Maustaste dreht, mittlere Maustaste verschiebt, Mausrad oder +/− zoomt; Rechtsklick öffnet den Analyse-Dialog. Im 3D-Modus setzt Home Ansicht und Zoom zurück, die Diskette exportiert ein hochauflösendes PNG; die Matplotlib-Pan/Zoom/Subplot/Customize-Buttons sind dort ausgeblendet.
 
 ![Polarization-Dialog](images/polarization_dialog.png)
 

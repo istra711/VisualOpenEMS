@@ -11,6 +11,15 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.21.5] - 2026-12-10
+
+### Changed
+
+- **3D toolbar cleanup.** In the VTK 3D view, the Matplotlib Home button now
+  resets the 3D camera and zoom, and the Save button exports a
+  high-resolution PNG. The Matplotlib-only Back/Forward/Pan/Zoom/Subplots/
+  Customize buttons are hidden there and return when a 2D plot is selected.
+
 ## [0.21.4] - 2026-12-10
 
 ### Changed
