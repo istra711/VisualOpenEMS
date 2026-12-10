@@ -11,6 +11,17 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.21.2] - 2026-12-10
+
+### Fixed
+
+- **High-DPI VTK fill.** `_vtk_fit_window` no longer calls
+  `vtkRenderWindow.SetSize` with Qt logical pixels. At 125 % scaling this
+  shrank the QVTK child to 80 % of the page and left the previous 2D plot
+  visible around it. Qt now sizes the widget in logical pixels and QVTK
+  applies the device pixel ratio itself. The VTK page also has an opaque
+  background, so no stale 2D paint can show through during layout.
+
 ## [0.21.1] - 2026-12-10
 
 ### Fixed

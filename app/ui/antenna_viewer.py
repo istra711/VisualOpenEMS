@@ -653,6 +653,10 @@ class AntennaPatternViewer(QWidget):
         cp.setContentsMargins(0, 0, 0, 0)
         cp.addWidget(self.canvas)
         self.vtk_page = QWidget()
+        # QVTK paints only inside its native child window.  An opaque page
+        # background prevents a previously shown 2D plot from showing through
+        # while the page/layout is being resized.
+        self.vtk_page.setAutoFillBackground(True)
         vp = QVBoxLayout(self.vtk_page)
         vp.setContentsMargins(0, 0, 0, 0)
         vp.setSpacing(2)
@@ -2729,23 +2733,28 @@ class AntennaPatternViewer(QWidget):
                 pass
 
     def _vtk_fit_window(self) -> None:
-        """Resize the VTK render window after a page/pop-out move."""
+        """Let Qt size the QVTK widget in logical pixels.
+
+        ``QVTKRenderWindowInteractor.resizeEvent`` applies the device pixel
+        ratio before resizing the native render window.  Calling
+        ``vtkRenderWindow.SetSize`` here with the Qt widget's *logical*
+        width/height would shrink the native window by the DPI scale (for
+        example 1099 -> 879 at 125 %), leaving a strip of the previous 2D
+        plot visible.  Only nudge the widget geometry and let QVTK do the
+        DPI conversion itself.
+        """
         if not self._vtk_available or self.vtk_iren is None:
             return
         try:
-            if not self.vtk_iren.isVisible():
+            host = self.vtk_host
+            if host is None or not host.isVisible():
                 return
-            width = int(self.vtk_iren.width())
-            height = int(self.vtk_iren.height())
-            if width < 2 or height < 2:
-                host = self.vtk_host
-                if host is None:
-                    return
-                width, height = int(host.width()), int(host.height())
-            if width < 2 or height < 2:
-                return
-            self.vtk_iren.GetRenderWindow().SetSize(width, height)
-            self.vtk_iren.GetRenderWindow().Render()
+            layout = host.layout()
+            if layout is not None:
+                layout.activate()
+            if self.vtk_iren.size() != host.size():
+                self.vtk_iren.resize(host.size())
+            self.vtk_iren.update()
         except Exception:  # noqa: BLE001
             pass
 
