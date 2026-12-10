@@ -2997,12 +2997,6 @@ class AntennaPatternViewer(QWidget):
         scaled = coords * radius[:, None]
 
         renderer = self.vtk_renderer
-        if self.vtk_orientation is not None:
-            try:
-                self.vtk_orientation.SetEnabled(0)
-            except Exception:  # noqa: BLE001
-                pass
-            self.vtk_orientation = None
         renderer.RemoveAllViewProps()
         self.vtk_graticule_actor = None
         self.vtk_wire_actor = None
@@ -3104,19 +3098,23 @@ class AntennaPatternViewer(QWidget):
         renderer.AddActor2D(bar)
         self.vtk_scalar_bar = bar
 
-        axes = vtk.vtkAxesActor()
-        axes.SetXAxisLabelText("x")
-        axes.SetYAxisLabelText("y")
-        axes.SetZAxisLabelText("z")
-        axes.SetShaftTypeToLine()
-        axes.SetNormalizedShaftLength(0.8, 0.8, 0.8)
-        widget = vtk.vtkOrientationMarkerWidget()
-        widget.SetOrientationMarker(axes)
-        widget.SetInteractor(self.vtk_iren)
-        widget.SetViewport(0.0, 0.0, 0.18, 0.22)
-        widget.SetEnabled(1)
-        widget.InteractiveOff()
-        self.vtk_orientation = widget
+        # Create the orientation marker once per VTK instance.  A new
+        # vtkOrientationMarkerWidget on every redraw leaves its renderer in
+        # the interactor, so several x/y/z triads pile up.
+        if self.vtk_orientation is None:
+            axes = vtk.vtkAxesActor()
+            axes.SetXAxisLabelText("x")
+            axes.SetYAxisLabelText("y")
+            axes.SetZAxisLabelText("z")
+            axes.SetShaftTypeToLine()
+            axes.SetNormalizedShaftLength(0.8, 0.8, 0.8)
+            widget = vtk.vtkOrientationMarkerWidget()
+            widget.SetOrientationMarker(axes)
+            widget.SetInteractor(self.vtk_iren)
+            widget.SetViewport(0.0, 0.0, 0.18, 0.22)
+            widget.SetEnabled(1)
+            widget.InteractiveOff()
+            self.vtk_orientation = widget
 
         field_name = "Dmax" if field == "D_dBi" else "Gain"
         freq_txt = str(self.cmb_freq.currentText()).strip()

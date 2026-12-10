@@ -11,6 +11,16 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.21.3] - 2026-12-10
+
+### Fixed
+
+- **Duplicate 3D orientation axes.** The `vtkOrientationMarkerWidget` is now
+  created once per VTK view instead of on every redraw. Previously each
+  redraw left another overlay renderer in the interactor, so several x/y/z
+  triads piled up in the corner. The renderer count now stays constant when
+  changing the colormap, field, radius mapping or quality.
+
 ## [0.21.2] - 2026-12-10
 
 ### Fixed
