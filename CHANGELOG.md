@@ -11,6 +11,16 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.21.4] - 2026-12-10
+
+### Changed
+
+- **3D antenna navigation.** The right mouse button no longer dollies/zooms
+  the VTK pattern; a short right-click opens the antenna analysis dialog
+  again. The mouse wheel and the `+` / `-` keys zoom the parallel-projection
+  camera, and the zoom survives colormap, field and quality redraws. The View
+  presets reset the zoom to the fitted view.
+
 ## [0.21.3] - 2026-12-10
 
 ### Fixed

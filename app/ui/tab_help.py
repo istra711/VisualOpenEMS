@@ -1203,6 +1203,8 @@ After a successful Run (with NF2FF enabled)
     gray); it only appears while the 3D view is active and is mirrored in
     the pop-out window's top row.
     The 3D axes show no numbers — the colorbar is the dBi scale.
+    Navigation: left drag rotates, middle drag pans, mouse wheel or +/-
+    zooms; right-click opens the analysis dialog.
   • Markers — left-click a 2D plot to drop a marker (snaps to the nearest data
     point: angle + dBi on the cuts, frequency + dBi / % on the vs-f plots; the
     3D view takes no markers). All markers are listed on the left with their

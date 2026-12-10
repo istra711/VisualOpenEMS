@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -409,6 +409,11 @@ class AntennaPatternViewer(QWidget):
         self.vtk_pattern_actor = None
         self.vtk_peak_actor = None
         self._vtk_label_actor = None
+        # VTK camera zoom (parallel projection scale); kept across redraws
+        self._vtk_parallel_scale = 1.14
+        self._vtk_right_press = None
+        self._vtk_right_moved = False
+        self._vtk_context_shown = False
         self.canvas_page: QWidget | None = None
         self.vtk_page: QWidget | None = None
         self.plot_stack: QStackedWidget | None = None
@@ -1067,6 +1072,7 @@ class AntennaPatternViewer(QWidget):
                     )
                     azim = math.degrees(math.atan2(float(vec[1]), float(vec[0])))
                     self._view3d = (elev, azim)
+                    self._vtk_parallel_scale = float(camera.GetParallelScale())
                 return
             except Exception:  # noqa: BLE001
                 pass
@@ -1081,6 +1087,7 @@ class AntennaPatternViewer(QWidget):
     def _set_view3d(self, elev: float, azim: float) -> None:
         """Apply a standard view to the live 3D view (no full redraw)."""
         self._view3d = (float(elev), float(azim))
+        self._vtk_parallel_scale = 1.14
         if self._vtk_available and self.vtk_renderer is not None:
             self._apply_vtk_camera()
             self._vtk_render()
@@ -2638,6 +2645,11 @@ class AntennaPatternViewer(QWidget):
             )
 
             self.vtk_iren = QVTKRenderWindowInteractor(self.vtk_host)
+            self.vtk_iren.installEventFilter(self)
+            self.vtk_iren.setToolTip(
+                "Left drag: rotate · Middle drag: pan · "
+                "Wheel or +/-: zoom · Right-click: analysis"
+            )
             self.vtk_host.layout().addWidget(self.vtk_iren, 1)
             self.vtk_renderer = vtk.vtkRenderer()
             self.vtk_renderer.SetBackground(0.97, 0.98, 1.0)
@@ -2669,6 +2681,7 @@ class AntennaPatternViewer(QWidget):
             )
             self._vtk_available = True
             QTimer.singleShot(0, self._vtk_fit_window)
+            QTimer.singleShot(0, self._focus_vtk)
             return True
         except Exception as exc:  # noqa: BLE001 - no OpenGL/driver
             self._vtk_failed = True
@@ -2677,6 +2690,107 @@ class AntennaPatternViewer(QWidget):
 
     def _on_vtk_interaction(self, *_args) -> None:
         self._capture_3d_view()
+
+    def _focus_vtk(self) -> None:
+        if self._vtk_available and self.vtk_iren is not None:
+            try:
+                self.vtk_iren.setFocus(Qt.FocusReason.OtherFocusReason)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _vtk_show_context_menu(self, pos) -> None:
+        """Open the antenna analysis dialog from inside the VTK 3D view."""
+        if self.data is None or self.vtk_iren is None:
+            return
+        self._vtk_context_shown = True
+        QTimer.singleShot(
+            350, lambda: setattr(self, "_vtk_context_shown", False)
+        )
+        self._set_analysis_mode(bool(getattr(self, "_polar_active", False)))
+        try:
+            global_pos = self.vtk_iren.mapToGlobal(pos)
+        except Exception:  # noqa: BLE001
+            global_pos = self.vtk_iren.mapToGlobal(self.vtk_iren.rect().center())
+        self._radial_dlg.move(global_pos - self._radial_dlg.rect().center())
+        self._radial_dlg.show()
+
+    def _vtk_zoom(self, factor: float) -> None:
+        """Zoom the parallel-projection camera, keeping the scale for redraws."""
+        if not self._vtk_available or self.vtk_renderer is None:
+            return
+        try:
+            camera = self.vtk_renderer.GetActiveCamera()
+            scale = float(camera.GetParallelScale()) * float(factor)
+            scale = max(0.15, min(8.0, scale))
+            self._vtk_parallel_scale = scale
+            camera.SetParallelScale(scale)
+            self.vtk_renderer.ResetCameraClippingRange()
+            self._vtk_render()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt API
+        """3D navigation: wheel/+/- zoom, right-click analysis menu.
+
+        VTK's trackball style uses the right button for dolly and swallows
+        the context menu, so the right button is handled here instead.
+        """
+        if obj is getattr(self, "vtk_iren", None):
+            etype = event.type()
+            if etype in (
+                QEvent.Type.MouseButtonPress,
+                QEvent.Type.MouseButtonRelease,
+            ):
+                if event.button() == Qt.MouseButton.RightButton:
+                    try:
+                        pos = event.position().toPoint()
+                    except AttributeError:  # older Qt
+                        pos = event.pos()
+                    if etype == QEvent.Type.MouseButtonPress:
+                        self._vtk_right_press = pos
+                        self._vtk_right_moved = False
+                        self.vtk_iren.setFocus(Qt.FocusReason.MouseFocusReason)
+                        return True
+                    start = self._vtk_right_press
+                    moved = self._vtk_right_moved
+                    if start is not None:
+                        moved = moved or (pos - start).manhattanLength() > 5
+                    self._vtk_right_press = None
+                    if not moved and not self._vtk_context_shown:
+                        self._vtk_show_context_menu(pos)
+                    return True
+                if etype == QEvent.Type.MouseButtonPress:
+                    self.vtk_iren.setFocus(Qt.FocusReason.MouseFocusReason)
+                return False
+            if etype == QEvent.Type.MouseMove and self._vtk_right_press is not None:
+                try:
+                    pos = event.position().toPoint()
+                except AttributeError:  # older Qt
+                    pos = event.pos()
+                if (pos - self._vtk_right_press).manhattanLength() > 5:
+                    self._vtk_right_moved = True
+                return True
+            if etype == QEvent.Type.Wheel:
+                delta = event.angleDelta().y()
+                if delta == 0:
+                    delta = event.pixelDelta().y()
+                if delta:
+                    self._vtk_zoom(0.9 ** (delta / 120.0))
+                return True
+            if etype == QEvent.Type.KeyPress:
+                key = event.key()
+                text = event.text()
+                if key in (Qt.Key.Key_Plus, Qt.Key.Key_Equal) or text == "+":
+                    self._vtk_zoom(0.9)
+                    return True
+                if key in (Qt.Key.Key_Minus, Qt.Key.Key_Underscore) or text == "-":
+                    self._vtk_zoom(1.0 / 0.9)
+                    return True
+            if etype == QEvent.Type.ContextMenu:
+                if not self._vtk_context_shown:
+                    self._vtk_show_context_menu(event.pos())
+                return True
+        return super().eventFilter(obj, event)
 
     def _vtk_render(self) -> None:
         if not self._vtk_available or self.vtk_iren is None:
@@ -2936,7 +3050,7 @@ class AntennaPatternViewer(QWidget):
             0.0, 0.0, 1.0
         )
         camera.ParallelProjectionOn()
-        camera.SetParallelScale(1.14)
+        camera.SetParallelScale(float(self._vtk_parallel_scale))
         self.vtk_renderer.ResetCameraClippingRange()
 
     def _update_vtk_graticule(self) -> None:

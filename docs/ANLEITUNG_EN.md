@@ -1169,7 +1169,7 @@ Two reports answer "is this run trustworthy?" — before and after the solver ra
 
 ![3D pattern](images/antenna_3d_pattern.png)
 
-**3D pattern.** VTK renderer with a fine sphere, Gouraud shading, true key/fill/rim lighting, MSAA/FXAA, a scalar bar and an orientation marker; without OpenGL it falls back to the Matplotlib 3D view. The 3D pattern stays in the tab; 2D plots can still be popped out. The three spatial directions are labelled x/y/z. The radius is normalised to the dBi window ("dBi min" slider in the toolbar); the colour bar carries the absolute values.
+**3D pattern.** VTK renderer with a fine sphere, Gouraud shading, true key/fill/rim lighting, MSAA/FXAA, a scalar bar and an orientation marker; without OpenGL it falls back to the Matplotlib 3D view. The 3D pattern stays in the tab; 2D plots can still be popped out. The three spatial directions are labelled x/y/z. The radius is normalised to the dBi window ("dBi min" slider in the toolbar); the colour bar carries the absolute values. Navigation: left drag rotates, middle drag pans, mouse wheel or +/− zooms; right-click opens the analysis dialog.
 
 ![Polarization dialog](images/polarization_dialog.png)
 
