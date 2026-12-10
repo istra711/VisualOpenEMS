@@ -605,7 +605,7 @@ class AntennaPatternViewer(QWidget):
         act_export = menu3d.addAction("Export 300 dpi PNG…")
         act_export.triggered.connect(lambda _checked=False: self._export_3d_png())
         self.btn_view3d.setMenu(menu3d)
-        self.toolbar.addSeparator()
+        self._dbi_sep_action = self.toolbar.addSeparator()
         self.dbi_controls = QWidget()
         dv = QHBoxLayout(self.dbi_controls)
         dv.setContentsMargins(4, 0, 4, 0)
@@ -620,7 +620,7 @@ class AntennaPatternViewer(QWidget):
             self.btn_view3d,
         ):
             dv.addWidget(w)
-        self.toolbar.addWidget(self.dbi_controls)
+        self._dbi_action = self.toolbar.addWidget(self.dbi_controls)
         # AR cut controls live in the plot toolbar as well, so the pop-out
         # window (which reparents this panel) gets them without sync code.
         self.lbl_ar_phi = QLabel("AR φ")
@@ -635,14 +635,14 @@ class AntennaPatternViewer(QWidget):
         self.cmb_ar_phi.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToContents
         )
-        self.toolbar.addSeparator()
+        self._ar_sep_action = self.toolbar.addSeparator()
         self.ar_controls = QWidget()
         av = QHBoxLayout(self.ar_controls)
         av.setContentsMargins(6, 0, 6, 0)
         av.setSpacing(8)
         for w in (self.lbl_ar_phi, self.cmb_ar_phi):
             av.addWidget(w)
-        self.toolbar.addWidget(self.ar_controls)
+        self._ar_action = self.toolbar.addWidget(self.ar_controls)
         rv.addWidget(self.toolbar)
         # 3D uses a VTK render window; all 2D plots keep the matplotlib
         # canvas.  The stack lives inside the reparented plot panel, so the
@@ -874,6 +874,15 @@ class AntennaPatternViewer(QWidget):
 
     # ----- 3D dBi window (slider) + field selection ----------------------
     def _set_dbi_controls_visible(self, visible: bool) -> None:
+        # QToolBar manages embedded widgets through their QWidgetAction; a
+        # direct setVisible() on the container is undone by the toolbar
+        # layout, which is why the 3D controls stayed on 2D plots.
+        for action in (
+            getattr(self, "_dbi_sep_action", None),
+            getattr(self, "_dbi_action", None),
+        ):
+            if action is not None:
+                action.setVisible(visible)
         self.dbi_controls.setVisible(visible)
         for w in (
             self.cmb_3d_field,
@@ -895,6 +904,12 @@ class AntennaPatternViewer(QWidget):
 
     def _set_ar_controls_visible(self, visible: bool) -> None:
         """Show the AR azimuth selector only on the axial-ratio cut."""
+        for action in (
+            getattr(self, "_ar_sep_action", None),
+            getattr(self, "_ar_action", None),
+        ):
+            if action is not None:
+                action.setVisible(visible)
         self.ar_controls.setVisible(visible)
         self.lbl_ar_phi.setVisible(visible)
         self.cmb_ar_phi.setVisible(visible)
@@ -1625,6 +1640,8 @@ class AntennaPatternViewer(QWidget):
             self._set_dbi_controls_visible(False)
             if self.plot_stack is not None:
                 self.plot_stack.setCurrentWidget(self.canvas_page)
+            if self._vtk_available:
+                self._destroy_vtk()
             if self.vtk_title is not None:
                 self.vtk_title.setVisible(False)
             self.figure.clear()
@@ -1648,11 +1665,13 @@ class AntennaPatternViewer(QWidget):
             return
 
         # Leaving 3D tears down the native VTK window; the pop-out panel can
-        # then be reparented safely and a later 3D view recreates it.
-        if self._vtk_available:
-            self._destroy_vtk()
+        # then be reparented safely and a later 3D view recreates it.  Hide
+        # the page first so the native window is off-screen even before the
+        # Qt deleteLater() is processed.
         if self.plot_stack is not None:
             self.plot_stack.setCurrentWidget(self.canvas_page)
+        if self._vtk_available:
+            self._destroy_vtk()
         if self.vtk_title is not None:
             self.vtk_title.setVisible(False)
         if self._toolbar_save_action is not None:
@@ -2683,12 +2702,28 @@ class AntennaPatternViewer(QWidget):
         self._vtk_available = False
         self._vtk_failed = False
         if old is not None:
+            # Never setParent(None) here: that turns the QVTK child into a
+            # visible top-level window, which then stays on screen over the
+            # 2D plot even after deleteLater().  Keep the parent and hide the
+            # widget before finalizing/destroying the native render window.
             try:
-                old.GetRenderWindow().Finalize()
+                old.hide()
+                old.setEnabled(False)
             except Exception:  # noqa: BLE001
                 pass
             try:
-                old.setParent(None)
+                window = old.GetRenderWindow()
+                if window is not None:
+                    window.Finalize()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                layout = self.vtk_host.layout() if self.vtk_host is not None else None
+                if layout is not None:
+                    layout.removeWidget(old)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
                 old.deleteLater()
             except Exception:  # noqa: BLE001
                 pass

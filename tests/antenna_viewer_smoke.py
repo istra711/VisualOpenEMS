@@ -181,7 +181,11 @@ def main() -> int:
     if not any(lbl.startswith("AR at") for lbl in labels) or "3 dB limit" not in labels:
         print("FAIL: AR curve / 3 dB line missing", labels)
         return 24
-    if viewer.ar_controls.isHidden() or viewer.cmb_ar_phi.isHidden():
+    if (
+        viewer.ar_controls.isHidden()
+        or viewer.cmb_ar_phi.isHidden()
+        or not viewer._ar_action.isVisible()
+    ):
         print("FAIL: AR azimuth selector hidden on the AR plot")
         return 24
     ar_curve = next(ln for ln in ax.lines if ln.get_label().startswith("AR at"))
@@ -210,7 +214,7 @@ def main() -> int:
         return 24
     viewer.cmb_plot.setCurrentText("E-Plane (phi=90)")
     viewer._redraw()
-    if not viewer.ar_controls.isHidden():
+    if not viewer.ar_controls.isHidden() or viewer._ar_action.isVisible():
         print("FAIL: AR azimuth selector still visible on a polar cut")
         return 24
     print("[AR] axial-ratio cut OK")
@@ -446,8 +450,19 @@ def main() -> int:
 
     viewer.cmb_plot.setCurrentText("E-Plane (phi=90)")
     viewer._redraw()
-    if not viewer.slider_dbi_min.isHidden() or not viewer.cmb_cmap.isHidden():
-        print("FAIL: 3D controls visible on polar plot")
+    if (
+        not viewer.dbi_controls.isHidden()
+        or viewer._dbi_action.isVisible()
+        or not viewer.slider_dbi_min.isHidden()
+        or not viewer.cmb_cmap.isHidden()
+    ):
+        print(
+            "FAIL: 3D controls visible on polar plot",
+            f"container_hidden={viewer.dbi_controls.isHidden()}",
+            f"action_visible={viewer._dbi_action.isVisible()}",
+            f"slider_hidden={viewer.slider_dbi_min.isHidden()}",
+            f"cmap_hidden={viewer.cmb_cmap.isHidden()}",
+        )
         return 11
 
     # HPBW + VRV buttons (pattern-only, no S-params)

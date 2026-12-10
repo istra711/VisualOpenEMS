@@ -11,6 +11,17 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.21.1] - 2026-12-10
+
+### Fixed
+
+- **3D-to-2D page switch.** Switching from the VTK 3D pattern to a 2D plot
+  now hides the 3D toolbar group (the embedded controls are driven by
+  `QToolBar` actions, so hiding the container alone was overridden) and tears
+  the native VTK window down without reparenting it. No stale VTK surface,
+  colour bar or 3D control can remain over a 2D plot, and a later 3D view
+  recreates the VTK scene normally.
+
 ## [0.21.0] - 2026-12-10
 
 ### Changed
