@@ -3307,12 +3307,19 @@ class AntennaPatternViewer(QWidget):
             axes.SetXAxisLabelText("x")
             axes.SetYAxisLabelText("y")
             axes.SetZAxisLabelText("z")
-            axes.SetShaftTypeToLine()
+            axes.SetShaftTypeToCylinder()
+            axes.SetCylinderRadius(0.04)
             axes.SetNormalizedShaftLength(0.8, 0.8, 0.8)
+            for caption in (
+                axes.GetXAxisCaptionActor2D(),
+                axes.GetYAxisCaptionActor2D(),
+                axes.GetZAxisCaptionActor2D(),
+            ):
+                caption.GetCaptionTextProperty().SetFontSize(18)
             widget = vtk.vtkOrientationMarkerWidget()
             widget.SetOrientationMarker(axes)
             widget.SetInteractor(self.vtk_iren)
-            widget.SetViewport(0.0, 0.0, 0.18, 0.22)
+            widget.SetViewport(0.0, 0.0, 0.36, 0.42)
             widget.SetEnabled(1)
             widget.InteractiveOff()
             self.vtk_orientation = widget

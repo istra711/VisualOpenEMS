@@ -11,6 +11,14 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.21.6] - 2026-12-10
+
+### Changed
+
+- **Larger 3D orientation axes.** The VTK corner triad is about twice as
+  large, uses cylinder shafts and 18-pt x/y/z labels, so the antenna
+  orientation stays readable in the 3D pattern view.
+
 ## [0.21.5] - 2026-12-10
 
 ### Changed
