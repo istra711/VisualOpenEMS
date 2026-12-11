@@ -11,6 +11,15 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [Unreleased]
+
+### Added
+
+- **MCP tutorial project.** A real 2.45 GHz FR4 patch project created through
+  the MCP server (`examples/mcp_tutorial`), with a reproducible stdio client,
+  a short 300-step example run and German/English walkthroughs
+  (`docs/MCP_TUTORIAL_DE.md` / `docs/MCP_TUTORIAL_EN.md`).
+
 ## [0.23.0] - 2026-12-11
 
 ### Added

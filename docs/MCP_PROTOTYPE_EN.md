@@ -12,6 +12,7 @@ Python: 3.11 (separate `.venv-mcp`)
 
 The prototype implements Phase 0, Phase 1 and the main Phase 2 features from
 `docs/MCP_INTEGRATION_EN.md`. It runs headless, imports no Qt and starts no GUI.
+A complete, reproducible example project is in `MCP_TUTORIAL_EN.md`.
 
 | Tool | Purpose | Status |
 |---|---|---|
