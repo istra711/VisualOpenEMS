@@ -811,6 +811,40 @@ settings…**. The same dialog selects offline/OpenCode mode, model, timeout,
 answer language, log-line limit and whether the generated script is included.
 **Test OpenCode** only checks that the command resolves; it sends no prompt.
 
+### MCP server (prototype)
+
+An optional headless MCP server exposes the project lifecycle to external
+clients such as Claude Desktop, Claude Code or Cursor. It reuses the project,
+patch, preflight, mesh, runner, report and diagnosis code. Solver runs require
+`confirm=true` and are polled through a job model; `mode="setup_only"` builds
+CSX and mesh without a solver, and projects can be opened read-only. Finished
+jobs are persisted in a server-owned state folder, so their job IDs and results
+survive a restart; interrupted jobs are marked failed and not resumed. Results
+can be evaluated from `sparams.json` or directly from Touchstone files, and old
+uncommitted setup staging folders are cleaned up automatically. When the GUI is
+running, a loopback-only live bridge reports its state, opens projects with
+`live=true`, reads unsaved GUI state and applies in-memory patches; headless
+writes are protected by `E_GUI_DIRTY`. Local OpenEMS/VisualopenEMS documentation is available through a
+cited read-only knowledge search.
+
+- Isolated environment: `.venv-mcp` via `requirements-mcp.txt`, plus the local
+  openEMS/CSXCAD wheels and easyMesh for templates, `level="build"` and runs.
+- Run: `tools\visualopenems_mcp.bat --allow-root C:\EM\Projects`. Job records default to
+  `%LOCALAPPDATA%\VisualOpenEMS\mcp-jobs`; use `--job-dir <folder>` or
+  `VISUALOPENEMS_MCP_JOB_DIR` to move them, `--no-job-persistence` to disable them.
+  The GUI live bridge is detected via `%LOCALAPPDATA%\VisualOpenEMS\gui-bridge.json`;
+  `--no-gui-bridge` disables detection. `--transport http` (streamable HTTP at
+  `/mcp`) or `--transport sse` enables network transports; they have no built-in
+  auth and bind to `127.0.0.1` by default.
+- Tools: `voems_template_list`, `voems_project_create`, `voems_project_open`,
+  `voems_project_get`, `voems_project_patch`, `voems_geometry_import`,
+  `voems_mesh_validate`, `voems_mesh_refine`, `voems_simulation_run`,
+  `voems_sweep_run`, `voems_job_status`, `voems_job_cancel`,
+  `voems_bridge_status`, `voems_knowledge_search`, `voems_results_summary`,
+  `voems_results_export`, `voems_diagnose_run`.
+- Guide: [MCP prototype (EN)](docs/MCP_PROTOTYPE_EN.md) and
+  [MCP-Prototyp (DE)](docs/MCP_PROTOTYPE_DE.md).
+
 ### Documentation and implementation
 
 - [AI implementation (EN)](docs/AI_IMPLEMENTATION_EN.md) — architecture, data
@@ -1162,6 +1196,10 @@ opens the online copy.
 | [docs/ANLEITUNG_DE.md](docs/ANLEITUNG_DE.md) | Full guide (DE) |
 | [docs/AI_IMPLEMENTATION_EN.md](docs/AI_IMPLEMENTATION_EN.md) | AI implementation: architecture, data flow, safety gates, backend, patches, preflight, tests, extension guide (EN) |
 | [docs/AI_IMPLEMENTATION_DE.md](docs/AI_IMPLEMENTATION_DE.md) | KI-Implementierung: Architektur, Datenfluss, Sicherheitsschranken, Backend, Patches, Preflight, Tests, Erweiterungen (DE) |
+| [docs/MCP_INTEGRATION_EN.md](docs/MCP_INTEGRATION_EN.md) | MCP integration concept and tool reference: architecture, 17 tools, jobs, live GUI bridge, knowledge search, safety gates, client setup, roadmap (design draft, EN) |
+| [docs/MCP_INTEGRATION_DE.md](docs/MCP_INTEGRATION_DE.md) | MCP-Integrationskonzept und Tool-Referenz: Architektur, 17 Tools, Jobs, Live-GUI-Bridge, Knowledge-Suche, Sicherheit, Client-Einrichtung, Roadmap (Entwurf, DE) |
+| [docs/MCP_PROTOTYPE_EN.md](docs/MCP_PROTOTYPE_EN.md) | MCP prototype: installation, launcher, seventeen tools incl. solver jobs, setup-only builds, read-only projects, persistent jobs, Touchstone-only evaluation, live GUI bridge, knowledge search, sweeps, STL/STEP/CST/Gerber/KiCad import, mesh refine, results/export and diagnosis, client setup, tests and limits (EN) |
+| [docs/MCP_PROTOTYPE_DE.md](docs/MCP_PROTOTYPE_DE.md) | MCP-Prototyp: Installation, Launcher, siebzehn Tools inkl. Solver-Jobs, Setup-only-Läufen, Read-only-Projekten, persistenten Jobs, Touchstone-Auswertung, Live-GUI-Bridge, Knowledge-Suche, Sweeps, STL/STEP/CST/Gerber/KiCad-Import, Mesh-Refine, Ergebnisse/Export und Diagnose, Client-Einrichtung, Tests und Grenzen (DE) |
 | [docs/LINUX.md](docs/LINUX.md) | Linux install from source: venv/PEP 668, openEMS 0.37, easyMesh, FreeCAD, path configuration and native build |
 | [docs/OPENEMS_037.md](docs/OPENEMS_037.md) | Detailed openEMS 0.37 installation: Python 3.13 venv, wheels, DLLs, GUI paths, first run, troubleshooting and switch-back |
 | [docs/P0-ENGINE-COMPARISON.md](docs/P0-ENGINE-COMPARISON.md) | openEMS 0.37 vs 0.0.36: patch, Wilkinson, Hairpin and Horn benchmarks, limits and reproduction |
@@ -1183,6 +1221,18 @@ All four are generated from the Markdown sources with
 `python examples/build_anleitung_docx.py --all --odt` (the ODT step uses a
 headless LibreOffice and is skipped when none is installed; `--md` / `--docx`
 build a single file).
+
+The MCP design documents are available in the same formats:
+[MCP_INTEGRATION_DE.docx](docs/MCP_INTEGRATION_DE.docx) ·
+[MCP_INTEGRATION_DE.odt](docs/MCP_INTEGRATION_DE.odt) ·
+[MCP_INTEGRATION_EN.docx](docs/MCP_INTEGRATION_EN.docx) ·
+[MCP_INTEGRATION_EN.odt](docs/MCP_INTEGRATION_EN.odt).
+
+The Phase-0 prototype guide is also available as Word and LibreOffice files:
+[MCP_PROTOTYPE_DE.docx](docs/MCP_PROTOTYPE_DE.docx) ·
+[MCP_PROTOTYPE_DE.odt](docs/MCP_PROTOTYPE_DE.odt) ·
+[MCP_PROTOTYPE_EN.docx](docs/MCP_PROTOTYPE_EN.docx) ·
+[MCP_PROTOTYPE_EN.odt](docs/MCP_PROTOTYPE_EN.odt).
 
 ---
 

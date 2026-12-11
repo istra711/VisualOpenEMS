@@ -11,6 +11,36 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.23.0] - 2026-12-11
+
+### Added
+
+- **MCP prototype.** Optional headless MCP server (`app/mcp`,
+  `python -m app.mcp`) with the full seventeen-tool catalogue: project
+  create/open/read/patch (including read-only projects), STL/OBJ/STEP/FCStd/
+  CST/Gerber/KiCad import, structural/build mesh validation,
+  automatic/manual mesh refinement, asynchronous openEMS runs and sweeps with
+  status/cancellation, setup-only CSX/mesh builds without a solver, persistent
+  job records across server restarts (including runs committed just before a
+  crash), result summaries from `sparams.json` or Touchstone-only runs,
+  automatic cleanup of old uncommitted setup staging folders,
+  Touchstone/CSV/JSON/PNG/report export and deterministic run diagnosis, a
+  loopback-only live GUI bridge with status, live open, automatic reload,
+  unsaved-state snapshots and in-memory patches, cited local knowledge search
+  over OpenEMS/VisualopenEMS sources, optional streamable-HTTP/SSE transports,
+  an isolated `.venv-mcp`, a launcher and German/English guides.
+
+### Fixed
+
+- `project.results` metadata (`status`, `run_id`, `label`, `kind`, `created`)
+  is no longer rewritten as a filesystem path when a project is loaded, so a
+  setup-only run still reports status `setup` after reopening.
+- The built-in Touchstone fallback writer (used when scikit-rf is unavailable)
+  now writes a valid `MA` header and the correct column-major S-parameter
+  values instead of reusing a stale row index.
+- Markdown → DOCX/ODT guide generation keeps table header rows and assigns
+  sensible column widths instead of wrapping long tool names mid-word.
+
 ## [0.22.0] - 2026-12-11
 
 ### Added

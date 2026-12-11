@@ -52,6 +52,7 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication
 
     from app.paths import app_root
+    from app.ui.gui_bridge import GuiBridgeServer
     from app.ui.main_window import MainWindow
     from app.settings import AppSettings
 
@@ -70,6 +71,15 @@ def main() -> int:
     win = MainWindow(settings)
     win.setWindowIcon(app.windowIcon())
     win.show()
+    # Optional live bridge for the MCP server.  It only listens on loopback and
+    # never changes project data by itself; failures must not block the GUI.
+    headless = app.platformName().lower() in ("offscreen", "minimal")
+    bridge = GuiBridgeServer(win, parent=win)
+    if not headless and bridge.start():
+        app.aboutToQuit.connect(bridge.stop)
+        win._log("MCP live bridge ready")
+    elif not headless:
+        win._log(f"MCP live bridge unavailable: {bridge.error}")
     # optional: "python main.py <project.json>" (or the EXE with a project file)
     start = project_arg()
     if start is not None:

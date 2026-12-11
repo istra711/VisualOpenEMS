@@ -5441,6 +5441,32 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction("Clear list").triggered.connect(self._clear_recent_projects)
 
+    def _replace_project_from_bridge(
+        self, project_data: dict, primitives: list[dict]
+    ) -> None:
+        """Replace the in-memory project with an MCP-patched version.
+
+        The project file is not written and the saved baseline is not touched,
+        so the GUI reports unsaved changes and the user can review/save them.
+        """
+        self.project = Project.from_dict(dict(project_data))
+        self.primitives = [dict(item) for item in primitives]
+        self.project.primitives = list(self.primitives)
+        self._mesh_sig = None
+        self._viewer_geometry_sig = None
+        self._mesh_prefer_recorded = False
+        self._mesh_build_generation += 1
+        self._sync_form_from_project()
+        self._refresh_tree()
+        self._refresh_materials()
+        self._refresh_ports()
+        self._update_window_title()
+        self._update_run_actions()
+        self.statusBar().showMessage(
+            "MCP updated the project in memory - save it to keep the changes",
+            8000,
+        )
+
     def _open_recent_project(self, path: Path) -> None:
         if not Path(path).exists():
             self._log(f"Recent project no longer exists: {path}")

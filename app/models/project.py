@@ -702,6 +702,13 @@ class GeometryFile:
     object_names: list[str] = field(default_factory=list)
 
 
+#: ``project.results`` keys that are metadata, not filesystem paths.  Without
+#: this, loading a project would turn ``status="setup"`` into ``<dir>/setup``.
+_RESULTS_METADATA_KEYS = frozenset(
+    {"time", "status", "run_id", "label", "kind", "created"}
+)
+
+
 def _path_for_json(value: Any, base: Path, *, relative: bool) -> Any:
     """Convert one path string; non-strings and empty strings pass through."""
     if not isinstance(value, str) or not value.strip():
@@ -730,7 +737,7 @@ def _map_project_paths(data: dict[str, Any], base: Path, *, relative: bool) -> N
     results = data.get("results")
     if isinstance(results, dict):
         for key, value in list(results.items()):
-            if key != "time":
+            if key not in _RESULTS_METADATA_KEYS:
                 results[key] = _path_for_json(value, base, relative=relative)
 
     sparam_ref = data.get("sparam_reference")

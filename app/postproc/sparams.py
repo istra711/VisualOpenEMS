@@ -784,13 +784,13 @@ def write_touchstone(
     lines.append(f"! ports={n} z0={z0} ohm")
     for c in comments or []:
         lines.append(f"! {c}")
-    lines.append(f"# Hz S R {z0:g}")
-    for i, f in enumerate(freqs):
-        parts = [f"{f:.10e}"]
+    lines.append(f"# Hz S MA R {z0:g}")
+    for index, frequency in enumerate(freqs):
+        parts = [f"{frequency:.10e}"]
         # Touchstone order for n-port: S11 S21 ... Sn1 S12 S22 ... (column-major)
-        for j in range(n):
-            for i_row in range(n):
-                val = s_mat[i, i_row, j]
+        for column in range(n):
+            for row in range(n):
+                val = s_mat[index, row, column]
                 mag = abs(val)
                 ang = np.degrees(np.angle(val))
                 parts.append(f"{mag:.10e}")
