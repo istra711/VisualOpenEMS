@@ -10836,6 +10836,8 @@ class MainWindow(QMainWindow):
             return
         if not self._check_engine_capabilities():
             return
+        if not self._preflight_run_checks():
+            return
         if not self._confirm_replace_staged_run():
             return
         self._discard_result_state("new simulation")
@@ -10852,15 +10854,6 @@ class MainWindow(QMainWindow):
         if not self._check_run_disk_space(work):
             return
         f0 = self.project.mesh.target_frequency or 2.45e9
-        fc = max(1e6, 0.5 * abs(self.project.mesh.stop_frequency - self.project.mesh.start_frequency))
-        # User-controlled max_timesteps — warn below recommended floor, do not silently override.
-        min_ts = 150_000
-        user_ts = int(self.project.sim.max_timesteps or 0)
-        if user_ts < min_ts:
-            self._log(
-                f"WARNING: max_timesteps={user_ts} < recommended {min_ts} "
-                f"(f0={f0/1e9:.3f} GHz, fc={fc/1e9:.3f} GHz). Using your value — may not converge."
-            )
         self._log_computed_summary()
         self._run_step("Generating run script")
         try:
@@ -11425,6 +11418,103 @@ class MainWindow(QMainWindow):
             except Exception as e:  # noqa: BLE001 — never break the report
                 self._log(f"Mesh Viewer engine-cell mark failed: {e}")
         return text
+
+    def _preflight_run_checks(self) -> bool:
+        """Ask about conditions that can hide the antenna pattern.
+
+        Runs before the staging folder is created, so Abort leaves the
+        project and the previous run untouched.  The mode is stored in
+        ``sim.run_check_mode`` (Simulation Parameters -> Pre-run checks).
+        """
+        from app.simulation.run_checks import (
+            apply_repairs,
+            check_run,
+            issue_summary,
+            normalize_run_check_mode,
+        )
+
+        mode = normalize_run_check_mode(
+            getattr(self.project.sim, "run_check_mode", "ask")
+        )
+        if mode == "ignore":
+            return True
+        result = check_run(
+            self.project,
+            self.primitives,
+            getattr(self, "_last_mesh_timing", None),
+        )
+        self._last_run_check = result
+        if not result.issues:
+            return True
+        for issue in result.issues:
+            self._log(
+                f"Pre-run check [{issue.severity}] {issue.title}: {issue.detail}"
+            )
+        if mode == "warn":
+            self._log(
+                "Pre-run check: continuing because 'Warn in log and continue' "
+                "is selected."
+            )
+            return True
+        if mode == "abort":
+            QMessageBox.warning(
+                self,
+                "Simulation aborted",
+                "The pre-run check refused the run:\n\n"
+                f"{issue_summary(result)}\n\n"
+                "Fix the settings, or change Simulation Parameters -> "
+                "Pre-run checks to 'Ask before starting' or 'Warn in log and "
+                "continue'.",
+            )
+            self._log("Simulation aborted by the pre-run check (mode=abort).")
+            return False
+
+        from app.ui.run_check_dialog import RunCheckDialog
+
+        dlg = RunCheckDialog(result, self)
+        if not dlg.exec() or dlg.choice == "abort":
+            self._log("Simulation cancelled in the pre-run check.")
+            return False
+        if dlg.choice == "repair":
+            applied = apply_repairs(self.project, self.primitives, result)
+            if applied:
+                self._sync_form_from_project()
+                self._log("Pre-run repair applied: " + "; ".join(applied))
+            else:
+                self._log("Pre-run repair: no safe change could be applied.")
+            remaining = check_run(
+                self.project,
+                self.primitives,
+                getattr(self, "_last_mesh_timing", None),
+            )
+            for issue in remaining.issues:
+                self._log(
+                    f"Pre-run check remaining [{issue.severity}] "
+                    f"{issue.title}: {issue.detail}"
+                )
+        if dlg.remember_warn:
+            self._set_run_check_mode("warn")
+            self._log(
+                "Pre-run checks will only log warnings for this project from "
+                "now on (Simulation Parameters -> Pre-run checks)."
+            )
+        return True
+
+    def _set_run_check_mode(self, mode: str) -> None:
+        """Store the pre-run mode and mirror it into the hidden/deferred panel."""
+        from PySide6.QtCore import QSignalBlocker
+
+        from app.simulation.run_checks import normalize_run_check_mode
+
+        mode = normalize_run_check_mode(mode)
+        self.project.sim.run_check_mode = mode
+        combo = getattr(self.sim_params, "cmb_run_check", None)
+        if combo is not None:
+            index = combo.findData(mode)
+            if index >= 0:
+                with QSignalBlocker(combo):
+                    combo.setCurrentIndex(index)
+        self.sim_params.refresh_computed(self.project)
 
     def _on_show_sim_status(self) -> None:
         """Simulation menu: status / quality report of the last run."""

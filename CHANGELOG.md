@@ -11,6 +11,39 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.23.2] - 2026-12-12
+
+### Added
+
+- **Pre-run simulation check.** Before Run Simulation the GUI now looks for
+  settings that can hide the antenna pattern: too few timesteps, fewer than
+  three excitation periods, an NF2FF box inside the reactive near field and an
+  NF2FF reference centre away from the box centre. The warning dialog offers
+  **Continue anyway**, **Apply fixes and continue** (raises NrTS to the
+  mesh/sweep recommendation and centres the NF2FF box) and **Abort**; Abort
+  leaves the project and the previous run untouched.
+- **Selectable behaviour.** *Simulation Parameters → Pre-run checks* provides
+  *Ask before starting* (default), *Abort on problems*, *Warn in log and
+  continue* and *Ignore*. The choice is stored in the project
+  (`sim.run_check_mode`); the dialog can remember "warn only" for the project.
+- The check uses the built mesh timing when available (three periods of the
+  excitation and `suggested_nr_ts`, floored at 150,000 and capped at the
+  timestep maximum); without a mesh build it falls back to 150,000.
+- A too-small NF2FF clearance is reported with the concrete remedy (larger air
+  margin or Antenna simulation mode plus Build Mesh) but never changed
+  silently, so the gate cannot trigger an unexpected mesh rebuild.
+- German/English user guides, built-in Help and the changelog document the new
+  option and dialog.
+
+### Changed
+
+- The previous "max_timesteps below 150000" log warning moved into the
+  pre-run check and no longer prints on every run when the option is set to
+  *Ignore*.
+- The watchable GUI tutorial sets its deliberate 300-step demo project to
+  *Warn in log and continue*, so the bridge-driven run is not blocked by the
+  interactive dialog; the warnings remain visible in the solver log.
+
 ## [0.23.1] - 2026-12-12
 
 ### Added

@@ -384,6 +384,17 @@ separate, movable window with **all** simulation parameters — two tabs:
 | **Simulation-Parameter** | Computed (read-only), excitation & convergence (end criteria, NrTS), boundary conditions ×6 + PML, **all sides equal** (PEC/PMC/MUR/PML + Apply to all six), air margin, mesh overrides, patch geometry |
 | **NF2FF-Parameter** | Enable far-field (NF2FF), **evaluation frequencies** (mode: *Auto (S11 minimum)* / *N points (mesh range)* / *Frequency list*), θ/φ steps, Fit/Edit NF2FF box |
 
+**Pre-run checks.** The *Pre-run checks* option on the Simulation-Parameter
+tab controls what happens before every run: *Ask before starting* (dialog),
+*Abort on problems* (refuse the run), *Warn in log and continue* (log only)
+or *Ignore*. The check looks for too few timesteps, fewer than three
+excitation periods, an NF2FF box in the reactive near field and an NF2FF
+centre away from the box centre. The dialog offers *Continue anyway*,
+*Apply fixes and continue* (raises NrTS to the recommendation and centres
+the NF2FF box) and *Abort*. A too-small NF2FF clearance needs a larger air
+margin or Antenna simulation mode plus Build Mesh; it is reported, not
+changed silently.
+
 **Evaluation frequencies** (NF2FF tab) select at how many frequencies the
 far field is recomputed:
 

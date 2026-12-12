@@ -391,6 +391,14 @@ Tab Simulation-Parameter
     • Patch / geometry readout when using the built-in patch preset.
   Overrides
     • Max timesteps, end criteria (S-param stability).
+    - Pre-run checks: Ask (dialog), Abort (refuse the run), Warn (log and
+      continue) or Ignore (skip). Before Run Simulation the check looks for
+      too few timesteps, fewer than three excitation periods, an NF2FF box
+      in the reactive near field and an off-centre NF2FF reference. The Ask
+      dialog offers Continue, Apply fixes (raise NrTS, centre the NF2FF box)
+      or Abort. A low NF2FF clearance needs a larger air margin / Antenna
+      simulation mode and a mesh rebuild; it is reported, not changed
+      silently.
     • Boundary xmin/xmax/ymin/ymax/zmin/zmax (PEC / PMC / MUR / PML).
       “All sides equal” + “Apply to all six” sets every face in one action;
       individual faces can still be changed afterwards.
@@ -481,6 +489,9 @@ Tips
   • Change max_timesteps / end_criteria here before a long run. **Suggest**
     next to NrTS derives a value from the built mesh (smallest cell/timestep)
     and the 201-point sweep's DFT window, plus a domain-crossing minimum.
+    If Run Simulation stops with a pre-run dialog, "Apply fixes and continue"
+    raises NrTS to that recommendation and centres the NF2FF box; "Abort"
+    leaves the project and the previous run unchanged.
   • The end criterion is entered in dB (0 dB = energy at start; the run stops
     when the residual energy has dropped by this much, e.g. -50 dB = linear 1e-5).
   • Threads (numThreads): 0 = Auto (all cores). Set e.g. 4 to leave cores free
@@ -2441,7 +2452,14 @@ design frequency.
      comes out distorted even though the plot looks fine (a dipole then reads
      e.g. Dmax 3.3 dBi / 45° beamwidth instead of 2.1 dBi / 78°).
      "Fit NF2FF to Geometry" sets the centre to the box centre; a run warns and
-     snaps it back if a project still carries a stale centre.
+     snaps it back if a project still carries a stale centre. The pre-run
+     check shows this before the run and can centre the box for you.
+   - Timesteps: a run that stops after a few hundred steps cannot radiate a
+     usable pattern. The pre-run check compares NrTS with the mesh/sweep
+     recommendation and with three excitation periods; "Apply fixes and
+     continue" raises it. If the dialog says the NF2FF box is inside the
+     reactive near field, enlarge the air margin or use Antenna simulation
+     mode and rebuild the mesh before expecting a reliable absolute pattern.
    • Equal margins: give the box the SAME stand-off on all six faces (centred
      on the geometry). A one-sided box sits close to the structure on the near
      faces (reactive near field) and tilts the pattern. This is a recommendation

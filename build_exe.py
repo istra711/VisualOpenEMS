@@ -147,6 +147,28 @@ def _stage_base_app() -> Path:
     return target
 
 
+def _example_datas() -> list[tuple[str, str]]:
+    """Example files for the bundle, without generated/tutorial run output.
+
+    ``examples/mcp_tutorial/patch_2g45_gui`` is created by the GUI tutorial
+    and git-ignored; it can contain local paths and solver output and must not
+    end up in a release EXE.
+    """
+    base = ROOT / "examples"
+    skip = ("mcp_tutorial", "patch_2g45_gui")
+    entries: list[tuple[str, str]] = []
+    for path in sorted(base.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(base)
+        if relative.parts[:2] == skip:
+            continue
+        if "__pycache__" in relative.parts or relative.suffix == ".pyc":
+            continue
+        entries.append((str(path), (Path("examples") / relative.parent).as_posix()))
+    return entries
+
+
 def _write_spec() -> Path:
     BUILD.mkdir(parents=True, exist_ok=True)
     app_base = _stage_base_app()
@@ -160,7 +182,7 @@ datas = [
     (r"{app_base}", "app"),
     (r"{ROOT / 'assets'}", "assets"),
     (r"{ROOT / 'third_party' / 'easyMesh4openEMS'}", "third_party/easyMesh4openEMS"),
-    (r"{ROOT / 'examples'}", "examples"),
+    *{_example_datas()!r},
 ]
 binaries = []
 hiddenimports = [

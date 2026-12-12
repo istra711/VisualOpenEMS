@@ -391,6 +391,17 @@ zwei Tabs:
 | **Simulation-Parameter** | Computed (read-only), Excitation & convergence (End criteria, NrTS), Boundary conditions ×6 + PML, **All sides equal** (PEC/PMC/MUR/PML + Apply to all six), Air margin, Mesh-Overrides, Patch-Geometrie |
 | **NF2FF-Parameter** | Enable far-field (NF2FF), **Evaluation frequencies** (Mode: *Auto (S11 minimum)* / *N points (mesh range)* / *Frequency list*), θ/φ-Steps, Fit/Edit NF2FF-Box |
 
+**Pre-run checks (Vor dem Start).** Die Option *Pre-run checks* im Tab
+Simulation-Parameter steuert, was vor jedem Run passiert: *Ask before
+starting* (Dialog), *Abort on problems* (Lauf ablehnen), *Warn in log and
+continue* (nur protokollieren) oder *Ignore*. Geprüft werden zu wenige
+Timesteps, weniger als drei Exzitationsperioden, eine NF2FF-Box im reaktiven
+Nahfeld und ein NF2FF-Zentrum außerhalb der Boxenmitte. Der Dialog bietet
+*Continue anyway*, *Apply fixes and continue* (setzt NrTS auf den
+Empfehlungswert und zentriert die NF2FF-Box) und *Abort*. Eine zu geringe
+NF2FF-Distanz erfordert einen größeren Luftrand oder den Antenna-Modus mit
+anschließendem Build Mesh; sie wird gemeldet, nicht still geändert.
+
 **Evaluation frequencies** (NF2FF-Tab) legen fest, an wie vielen Frequenzen
 das Fernfeld nachgerechnet wird:
 

@@ -88,6 +88,18 @@ def main() -> int:
     win._sync_project_from_form()
     assert win.project.sim.max_timesteps == 50_000
 
+    # Pre-run advisor mode is persisted and mirrored into the panel
+    assert win.sim_params.cmb_run_check.currentData() == "ask"
+    win.sim_params.cmb_run_check.setCurrentIndex(
+        win.sim_params.cmb_run_check.findData("warn")
+    )
+    win._sync_project_from_form()
+    assert win.project.sim.run_check_mode == "warn"
+    win._set_run_check_mode("abort")
+    assert win.project.sim.run_check_mode == "abort"
+    assert win.sim_params.cmb_run_check.currentData() == "abort"
+    win._set_run_check_mode("ask")
+
     # Independent start/stop frequencies (not forced to f0±fc)
     # Spins show the current display unit (GHz by default) — set display values
     win.spn_start_f.setValue(2.0)
@@ -244,6 +256,30 @@ def main() -> int:
     panel.cmb_nf2ff_box_mode.setCurrentIndex(manual_idx)
     win._sync_project_from_form()
     assert win.project.nf2ff.box_mode == "manual"
+
+    # Pre-run check integration: Repair raises NrTS without touching the mesh
+    from app.ui import run_check_dialog as _rcd
+
+    class _FakeRunCheckDialog:
+        choice = "repair"
+        remember_warn = False
+
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def exec(self) -> int:
+            return 1
+
+    _real_dialog = _rcd.RunCheckDialog
+    _rcd.RunCheckDialog = _FakeRunCheckDialog
+    try:
+        win.project.sim.run_check_mode = "ask"
+        win.project.sim.max_timesteps = 1_000
+        win.sim_params.spn_max_ts.setValue(1_000)
+        assert win._preflight_run_checks() is True
+        assert win.project.sim.max_timesteps >= 150_000
+    finally:
+        _rcd.RunCheckDialog = _real_dialog
 
     win.close()
     print("SIM PARAMS OK", tabs, tab_labels)

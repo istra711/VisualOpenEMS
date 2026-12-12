@@ -463,6 +463,10 @@ class SimSpec:
     end_criteria: float = 1e-5
     max_timesteps: int = 1_000_000
     max_time: float | None = None  # seconds; None => use end criteria
+    # Pre-run advice: "ask" shows the warnings dialog, "abort" refuses the run,
+    # "warn" logs and continues, "ignore" skips the check. See
+    # app.simulation.run_checks.
+    run_check_mode: str = "ask"
     nf2ff_enabled: bool = True
     field_dumps_enabled: bool = True
     num_threads: int = 0  # 0 => all

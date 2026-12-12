@@ -188,6 +188,11 @@ async def main(args: argparse.Namespace) -> int:
                                 "fields": {
                                     "end_criteria": 0.01,
                                     "max_timesteps": args.steps,
+                                    # The 300-step demo is deliberately short.
+                                    # Warn in the log instead of opening the
+                                    # interactive pre-run dialog, which would
+                                    # block the bridge-driven run.
+                                    "run_check_mode": "warn",
                                 },
                             }
                         ],

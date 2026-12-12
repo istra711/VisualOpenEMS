@@ -447,8 +447,10 @@ Without arguments the batch uses `--reset`; other options such as
 The flow:
 
 - MCP creates a **new** project `patch_2g45_gui` and opens it with `live=true`.
-- An MCP patch sets `end_criteria=0.01` and the short-run `max_timesteps`; the
-  GUI reloads the saved change automatically.
+- An MCP patch sets `end_criteria=0.01`, the short-run `max_timesteps` and
+  `run_check_mode="warn"`; the GUI reloads the saved change automatically.
+  The pre-run check logs its warnings instead of opening a dialog the bridge
+  would have to wait for.
 - The bridge starts **Build Mesh** in the GUI and then shows the Mesh Viewer.
 - The bridge starts **Run Simulation**. The solver log and progress run in the
   GUI window; the script waits for the run to finish.

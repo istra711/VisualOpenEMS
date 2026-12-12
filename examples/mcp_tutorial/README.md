@@ -29,6 +29,11 @@ Watch it in the running GUI (start VisualopenEMS first):
 .venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_gui_tutorial.py --reset
 ```
 
+The GUI tutorial deliberately runs only 300 timesteps. It therefore sets the
+project's pre-run check to *Warn in log and continue*, so the quick run logs
+the short-run warnings in the GUI instead of waiting on the interactive
+pre-run dialog.
+
 Documentation:
 
 - [German](../../docs/MCP_TUTORIAL_DE.md)

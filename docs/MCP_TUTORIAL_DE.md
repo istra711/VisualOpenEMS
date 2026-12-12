@@ -454,8 +454,10 @@ Der Ablauf:
 
 - MCP legt ein **neues** Projekt `patch_2g45_gui` an und öffnet es mit
   `live=true` im Fenster.
-- Ein MCP-Patch setzt `end_criteria=0.01` und `max_timesteps` für den kurzen
-  Lauf; die GUI lädt die gespeicherte Änderung automatisch neu.
+- Ein MCP-Patch setzt `end_criteria=0.01`, `max_timesteps` und
+  `run_check_mode="warn"` für den kurzen Lauf; die GUI lädt die gespeicherte
+  Änderung automatisch neu. Der Pre-run-Check protokolliert seine Warnungen
+  im Log, statt einen Dialog zu öffnen, auf den die Bridge warten müsste.
 - Die Bridge startet in der GUI **Build Mesh**; danach wird der Mesh Viewer
   angezeigt.
 - Die Bridge startet **Run Simulation**. Der Solver-Log und der Fortschritt
