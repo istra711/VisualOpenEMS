@@ -106,7 +106,7 @@ def _wait_until_idle(
 
 
 async def main(args: argparse.Namespace) -> int:
-    client = GuiBridgeClient()
+    client = GuiBridgeClient(timeout=15.0)
     gui_proc = None
     try:
         try:
@@ -167,6 +167,11 @@ async def main(args: argparse.Namespace) -> int:
                 )
                 print("Project created and opened in the GUI:")
                 print(" ", created["data"]["project_path"])
+                if client.status().get("dirty"):
+                    saved = client.save_project()
+                    if not saved.get("saved"):
+                        raise RuntimeError(f"GUI could not save the new project: {saved}")
+                    print("Initial GUI project saved.")
                 _pause(args, "Watch the project in the 3D/Geometry view.")
 
                 patched = await _call(

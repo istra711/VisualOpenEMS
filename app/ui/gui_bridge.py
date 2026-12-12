@@ -212,6 +212,8 @@ class GuiBridgeServer(QObject):
             return self._snapshot()
         if command == "apply":
             return self._apply(args)
+        if command == "save":
+            return self._save()
         if command == "build_mesh":
             return self._build_mesh()
         if command == "run":
@@ -335,6 +337,29 @@ class GuiBridgeServer(QObject):
             "dirty": True,
             "path": str(after.get("path") or ""),
             "signature": str(after.get("signature") or ""),
+        }
+
+    def _save(self) -> dict[str, Any]:
+        busy = self._busy_reason()
+        if busy:
+            return {"saved": False, "reason": "busy", "busy": busy}
+        if getattr(self.window, "_current_file_path", None) is None:
+            return {"saved": False, "reason": "no_project_file"}
+        save = getattr(self.window, "_on_save", None)
+        if not callable(save):
+            return {"saved": False, "reason": "unsupported_window"}
+        try:
+            save()
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "saved": False,
+                "reason": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        return {
+            "saved": True,
+            "path": str(self.window._current_file_path),
+            "dirty": bool(self.window._has_unsaved_project_changes()),
         }
 
     def _build_mesh(self) -> dict[str, Any]:

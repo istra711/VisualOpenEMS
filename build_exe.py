@@ -118,10 +118,8 @@ DROP = [
     "PySide6/Qt6QmlMeta.dll",
     "PySide6/Qt6QmlWorkerScript.dll",
     "PySide6/Qt6Pdf.dll",
-    "PySide6/Qt6Network.dll",
-    "PySide6/QtNetwork.pyd",
-    "PySide6/plugins/tls/",
-    "PySide6/plugins/networkinformation/",
+    # QtNetwork is required by the live GUI bridge (QTcpServer).
+    # Keep Qt6Network.dll and QtNetwork.pyd.
     "PySide6/plugins/platforms/qdirect2d.dll",
     "PySide6/Qt6VirtualKeyboard.dll",
     "PySide6/plugins/platforminputcontexts/",

@@ -217,6 +217,9 @@ class GuiBridgeClient:
             signature=str(signature),
         )
 
+    def save_project(self) -> dict[str, Any]:
+        return self._request("save")
+
     def build_mesh(self) -> dict[str, Any]:
         return self._request("build_mesh")
 
