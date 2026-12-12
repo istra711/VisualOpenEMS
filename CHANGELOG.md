@@ -11,6 +11,27 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.24.1] - 2026-12-12
+
+### Changed
+
+- **Viewer colours is now a submenu of Viewer settings.**
+  *Settings → Viewer settings* contains *Viewer settings…* and the
+  *Viewer colours* submenu with separate entries for **Field Viewer…**,
+  **3D Design…** and **3D Antenna Pattern…**. Each entry opens the palette
+  dialog on the matching tab instead of showing one combined top-level item.
+
+### Added
+
+- **Opacity and transparency per VTK viewer.** Each palette page now has an
+  *Opacity / transparency* section:
+  - Field Viewer: geometry ghost opacity and field-surface transparency.
+  - 3D Design: global geometry opacity and domain/NF2FF overlay transparency.
+  - Antenna Pattern 3D: surface opacity, wireframe transparency and reference
+    grid transparency.
+  The values are stored with the colours in `app_settings.json`, applied live
+  by Preview, restored by Cancel and mirrored to pop-outs.
+
 ## [0.24.0] - 2026-12-12
 
 ### Added

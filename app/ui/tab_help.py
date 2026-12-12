@@ -1063,11 +1063,13 @@ geometry / port / NF2FF edits are shown as soon as the tree refreshes.
 Scene
   - Geometry: project boxes, cylinders, spheres, polygons and imported STL.
     Per-object colour, transparency and visibility from the project are used.
-  - Colours: Settings → Viewer colours… edits the background, X/Y/Z axes,
-    ruler labels, domain/NF2FF/port outlines and the selection outline. The
-    palette applies live to this tab and its pop-out; Preview/Cancel/Save work
-    like Viewer settings. Per-object material colours stay in the project.
-  - Opacity: global geometry opacity (100 % = solid).
+  - Viewer colours: Settings → Viewer settings → Viewer colours → 3D Design…
+    edits the background, X/Y/Z axes, ruler labels, domain/NF2FF/port outlines,
+    selection outline, geometry opacity and overlay transparency. The palette
+    applies live to this tab and its pop-out; Preview/Cancel/Save work like
+    Viewer settings. Per-object material colours stay in the project.
+  - Opacity: global geometry opacity (100 % = solid) is also available in the
+    scene panel; the saved default comes from Viewer colours → 3D Design.
   - Domain box: exact simulation area when the Mesh Viewer has a built CSX;
     otherwise the geometry bounds plus the project's boundary air margins.
     When it is switched off, the numeric ruler, the in-scene triad and the
@@ -2165,10 +2167,11 @@ Buttons / controls
     Reset view). Picking one applies it immediately **and is remembered**: every
     field loaded afterwards starts in that view (same setting as Settings →
     Viewer settings… → Field Viewer → "Default view"; the pop-out mirrors it).
-  • Colours: Settings → Viewer colours… edits the background, geometry ghosts,
-    X/Y/Z axes and ruler, field outline and colour-bar text. The palette
-    applies live to the Field Viewer and its pop-out; the same dialog also
-    covers the 3D Design and Antenna Pattern VTK windows.
+  • Viewer colours: Settings → Viewer settings → Viewer colours → Field
+    Viewer… edits the background, geometry ghosts, X/Y/Z axes and ruler, field
+    outline, colour-bar text, geometry opacity and surface transparency. The
+    palette applies live to the Field Viewer and its pop-out; the same submenu
+    has separate entries for 3D Design and 3D Antenna Pattern.
   • Next to it the bold box tells **which field is on screen**: the loaded file
     name without the frame number, e.g. "Field: E_substrate [V/m]". Hover it for
     the file name, the series length (frames) and the array.

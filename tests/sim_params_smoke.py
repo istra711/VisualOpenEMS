@@ -389,15 +389,36 @@ def main() -> int:
         == DEFAULT_ANTENNA_VTK_COLORS["background_top"]
     )
     custom = {
-        "field": {"background": "#112233", "axis_x": "#445566"},
-        "design": {"background": "#223344", "selection": "#778899"},
-        "antenna": {"background_top": "#334455", "peak": "#aabbcc"},
+        "field": {
+            "background": "#112233",
+            "axis_x": "#445566",
+            "geometry_opacity": 33.0,
+            "surface_transparency": 25.0,
+        },
+        "design": {
+            "background": "#223344",
+            "selection": "#778899",
+            "geometry_opacity": 66.0,
+            "overlay_transparency": 20.0,
+        },
+        "antenna": {
+            "background_top": "#334455",
+            "peak": "#aabbcc",
+            "surface_opacity": 90.0,
+            "wireframe_transparency": 50.0,
+        },
     }
     win._apply_viewer_color_schemes(custom, persist=True)
     assert win.vtk_viewer.colors()["background"] == "#112233"
     assert win.vtk_viewer.colors()["axis_x"] == "#445566"
+    assert win.vtk_viewer.colors()["geometry_opacity"] == 33.0
+    assert win.vtk_viewer.colors()["surface_transparency"] == 25.0
+    assert win.vtk_viewer.sld_geom.value() == 33
     assert win.design_viewer.colors()["selection"] == "#778899"
+    assert win.design_viewer.colors()["geometry_opacity"] == 66.0
+    assert win.design_viewer.sld_geom.value() == 66
     assert win.antenna_viewer.colors()["peak"] == "#aabbcc"
+    assert win.antenna_viewer.colors()["surface_opacity"] == 90.0
     assert win.settings.field_viewer_colors == custom["field"]
     assert win.settings.design_viewer_colors == custom["design"]
     assert win.settings.antenna_vtk_colors == custom["antenna"]
@@ -409,9 +430,12 @@ def main() -> int:
     )
     assert dlg.windowTitle() == "Viewer colours"
     assert dlg.values()["field"]["background"] == "#112233"
+    assert dlg.values()["field"]["geometry_opacity"] == 33.0
+    assert dlg.values()["design"]["overlay_transparency"] == 20.0
+    assert dlg.values()["antenna"]["wireframe_transparency"] == 50.0
     dlg.close()
     win._apply_viewer_color_schemes(
-        {"field": {}, "design": {}, "antenna": {}}
+        {"field": {}, "design": {}, "antenna": {}}, persist=True
     )
     assert win.vtk_viewer.colors()["background"] == DEFAULT_FIELD_COLORS["background"]
     assert win.design_viewer.colors()["background"] == DEFAULT_DESIGN_COLORS["background"]

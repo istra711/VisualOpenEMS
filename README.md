@@ -970,11 +970,13 @@ azimuth; the data comes from the `nf2ff.json` of the last run.*
   navigation, with live preview under *Settings → Viewer settings…*; a
   **Preview** button applies changes without saving, **Cancel** restores them;
   remembered across sessions
-- **Viewer colours** under *Settings → Viewer colours…* — separate palettes for
-  the VTK Field Viewer, 3D Design and Antenna Pattern 3D (background, axes,
-  geometry/overlays, selection, colour-bar text and orientation markers), with
-  live preview, per-tab reset and pop-out mirroring; the 2D Mesh Viewer
-  colours stay in *Viewer settings… → Mesh colours*
+- **Viewer colours** under *Settings → Viewer settings → Viewer colours* — a
+  submenu with separate entries for the VTK Field Viewer, 3D Design and
+  Antenna Pattern 3D. Each page has colours (background, axes,
+  geometry/overlays, selection, colour-bar text and orientation markers),
+  **opacity** and **transparency** values, live preview, per-tab reset and
+  pop-out mirroring; the 2D Mesh Viewer colours stay in
+  *Viewer settings… → Mesh colours*
 - **Series playback** over the time or frequency steps, with an arrow-motion
   readout per step
 - **Export** — VTK rectilinear grids (`.vtr`) plus a ParaView collection

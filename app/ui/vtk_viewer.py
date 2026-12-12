@@ -68,7 +68,7 @@ from app.colormaps import (  # noqa: F401 — re-exported for the settings dialo
 from app.ui.number_field import SciSpinBox
 from app.viewer_colors import (
     DEFAULT_FIELD_COLORS,
-    normalize_colors,
+    normalize_palette,
     rgb01,
 )
 
@@ -684,7 +684,8 @@ class VtkFieldViewer(QWidget):
         super().__init__(parent)
         self.work_dir = Path(work_dir) if work_dir else None
         self.project_name = "Untitled"
-        self._colors = normalize_colors(None, self.COLOR_DEFAULTS)
+        self._colors = normalize_palette(None, self.COLOR_DEFAULTS)
+        self._surface_opacity = 0.85
         self._vtk = None
         self._iren = None
         self._renderer = None
@@ -821,8 +822,8 @@ class VtkFieldViewer(QWidget):
         )
         self.chk_geom.toggled.connect(self._draw_geometry)
         self.sld_geom = QSpinBox()
-        self.sld_geom.setRange(0, 40)
-        self.sld_geom.setValue(12)
+        self.sld_geom.setRange(0, 100)
+        self.sld_geom.setValue(int(self._colors.get("geometry_opacity", 12.0)))
         self.sld_geom.setSuffix(" %")
         self.sld_geom.setToolTip("Geometry opacity in percent (0 = invisible).")
         self.sld_geom.valueChanged.connect(self._draw_geometry)
@@ -1646,8 +1647,27 @@ class VtkFieldViewer(QWidget):
 
     def set_colors(self, options: dict | None = None) -> None:
         """Apply a colour palette; live if the VTK pane already exists."""
-        self._colors = normalize_colors(options, self.COLOR_DEFAULTS)
+        self._colors = normalize_palette(options, self.COLOR_DEFAULTS)
+        self._apply_effect_options()
         self._apply_color_options()
+
+    def _apply_effect_options(self) -> None:
+        """Mirror opacity/transparency settings into the existing widgets."""
+        try:
+            opacity = max(
+                0.0, min(100.0, float(self._colors.get("geometry_opacity", 12.0)))
+            )
+            if hasattr(self, "sld_geom"):
+                self.sld_geom.blockSignals(True)
+                self.sld_geom.setValue(int(round(opacity)))
+                self.sld_geom.blockSignals(False)
+            transparency = max(
+                0.0,
+                min(100.0, float(self._colors.get("surface_transparency", 15.0))),
+            )
+            self._surface_opacity = 1.0 - transparency / 100.0
+        except (TypeError, ValueError):
+            pass
 
     def _apply_color_options(self) -> None:
         """Push the palette into the render window and redraw what is shown."""
@@ -4364,7 +4384,7 @@ class VtkFieldViewer(QWidget):
             mapper.ScalarVisibilityOff()
         actor = vtk.vtkActor()
         actor.SetMapper(mapper)
-        actor.GetProperty().SetOpacity(0.85)
+        actor.GetProperty().SetOpacity(self._surface_opacity)
         return actor, cutter.GetOutput()
 
     def _contour_actor(self, vtk, data, name: str, count: int):
@@ -4550,6 +4570,7 @@ class VtkFieldViewer(QWidget):
         if mapper is not None and show_field:
             actor = vtk.vtkActor()
             actor.SetMapper(mapper)
+            actor.GetProperty().SetOpacity(self._surface_opacity)
             if rep == "Wireframe":
                 # representation lives on the property, not on the mapper
                 actor.GetProperty().SetRepresentationToWireframe()

@@ -50,7 +50,7 @@ from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter, MultipleLocator
 
 from app.postproc.nf2ff import load_nf2ff_json  # noqa: E402
-from app.viewer_colors import DEFAULT_ANTENNA_VTK_COLORS, normalize_colors, rgb01
+from app.viewer_colors import DEFAULT_ANTENNA_VTK_COLORS, normalize_palette, rgb01
 
 
 def half_power_beamwidth(
@@ -361,6 +361,7 @@ class Antenna3DWindow(QMainWindow):
         dst = self.viewer
         if source is None:
             return
+        dst.set_colors(source.colors())
         widgets = (
             dst.cmb_plot,
             dst.cmb_freq,
@@ -406,7 +407,6 @@ class Antenna3DWindow(QMainWindow):
         finally:
             for widget in widgets:
                 widget.blockSignals(False)
-        dst.set_colors(source.colors())
 
     def _connect_sync(self) -> None:
         source = self.source
@@ -802,7 +802,7 @@ class AntennaPatternViewer(QWidget):
         self.data: dict | None = None
         self.data_path: Path | None = None
         #: VTK 3D colours (Settings -> Viewer colours)
-        self._colors = normalize_colors(None, DEFAULT_ANTENNA_VTK_COLORS)
+        self._colors = normalize_palette(None, DEFAULT_ANTENNA_VTK_COLORS)
         # 3D presentation state (quality is normally set from AppSettings)
         self._quality = self._normalise_quality(quality)
         self._view3d = tuple(self.DEFAULT_VIEW)
@@ -1574,7 +1574,7 @@ class AntennaPatternViewer(QWidget):
 
     def set_colors(self, options: dict | None = None) -> None:
         """Apply the VTK 3D palette; live if the 3D view is visible."""
-        self._colors = normalize_colors(options, DEFAULT_ANTENNA_VTK_COLORS)
+        self._colors = normalize_palette(options, DEFAULT_ANTENNA_VTK_COLORS)
         self._apply_color_options()
 
     def _apply_color_options(self) -> None:
@@ -1584,6 +1584,22 @@ class AntennaPatternViewer(QWidget):
                 "font-weight: 600; color: "
                 f"{self._colors['title']}; padding: 2px 4px;"
             )
+        try:
+            transparency = max(
+                0.0,
+                min(
+                    100.0,
+                    float(self._colors.get("graticule_transparency", 70.0)),
+                ),
+            )
+            self._grid_alpha = max(0.05, min(1.0, 1.0 - transparency / 100.0))
+            spin = getattr(self, "spn_grid_alpha", None)
+            if spin is not None:
+                spin.blockSignals(True)
+                spin.setValue(self._grid_alpha)
+                spin.blockSignals(False)
+        except (TypeError, ValueError):
+            pass
         renderer = getattr(self, "vtk_renderer", None)
         if renderer is not None:
             renderer.SetBackground(
@@ -3871,6 +3887,18 @@ class AntennaPatternViewer(QWidget):
                 DEFAULT_ANTENNA_VTK_COLORS["pattern"],
             )
         )
+        try:
+            prop.SetOpacity(
+                max(
+                    0.0,
+                    min(
+                        1.0,
+                        float(self._colors.get("surface_opacity", 100.0)) / 100.0,
+                    ),
+                )
+            )
+        except (TypeError, ValueError):
+            pass
         renderer.AddActor(actor)
         self.vtk_pattern_actor = actor
 
@@ -3888,7 +3916,22 @@ class AntennaPatternViewer(QWidget):
             )
         )
         wprop.SetLineWidth(0.45)
-        wprop.SetOpacity(0.25)
+        try:
+            wprop.SetOpacity(
+                max(
+                    0.0,
+                    min(
+                        1.0,
+                        1.0
+                        - float(
+                            self._colors.get("wireframe_transparency", 75.0)
+                        )
+                        / 100.0,
+                    ),
+                )
+            )
+        except (TypeError, ValueError):
+            wprop.SetOpacity(0.25)
         wire_actor.SetVisibility(self._show_wireframe)
         renderer.AddActor(wire_actor)
         self.vtk_wire_actor = wire_actor

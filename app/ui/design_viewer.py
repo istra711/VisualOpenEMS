@@ -118,6 +118,8 @@ class Design3DViewer(VtkFieldViewer):
         self._mesh_color = (1.0, 1.0, 1.0)
         #: mesh-plane grid opacity (right-click "Mesh grid opacity")
         self._mesh_opacity = 0.25
+        #: domain/NF2FF overlay opacity from Viewer colours
+        self._overlay_opacity = 1.0
         self._highlight_names: list[str] = []
         self._highlight_boxes: list[tuple[tuple, tuple]] = []
         self._highlight_label = ""
@@ -1360,6 +1362,17 @@ class Design3DViewer(VtkFieldViewer):
 
     def _apply_color_options(self) -> None:
         """Apply background/axis/overlay colours to the design scene."""
+        try:
+            transparency = max(
+                0.0,
+                min(
+                    100.0,
+                    float(self._colors.get("overlay_transparency", 0.0)),
+                ),
+            )
+            self._overlay_opacity = 1.0 - transparency / 100.0
+        except (TypeError, ValueError):
+            self._overlay_opacity = 1.0
         if self._renderer is None:
             return
         self._renderer.SetBackground(
@@ -1508,6 +1521,7 @@ class Design3DViewer(VtkFieldViewer):
                     scale,
                     rgb01(self._colors.get("domain"), self.COLOR_DEFAULTS["domain"]),
                     1.2,
+                    self._overlay_opacity,
                 )
                 if actor is not None:
                     self._renderer.AddActor(actor)
@@ -1534,6 +1548,7 @@ class Design3DViewer(VtkFieldViewer):
                             self.COLOR_DEFAULTS["nf2ff"],
                         ),
                         2.0,
+                        self._overlay_opacity,
                     )
                     if actor is not None:
                         self._renderer.AddActor(actor)
@@ -1578,7 +1593,16 @@ class Design3DViewer(VtkFieldViewer):
         self._render()
 
     # --------------------------------------------------------------- actors
-    def _wire_box(self, vtk, lo, hi, scale: float, rgb, line_width: float):
+    def _wire_box(
+        self,
+        vtk,
+        lo,
+        hi,
+        scale: float,
+        rgb,
+        line_width: float,
+        opacity: float = 1.0,
+    ):
         try:
             bounds = (
                 float(lo[0]) * scale,
@@ -1602,7 +1626,7 @@ class Design3DViewer(VtkFieldViewer):
             prop.SetRepresentationToWireframe()
             prop.SetColor(*rgb)
             prop.SetLineWidth(float(line_width))
-            prop.SetOpacity(1.0)
+            prop.SetOpacity(max(0.0, min(1.0, float(opacity))))
             return actor
         except (TypeError, ValueError, IndexError):
             return None

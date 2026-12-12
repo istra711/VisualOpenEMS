@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QDialog,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QFormLayout,
     QGroupBox,
     QLabel,
@@ -20,12 +21,15 @@ from PySide6.QtWidgets import (
 
 from app.viewer_colors import (
     ANTENNA_COLOR_FIELDS,
+    ANTENNA_EFFECT_FIELDS,
     DEFAULT_ANTENNA_VTK_COLORS,
     DEFAULT_DESIGN_COLORS,
     DEFAULT_FIELD_COLORS,
     DESIGN_COLOR_FIELDS,
+    DESIGN_EFFECT_FIELDS,
     FIELD_COLOR_FIELDS,
-    normalize_colors,
+    FIELD_EFFECT_FIELDS,
+    normalize_palette,
 )
 
 
@@ -44,6 +48,7 @@ class ViewerColorsDialog(QDialog):
         field_colors: dict | None = None,
         design_colors: dict | None = None,
         antenna_colors: dict | None = None,
+        start_tab: str = "field",
         on_preview: Callable[[dict], None] | None = None,
         on_restore: Callable[[], None] | None = None,
     ) -> None:
@@ -60,9 +65,9 @@ class ViewerColorsDialog(QDialog):
             "antenna": dict(DEFAULT_ANTENNA_VTK_COLORS),
         }
         self._values = {
-            "field": normalize_colors(field_colors, DEFAULT_FIELD_COLORS),
-            "design": normalize_colors(design_colors, DEFAULT_DESIGN_COLORS),
-            "antenna": normalize_colors(
+            "field": normalize_palette(field_colors, DEFAULT_FIELD_COLORS),
+            "design": normalize_palette(design_colors, DEFAULT_DESIGN_COLORS),
+            "antenna": normalize_palette(
                 antenna_colors, DEFAULT_ANTENNA_VTK_COLORS
             ),
         }
@@ -71,13 +76,18 @@ class ViewerColorsDialog(QDialog):
             "design": {},
             "antenna": {},
         }
+        self._spins: dict[str, dict[str, QDoubleSpinBox]] = {
+            "field": {},
+            "design": {},
+            "antenna": {},
+        }
 
         root = QVBoxLayout(self)
         note = QLabel(
-            "These colours apply to the VTK render windows: Field Viewer, "
-            "3D Design and the VTK antenna pattern (including their pop-outs). "
-            "The 2D Mesh Viewer overlays stay under Settings -> Viewer settings "
-            "-> Mesh colours."
+            "These colours, opacity and transparency values apply to the VTK "
+            "render windows: Field Viewer, 3D Design and the VTK antenna "
+            "pattern (including their pop-outs). The 2D Mesh Viewer overlays "
+            "stay under Settings -> Viewer settings -> Mesh colours."
         )
         note.setWordWrap(True)
         note.setStyleSheet("color: #5d4037;")
@@ -89,7 +99,8 @@ class ViewerColorsDialog(QDialog):
                 "field",
                 "Field Viewer",
                 FIELD_COLOR_FIELDS,
-                "Background, geometry ghosts, axes and colour-bar text.",
+                FIELD_EFFECT_FIELDS,
+                "Background, geometry ghosts, axes, colour-bar text and opacity.",
             ),
             "Field Viewer",
         )
@@ -98,7 +109,8 @@ class ViewerColorsDialog(QDialog):
                 "design",
                 "3D Design",
                 DESIGN_COLOR_FIELDS,
-                "Background, axes, domain/NF2FF/port overlays and selection.",
+                DESIGN_EFFECT_FIELDS,
+                "Background, axes, overlays, selection and opacity.",
             ),
             "3D Design",
         )
@@ -107,10 +119,15 @@ class ViewerColorsDialog(QDialog):
                 "antenna",
                 "Antenna Pattern 3D",
                 ANTENNA_COLOR_FIELDS,
-                "Gradient background, reference grid, surface accents and bar.",
+                ANTENNA_EFFECT_FIELDS,
+                "Gradient background, surface/grid accents, opacity and transparency.",
             ),
             "Antenna 3D",
         )
+        start_index = {"field": 0, "design": 1, "antenna": 2}.get(
+            str(start_tab or "field").lower(), 0
+        )
+        tabs.setCurrentIndex(start_index)
         root.addWidget(tabs, 1)
 
         buttons = QDialogButtonBox(
@@ -136,6 +153,7 @@ class ViewerColorsDialog(QDialog):
         group: str,
         title: str,
         fields: tuple[tuple[str, str, str], ...],
+        effect_fields: tuple[tuple[str, str, str], ...],
         description: str,
     ) -> QWidget:
         page = QWidget()
@@ -144,8 +162,8 @@ class ViewerColorsDialog(QDialog):
         heading.setWordWrap(True)
         layout.addWidget(heading)
 
-        box = QGroupBox(title)
-        form = QFormLayout(box)
+        colour_box = QGroupBox(f"{title} - colours")
+        colour_form = QFormLayout(colour_box)
         for key, label, tip in fields:
             button = QPushButton()
             button.setToolTip(tip)
@@ -155,11 +173,30 @@ class ViewerColorsDialog(QDialog):
                 )
             )
             self._buttons[group][key] = button
-            form.addRow(label, button)
-        layout.addWidget(box)
+            colour_form.addRow(label, button)
+        layout.addWidget(colour_box)
+
+        effect_box = QGroupBox("Opacity / transparency")
+        effect_form = QFormLayout(effect_box)
+        for key, label, tip in effect_fields:
+            spin = QDoubleSpinBox()
+            spin.setRange(0.0, 100.0)
+            spin.setDecimals(0)
+            spin.setSingleStep(5.0)
+            spin.setSuffix(" %")
+            spin.setValue(float(self._values[group].get(key, 0.0)))
+            spin.setToolTip(tip)
+            spin.valueChanged.connect(
+                lambda value, g=group, k=key: self._values[g].__setitem__(
+                    k, float(value)
+                )
+            )
+            self._spins[group][key] = spin
+            effect_form.addRow(label, spin)
+        layout.addWidget(effect_box)
 
         reset = QPushButton(f"Reset {title} to defaults")
-        reset.setToolTip("Restore the built-in colours for this tab.")
+        reset.setToolTip("Restore the built-in colours and opacity values for this tab.")
         reset.clicked.connect(lambda _checked=False, g=group: self._reset(g))
         layout.addWidget(reset)
         layout.addStretch(1)
@@ -187,6 +224,10 @@ class ViewerColorsDialog(QDialog):
 
     def _reset(self, group: str) -> None:
         self._values[group] = dict(self._defaults[group])
+        for key, spin in self._spins[group].items():
+            spin.blockSignals(True)
+            spin.setValue(float(self._values[group].get(key, 0.0)))
+            spin.blockSignals(False)
         self._paint(group)
 
     def values(self) -> dict:

@@ -2193,20 +2193,38 @@ class MainWindow(QMainWindow):
             "installation and switch both paths together; 0.0.36 remains the "
             "fallback",
         )
+        viewer_menu = tmenu.addMenu("Viewer settings")
         add_action(
-            tmenu,
+            viewer_menu,
             "Viewer settings\u2026",
             slot=self._on_viewer_settings,
             tip="Field Viewer colour scale (colour map, reverse, colour steps) "
             "with live preview",
         )
-        add_action(
-            tmenu,
-            "Viewer colours\u2026",
-            slot=self._on_viewer_colors,
-            tip="Background, axes, geometry and overlay colours for the VTK "
-            "Field Viewer, 3D Design and Antenna Pattern 3D windows",
-        )
+        colours_menu = viewer_menu.addMenu("Viewer colours")
+        for label, key, tip in (
+            (
+                "Field Viewer\u2026",
+                "field",
+                "Background, geometry, axes and opacity of the Field Viewer.",
+            ),
+            (
+                "3D Design\u2026",
+                "design",
+                "Background, axes, overlays and opacity of the 3D Design view.",
+            ),
+            (
+                "3D Antenna Pattern\u2026",
+                "antenna",
+                "Background, surface, grid and transparency of the VTK antenna pattern.",
+            ),
+        ):
+            add_action(
+                colours_menu,
+                label,
+                slot=lambda _checked=False, k=key: self._on_viewer_colors(k),
+                tip=tip,
+            )
         tmenu.addSeparator()
         self.act_mcp_status = add_action(
             tmenu,
@@ -12402,7 +12420,7 @@ class MainWindow(QMainWindow):
         self.settings.antenna_vtk_colors = dict(values.get("antenna") or {})
         self.settings.save()
 
-    def _on_viewer_colors(self) -> None:
+    def _on_viewer_colors(self, start_tab: str = "field") -> None:
         """Settings menu: edit the VTK viewer palettes with live preview."""
         from app.ui.viewer_colors_dialog import ViewerColorsDialog
 
@@ -12416,6 +12434,7 @@ class MainWindow(QMainWindow):
             field_colors=snapshot["field"],
             design_colors=snapshot["design"],
             antenna_colors=snapshot["antenna"],
+            start_tab=start_tab,
             on_preview=lambda values: self._apply_viewer_color_schemes(values),
             on_restore=lambda: self._apply_viewer_color_schemes(snapshot),
         )

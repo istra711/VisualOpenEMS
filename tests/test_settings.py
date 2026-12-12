@@ -218,14 +218,23 @@ def test_viewer_colour_palettes_default_and_roundtrip(tmp_path):
     assert s.design_viewer_colors == {}
     assert s.antenna_vtk_colors == {}
     path = tmp_path / "gui_settings.json"
-    s.field_viewer_colors = {"background": "#123456"}
-    s.design_viewer_colors = {"selection": "#abcdef"}
-    s.antenna_vtk_colors = {"peak": "#010203"}
+    s.field_viewer_colors = {"background": "#123456", "surface_transparency": 30.0}
+    s.design_viewer_colors = {"selection": "#abcdef", "geometry_opacity": 70.0}
+    s.antenna_vtk_colors = {"peak": "#010203", "surface_opacity": 80.0}
     s.save(path)
     loaded = AppSettings.load(path)
-    assert loaded.field_viewer_colors == {"background": "#123456"}
-    assert loaded.design_viewer_colors == {"selection": "#abcdef"}
-    assert loaded.antenna_vtk_colors == {"peak": "#010203"}
+    assert loaded.field_viewer_colors == {
+        "background": "#123456",
+        "surface_transparency": 30.0,
+    }
+    assert loaded.design_viewer_colors == {
+        "selection": "#abcdef",
+        "geometry_opacity": 70.0,
+    }
+    assert loaded.antenna_vtk_colors == {
+        "peak": "#010203",
+        "surface_opacity": 80.0,
+    }
     legacy = tmp_path / "legacy.json"
     legacy.write_text('{"work_dir": "x"}', encoding="utf-8")
     old = AppSettings.load(legacy)
