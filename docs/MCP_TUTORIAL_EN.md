@@ -416,6 +416,10 @@ Full 300-step run:
 .venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_tutorial.py --reset --run
 ```
 
+Alternatively, double-click `examples\mcp_tutorial\run_tutorial.bat`. Without
+arguments the batch runs the fast setup with `--reset`; arguments are passed
+through, for example `run_tutorial.bat --reset --run`.
+
 The script starts the MCP server over stdio, creates the project, applies the
 patch, builds the mesh and optionally runs the solver. `--reset` recreates the
 sample project; the bundled 300-step run is replaced by the new run.
@@ -435,6 +439,10 @@ while the script works.
 ```text
 .venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_gui_tutorial.py --reset
 ```
+
+Even easier: double-click `examples\mcp_tutorial\run_gui_tutorial.bat`.
+Without arguments the batch uses `--reset`; other options such as
+`--steps 300` or `--pause 2` are passed through.
 
 The flow:
 

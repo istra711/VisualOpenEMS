@@ -23,6 +23,9 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
   the live bridge: open project, Build Mesh, Run Simulation, commit staged
   results and show the Mesh/S-parameter tabs. The bridge gained explicit,
   token-protected actions for these steps.
+- Double-click launchers `run_tutorial.bat` and `run_gui_tutorial.bat` for the
+  headless and GUI tutorials; without arguments they use the fast `--reset`
+  path and pass further options through.
 - The Help archive now includes the tutorial project and scripts.
 
 ## [0.23.0] - 2026-12-11

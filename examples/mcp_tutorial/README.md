@@ -8,6 +8,8 @@ server:
   (report, CSX, S-parameters, CSV export, preview images)
 - `run_tutorial.py` - reproducible stdio MCP client (headless)
 - `run_gui_tutorial.py` - watchable GUI-driven client using the live bridge
+- `run_tutorial.bat` / `run_gui_tutorial.bat` - double-click launchers for
+  both scripts (no arguments runs the fast path with `--reset`)
 
 Fast rebuild without a solver:
 
