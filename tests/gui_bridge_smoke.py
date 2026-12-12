@@ -55,6 +55,11 @@ class _Window(QObject):
         self.dirty = False
         self.opened: list[str] = []
         self.logs: list[str] = []
+        self.sparam_tab_index = -1
+        self.mesh_builds = 0
+        self.runs = 0
+        self.shown_mesh = False
+        self.shown_results = False
 
     def _sync_project_from_form(self) -> None:
         pass
@@ -65,6 +70,25 @@ class _Window(QObject):
         self.project = project
         self.primitives = [dict(item) for item in primitives]
         self.dirty = True
+
+    def _on_build_mesh(self) -> None:
+        self.mesh_builds += 1
+        self._mesh_building = True
+
+    def _on_run(self) -> None:
+        self.runs += 1
+        self.runner.running = True
+
+    def _commit_staged_run(self):
+        if self._staged_run_dir is None:
+            return None
+        return Path(self._staged_run_dir) / "run"
+
+    def _show_mesh_viewer(self) -> None:
+        self.shown_mesh = True
+
+    def _on_show_sparams(self) -> None:
+        self.shown_results = True
 
     def _has_unsaved_project_changes(self) -> bool:
         return self.dirty
@@ -173,6 +197,23 @@ def main() -> int:
             opened = _call(app, lambda: client.open_project(other))
             assert opened["opened"] is True
             assert window._current_file_path == other
+
+            built = _call(app, client.build_mesh)
+            assert built["started"] is True and window.mesh_builds == 1
+            window._mesh_building = False
+            ran = _call(app, client.run_simulation)
+            assert ran["started"] is True and window.runs == 1
+            window.runner.running = False
+
+            window._staged_run_dir = root / "staging"
+            window._staged_run_status = "complete"
+            committed = _call(app, client.commit_run)
+            assert committed["committed"] is True
+            assert committed["run_id"] == "run"
+            assert _call(app, client.show_mesh)["shown"] is True
+            assert window.shown_mesh is True
+            assert _call(app, client.show_results)["shown"] is True
+            assert window.shown_results is True
 
             window._staged_run_dir = root / "staging"
             staged = _call(app, lambda: client.reload_project(other))

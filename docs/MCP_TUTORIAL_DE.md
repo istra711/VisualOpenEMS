@@ -19,7 +19,7 @@ VisualopenEMS-MCP-Server angelegt, geprüft, simuliert und ausgewertet wurde.
 
 ## 1. Voraussetzungen
 
-- VisualopenEMS 0.23.0 oder neuer
+- VisualopenEMS 0.23.1 oder neuer (das reine Headless-Tutorial läuft auch mit 0.23.0)
 - `.venv-mcp` mit `requirements-mcp.txt`, openEMS/CSXCAD und easyMesh
 - Ein freigegebener Projektordner, hier `examples/mcp_tutorial`
 
@@ -426,7 +426,46 @@ mitgelieferte 300-Schritte-Lauf wird dabei durch den neuen Lauf ersetzt.
 
 ---
 
-## 13. Sicherheit und Grenzen
+## 13. Zuschauen in der laufenden GUI
+
+Das zweite Tutorial-Skript bedient die laufende GUI über die lokale
+Live-Bridge. Man sieht Projekt, Mesh Viewer, Solver-Log und S-Parameter,
+während das Skript arbeitet.
+
+1. VisualopenEMS starten (oder das Skript startet
+   `dist\VisualOpenEMS.exe`, falls vorhanden).
+2. Im Terminal ausführen:
+
+```text
+.venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_gui_tutorial.py --reset
+```
+
+Der Ablauf:
+
+- MCP legt ein **neues** Projekt `patch_2g45_gui` an und öffnet es mit
+  `live=true` im Fenster.
+- Ein MCP-Patch setzt `end_criteria=0.01` und `max_timesteps` für den kurzen
+  Lauf; die GUI lädt die gespeicherte Änderung automatisch neu.
+- Die Bridge startet in der GUI **Build Mesh**; danach wird der Mesh Viewer
+  angezeigt.
+- Die Bridge startet **Run Simulation**. Der Solver-Log und der Fortschritt
+  laufen im GUI-Fenster; das Skript wartet, bis der Lauf beendet ist.
+- Die Bridge committet den gestagten Lauf und zeigt den S-Parameter-Tab.
+- MCP liest anschließend Ergebnis, Diagnose und CSV-Export.
+
+Zwischen den Schritten pausiert das Skript kurz (`--pause`, Default 1 s). Der
+300-Schritte-Lauf dauert je nach Rechner einige Minuten. Das Skript legt ein
+separates Projekt an und überschreibt das Headless-Beispiel
+`patch_2g45` nicht.
+
+Voraussetzung ist, dass die GUI keine ungespeicherten Änderungen und keinen
+offenen ModalDialog hat. Bei Problemen meldet die Bridge den Grund
+(`busy`, `staged_results`, `modal_dialog`). Das GUI-Tutorial benötigt die
+Bridge-Aktionen aus VisualopenEMS 0.23.1 oder neuer.
+
+---
+
+## 14. Sicherheit und Grenzen
 
 - Schreibende Tools sind ohne `dry_run=false` wirkungslos.
 - Solver-Läufe benötigen `confirm=true`.

@@ -212,6 +212,16 @@ class GuiBridgeServer(QObject):
             return self._snapshot()
         if command == "apply":
             return self._apply(args)
+        if command == "build_mesh":
+            return self._build_mesh()
+        if command == "run":
+            return self._run()
+        if command == "commit":
+            return self._commit()
+        if command == "show_mesh":
+            return self._show_mesh()
+        if command == "show_results":
+            return self._show_results()
         if command == "reload":
             return self._reload(str(args.get("path") or ""))
         if command == "open":
@@ -233,6 +243,11 @@ class GuiBridgeServer(QObject):
             "title": str(window.windowTitle() if hasattr(window, "windowTitle") else ""),
             "dirty": dirty,
             "staged_results": bool(getattr(window, "_staged_run_dir", None)),
+            "staged_status": str(getattr(window, "_staged_run_status", "") or ""),
+            "mesh_building": bool(getattr(window, "_mesh_building", False)),
+            "simulation_running": bool(
+                getattr(getattr(window, "runner", None), "is_running", lambda: False)()
+            ),
             "busy": self._busy_reason(),
             "pid": os.getpid(),
             "version": __version__,
@@ -321,6 +336,101 @@ class GuiBridgeServer(QObject):
             "path": str(after.get("path") or ""),
             "signature": str(after.get("signature") or ""),
         }
+
+    def _build_mesh(self) -> dict[str, Any]:
+        busy = self._busy_reason()
+        if busy:
+            return {"started": False, "reason": "busy", "busy": busy}
+        build = getattr(self.window, "_on_build_mesh", None)
+        if not callable(build):
+            return {"started": False, "reason": "unsupported_window"}
+        try:
+            build()
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "started": False,
+                "reason": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        return {"started": True}
+
+    def _run(self) -> dict[str, Any]:
+        busy = self._busy_reason()
+        if busy:
+            return {"started": False, "reason": "busy", "busy": busy}
+        if bool(getattr(self.window, "_staged_run_dir", None)):
+            return {"started": False, "reason": "staged_results"}
+        if getattr(self.window, "_current_file_path", None) is None:
+            return {"started": False, "reason": "no_project_file"}
+        run = getattr(self.window, "_on_run", None)
+        if not callable(run):
+            return {"started": False, "reason": "unsupported_window"}
+        try:
+            run()
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "started": False,
+                "reason": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        return {"started": True}
+
+    def _commit(self) -> dict[str, Any]:
+        busy = self._busy_reason()
+        if busy:
+            return {"committed": False, "reason": "busy", "busy": busy}
+        if not bool(getattr(self.window, "_staged_run_dir", None)):
+            return {"committed": False, "reason": "no_staged_results"}
+        commit = getattr(self.window, "_commit_staged_run", None)
+        if not callable(commit):
+            return {"committed": False, "reason": "unsupported_window"}
+        try:
+            run_dir = commit()
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "committed": False,
+                "reason": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        if run_dir is None:
+            return {"committed": False, "reason": "commit_failed"}
+        path = Path(run_dir)
+        return {
+            "committed": True,
+            "run_id": path.name,
+            "run_dir": str(path),
+        }
+
+    def _show_mesh(self) -> dict[str, Any]:
+        show = getattr(self.window, "_show_mesh_viewer", None)
+        if not callable(show):
+            return {"shown": False, "reason": "unsupported_window"}
+        try:
+            show()
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "shown": False,
+                "reason": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        return {"shown": True}
+
+    def _show_results(self) -> dict[str, Any]:
+        show = getattr(self.window, "_on_show_sparams", None)
+        if not callable(show):
+            return {"shown": False, "reason": "unsupported_window"}
+        try:
+            show()
+            index = int(getattr(self.window, "sparam_tab_index", -1))
+            if index >= 0:
+                self.window.tabs.setCurrentIndex(index)
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "shown": False,
+                "reason": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        return {"shown": True}
 
     def _busy_reason(self) -> str:
         try:

@@ -19,7 +19,7 @@ exclusively through the VisualopenEMS MCP server.
 
 ## 1. Prerequisites
 
-- VisualopenEMS 0.23.0 or newer
+- VisualopenEMS 0.23.1 or newer (the headless tutorial also runs on 0.23.0)
 - `.venv-mcp` with `requirements-mcp.txt`, openEMS/CSXCAD and easyMesh
 - An allowed project folder, here `examples/mcp_tutorial`
 
@@ -422,7 +422,42 @@ sample project; the bundled 300-step run is replaced by the new run.
 
 ---
 
-## 13. Safety and limits
+## 13. Watch it in the running GUI
+
+The second tutorial script drives the running GUI through the local live
+bridge. You can watch the project, Mesh Viewer, solver log and S-parameters
+while the script works.
+
+1. Start VisualopenEMS (or let the script start `dist\VisualOpenEMS.exe` if it
+   exists).
+2. Run:
+
+```text
+.venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_gui_tutorial.py --reset
+```
+
+The flow:
+
+- MCP creates a **new** project `patch_2g45_gui` and opens it with `live=true`.
+- An MCP patch sets `end_criteria=0.01` and the short-run `max_timesteps`; the
+  GUI reloads the saved change automatically.
+- The bridge starts **Build Mesh** in the GUI and then shows the Mesh Viewer.
+- The bridge starts **Run Simulation**. The solver log and progress run in the
+  GUI window; the script waits for the run to finish.
+- The bridge commits the staged run and shows the S-parameter tab.
+- MCP then reads the summary, diagnosis and CSV export.
+
+The script pauses briefly between steps (`--pause`, default 1 s). The
+300-step run takes a few minutes depending on the machine. It creates a
+separate project and leaves the headless sample `patch_2g45` untouched.
+
+The GUI must have no unsaved changes and no open modal dialog. The bridge
+reports the reason otherwise (`busy`, `staged_results`, `modal_dialog`). The
+GUI tutorial needs the bridge actions from VisualopenEMS 0.23.1 or newer.
+
+---
+
+## 14. Safety and limits
 
 - Writes have no effect without `dry_run=false`.
 - Solver runs require `confirm=true`.

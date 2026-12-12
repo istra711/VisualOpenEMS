@@ -217,6 +217,21 @@ class GuiBridgeClient:
             signature=str(signature),
         )
 
+    def build_mesh(self) -> dict[str, Any]:
+        return self._request("build_mesh")
+
+    def run_simulation(self) -> dict[str, Any]:
+        return self._request("run")
+
+    def commit_run(self) -> dict[str, Any]:
+        return self._request("commit")
+
+    def show_mesh(self) -> dict[str, Any]:
+        return self._request("show_mesh")
+
+    def show_results(self) -> dict[str, Any]:
+        return self._request("show_results")
+
 
 def bridge_info(
     *,

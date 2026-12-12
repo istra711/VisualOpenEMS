@@ -11,7 +11,7 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
-## [Unreleased]
+## [0.23.1] - 2026-12-12
 
 ### Added
 
@@ -19,6 +19,11 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
   the MCP server (`examples/mcp_tutorial`), with a reproducible stdio client,
   a short 300-step example run and German/English walkthroughs
   (`docs/MCP_TUTORIAL_DE.md` / `docs/MCP_TUTORIAL_EN.md`).
+- **Watchable GUI tutorial.** `run_gui_tutorial.py` drives the running GUI over
+  the live bridge: open project, Build Mesh, Run Simulation, commit staged
+  results and show the Mesh/S-parameter tabs. The bridge gained explicit,
+  token-protected actions for these steps.
+- The Help archive now includes the tutorial project and scripts.
 
 ## [0.23.0] - 2026-12-11
 

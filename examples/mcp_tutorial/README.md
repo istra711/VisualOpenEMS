@@ -6,7 +6,8 @@ server:
 - `patch_2g45/patch_2g45.fcsim.json` - project definition
 - `patch_2g45/runs/job-20261211-235144-387198/` - short 300-step example run
   (report, CSX, S-parameters, CSV export, preview images)
-- `run_tutorial.py` - reproducible stdio MCP client
+- `run_tutorial.py` - reproducible stdio MCP client (headless)
+- `run_gui_tutorial.py` - watchable GUI-driven client using the live bridge
 
 Fast rebuild without a solver:
 
@@ -18,6 +19,12 @@ Full 300-step demo run:
 
 ```text
 .venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_tutorial.py --reset --run
+```
+
+Watch it in the running GUI (start VisualopenEMS first):
+
+```text
+.venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_gui_tutorial.py --reset
 ```
 
 Documentation:
