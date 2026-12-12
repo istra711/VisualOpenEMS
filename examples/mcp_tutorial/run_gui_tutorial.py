@@ -65,8 +65,12 @@ def _wait_for_bridge(client: GuiBridgeClient, timeout_s: float = 90.0) -> dict:
 
 
 def _start_gui(args: argparse.Namespace) -> subprocess.Popen | None:
-    exe = Path(args.gui_exe).expanduser() if args.gui_exe else GUI_EXE
-    if not exe.is_file():
+    candidates = []
+    if args.gui_exe:
+        candidates.append(Path(args.gui_exe).expanduser())
+    candidates.extend([ROOT / "VisualopenEMS.exe", GUI_EXE])
+    exe = next((path for path in candidates if path.is_file()), None)
+    if exe is None:
         print("GUI is not running and no executable was found.")
         print("Start VisualopenEMS normally, then run this script again.")
         return None
