@@ -212,6 +212,28 @@ def test_mcp_is_off_by_default_and_roundtrips(tmp_path):
     assert old.mcp_live_bridge is True
 
 
+def test_viewer_colour_palettes_default_and_roundtrip(tmp_path):
+    s = AppSettings()
+    assert s.field_viewer_colors == {}
+    assert s.design_viewer_colors == {}
+    assert s.antenna_vtk_colors == {}
+    path = tmp_path / "gui_settings.json"
+    s.field_viewer_colors = {"background": "#123456"}
+    s.design_viewer_colors = {"selection": "#abcdef"}
+    s.antenna_vtk_colors = {"peak": "#010203"}
+    s.save(path)
+    loaded = AppSettings.load(path)
+    assert loaded.field_viewer_colors == {"background": "#123456"}
+    assert loaded.design_viewer_colors == {"selection": "#abcdef"}
+    assert loaded.antenna_vtk_colors == {"peak": "#010203"}
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text('{"work_dir": "x"}', encoding="utf-8")
+    old = AppSettings.load(legacy)
+    assert old.field_viewer_colors == {}
+    assert old.design_viewer_colors == {}
+    assert old.antenna_vtk_colors == {}
+
+
 def test_window_layout_state_roundtrip(tmp_path):
     s = AppSettings()
     assert s.main_splitter_sizes == [] and s.log_splitter_sizes == []

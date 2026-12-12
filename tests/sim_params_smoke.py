@@ -374,6 +374,48 @@ def main() -> int:
         assert "[MCP ACTIVE]" not in win.windowTitle()
         assert "off" in win.act_mcp_status.text()
 
+    # VTK viewer colours: all three palettes apply live and reset.
+    from app.viewer_colors import (
+        DEFAULT_ANTENNA_VTK_COLORS,
+        DEFAULT_DESIGN_COLORS,
+        DEFAULT_FIELD_COLORS,
+    )
+    from app.ui.viewer_colors_dialog import ViewerColorsDialog
+
+    assert win.vtk_viewer.colors()["background"] == DEFAULT_FIELD_COLORS["background"]
+    assert win.design_viewer.colors()["background"] == DEFAULT_DESIGN_COLORS["background"]
+    assert (
+        win.antenna_viewer.colors()["background_top"]
+        == DEFAULT_ANTENNA_VTK_COLORS["background_top"]
+    )
+    custom = {
+        "field": {"background": "#112233", "axis_x": "#445566"},
+        "design": {"background": "#223344", "selection": "#778899"},
+        "antenna": {"background_top": "#334455", "peak": "#aabbcc"},
+    }
+    win._apply_viewer_color_schemes(custom, persist=True)
+    assert win.vtk_viewer.colors()["background"] == "#112233"
+    assert win.vtk_viewer.colors()["axis_x"] == "#445566"
+    assert win.design_viewer.colors()["selection"] == "#778899"
+    assert win.antenna_viewer.colors()["peak"] == "#aabbcc"
+    assert win.settings.field_viewer_colors == custom["field"]
+    assert win.settings.design_viewer_colors == custom["design"]
+    assert win.settings.antenna_vtk_colors == custom["antenna"]
+    dlg = ViewerColorsDialog(
+        win,
+        field_colors=win.vtk_viewer.colors(),
+        design_colors=win.design_viewer.colors(),
+        antenna_colors=win.antenna_viewer.colors(),
+    )
+    assert dlg.windowTitle() == "Viewer colours"
+    assert dlg.values()["field"]["background"] == "#112233"
+    dlg.close()
+    win._apply_viewer_color_schemes(
+        {"field": {}, "design": {}, "antenna": {}}
+    )
+    assert win.vtk_viewer.colors()["background"] == DEFAULT_FIELD_COLORS["background"]
+    assert win.design_viewer.colors()["background"] == DEFAULT_DESIGN_COLORS["background"]
+
     win.close()
     print("SIM PARAMS OK", tabs, tab_labels)
     return 0

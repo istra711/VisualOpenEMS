@@ -164,6 +164,9 @@ def test_menu_structure_and_shortcuts() -> None:
     assert _find(_menu("AI"), "Generate project\u2026") is not None
     assert _find(_menu("AI"), "Generate from prompt / datasheet\u2026") is not None
     assert _find(_menu("AI"), "Edit project with AI\u2026") is not None
+    settings_menu = _menu("Settings")
+    assert _find(settings_menu, "General Settings\u2026") is not None
+    assert _find(settings_menu, "Viewer colours\u2026") is not None
     assert _find(_menu("AI"), "AI settings\u2026") is not None
     assert _find(_menu("AI"), "Undo AI change") is not None
     assert "prompt / datasheet" in w._ai_panel.btn_create_project.text()

@@ -103,6 +103,13 @@ class AppSettings:
     #: remembered geometry (base64 QByteArray) of the Display popup
     field_viewer_display_geometry: str = ""
 
+    # --- Viewer colours (VTK) ---
+    #: Custom palettes for the VTK viewers; empty = module defaults.  Keys and
+    #: defaults live in app.ui.viewer_colors (Settings -> Viewer colours).
+    field_viewer_colors: dict = field(default_factory=dict)
+    design_viewer_colors: dict = field(default_factory=dict)
+    antenna_vtk_colors: dict = field(default_factory=dict)
+
     # --- Antenna pattern viewer (matplotlib 3D) ---
     #: 3D surface/rotation preset: "fast" (few polygons, no AA),
     #: "balanced" (default, smooth shaded) or "high" (fine grid, slower)

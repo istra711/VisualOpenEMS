@@ -50,6 +50,7 @@ from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter, MultipleLocator
 
 from app.postproc.nf2ff import load_nf2ff_json  # noqa: E402
+from app.viewer_colors import DEFAULT_ANTENNA_VTK_COLORS, normalize_colors, rgb01
 
 
 def half_power_beamwidth(
@@ -405,6 +406,7 @@ class Antenna3DWindow(QMainWindow):
         finally:
             for widget in widgets:
                 widget.blockSignals(False)
+        dst.set_colors(source.colors())
 
     def _connect_sync(self) -> None:
         source = self.source
@@ -799,6 +801,8 @@ class AntennaPatternViewer(QWidget):
         self.project_name = "Untitled"
         self.data: dict | None = None
         self.data_path: Path | None = None
+        #: VTK 3D colours (Settings -> Viewer colours)
+        self._colors = normalize_colors(None, DEFAULT_ANTENNA_VTK_COLORS)
         # 3D presentation state (quality is normally set from AppSettings)
         self._quality = self._normalise_quality(quality)
         self._view3d = tuple(self.DEFAULT_VIEW)
@@ -1135,7 +1139,8 @@ class AntennaPatternViewer(QWidget):
         vp.setSpacing(2)
         self.vtk_title = QLabel("")
         self.vtk_title.setStyleSheet(
-            "font-weight: 600; color: #20242a; padding: 2px 4px;"
+            "font-weight: 600; color: "
+            f"{self._colors.get('title', '#20242a')}; padding: 2px 4px;"
         )
         self.vtk_title.setVisible(False)
         vp.addWidget(self.vtk_title)
@@ -1562,6 +1567,79 @@ class AntennaPatternViewer(QWidget):
     def quality(self) -> str:
         """Active 3D quality preset ("fast" / "balanced" / "high")."""
         return self._quality
+
+    def colors(self) -> dict:
+        """Current VTK 3D colours (independent copy)."""
+        return dict(self._colors)
+
+    def set_colors(self, options: dict | None = None) -> None:
+        """Apply the VTK 3D palette; live if the 3D view is visible."""
+        self._colors = normalize_colors(options, DEFAULT_ANTENNA_VTK_COLORS)
+        self._apply_color_options()
+
+    def _apply_color_options(self) -> None:
+        title = getattr(self, "vtk_title", None)
+        if title is not None:
+            title.setStyleSheet(
+                "font-weight: 600; color: "
+                f"{self._colors['title']}; padding: 2px 4px;"
+            )
+        renderer = getattr(self, "vtk_renderer", None)
+        if renderer is not None:
+            renderer.SetBackground(
+                *rgb01(
+                    self._colors.get("background_top"),
+                    DEFAULT_ANTENNA_VTK_COLORS["background_top"],
+                )
+            )
+            renderer.SetBackground2(
+                *rgb01(
+                    self._colors.get("background_bottom"),
+                    DEFAULT_ANTENNA_VTK_COLORS["background_bottom"],
+                )
+            )
+            renderer.GradientBackgroundOn()
+            self._style_orientation_axes()
+        plot = getattr(self, "cmb_plot", None)
+        if (
+            getattr(self, "_vtk_available", False)
+            and getattr(self, "data", None) is not None
+            and plot is not None
+            and plot.currentText() == "3D Pattern"
+        ):
+            self._plot_3d_vtk()
+            return
+        win3 = getattr(self, "_vtk3d_win", None)
+        viewer = getattr(win3, "viewer", None) if win3 is not None else None
+        if viewer is not None and viewer is not self:
+            viewer.set_colors(self.colors())
+
+    def _style_orientation_axes(self) -> None:
+        widget = getattr(self, "vtk_orientation", None)
+        if widget is None:
+            return
+        try:
+            axes = widget.GetOrientationMarker()
+        except Exception:  # noqa: BLE001 - older VTK / not created yet
+            return
+        if axes is None:
+            return
+        label_color = rgb01(
+            self._colors.get("axis_label"),
+            DEFAULT_ANTENNA_VTK_COLORS["axis_label"],
+        )
+        for axis in ("X", "Y", "Z"):
+            color = rgb01(
+                self._colors.get(f"axis_{axis.lower()}"),
+                DEFAULT_ANTENNA_VTK_COLORS[f"axis_{axis.lower()}"],
+            )
+            try:
+                getattr(axes, f"Get{axis}AxisShaftProperty")().SetColor(*color)
+                getattr(axes, f"Get{axis}AxisTipProperty")().SetColor(*color)
+                caption = getattr(axes, f"Get{axis}AxisCaptionActor2D")()
+                caption.GetCaptionTextProperty().SetColor(*label_color)
+            except Exception:  # noqa: BLE001
+                pass
 
     def set_quality(self, quality: str) -> None:
         """Apply an AppSettings 3D quality preset; redraws an open 3D plot."""
@@ -3264,8 +3342,18 @@ class AntennaPatternViewer(QWidget):
             )
             self.vtk_host.layout().addWidget(self.vtk_iren, 1)
             self.vtk_renderer = vtk.vtkRenderer()
-            self.vtk_renderer.SetBackground(0.97, 0.98, 1.0)
-            self.vtk_renderer.SetBackground2(0.86, 0.90, 0.96)
+            self.vtk_renderer.SetBackground(
+                *rgb01(
+                    self._colors.get("background_top"),
+                    DEFAULT_ANTENNA_VTK_COLORS["background_top"],
+                )
+            )
+            self.vtk_renderer.SetBackground2(
+                *rgb01(
+                    self._colors.get("background_bottom"),
+                    DEFAULT_ANTENNA_VTK_COLORS["background_bottom"],
+                )
+            )
             self.vtk_renderer.GradientBackgroundOn()
             try:
                 self.vtk_renderer.SetUseFXAA(True)
@@ -3649,7 +3737,12 @@ class AntennaPatternViewer(QWidget):
         actor = vtk.vtkActor()
         actor.SetMapper(mapper)
         prop = actor.GetProperty()
-        prop.SetColor(0.42, 0.46, 0.52)
+        prop.SetColor(
+            *rgb01(
+                self._colors.get("graticule"),
+                DEFAULT_ANTENNA_VTK_COLORS["graticule"],
+            )
+        )
         prop.SetOpacity(float(self._grid_alpha))
         prop.SetLineWidth(float(self._grid_width))
         return actor
@@ -3772,6 +3865,12 @@ class AntennaPatternViewer(QWidget):
         prop.SetSpecular(0.28)
         prop.SetSpecularPower(26.0)
         prop.SetLighting(True)
+        prop.SetColor(
+            *rgb01(
+                self._colors.get("pattern"),
+                DEFAULT_ANTENNA_VTK_COLORS["pattern"],
+            )
+        )
         renderer.AddActor(actor)
         self.vtk_pattern_actor = actor
 
@@ -3782,7 +3881,12 @@ class AntennaPatternViewer(QWidget):
         wire_actor.SetMapper(wire_mapper)
         wprop = wire_actor.GetProperty()
         wprop.SetRepresentationToWireframe()
-        wprop.SetColor(0.08, 0.09, 0.11)
+        wprop.SetColor(
+            *rgb01(
+                self._colors.get("wireframe"),
+                DEFAULT_ANTENNA_VTK_COLORS["wireframe"],
+            )
+        )
         wprop.SetLineWidth(0.45)
         wprop.SetOpacity(0.25)
         wire_actor.SetVisibility(self._show_wireframe)
@@ -3812,7 +3916,12 @@ class AntennaPatternViewer(QWidget):
         peak_mapper.SetInputConnection(peak.GetOutputPort())
         peak_actor = vtk.vtkActor()
         peak_actor.SetMapper(peak_mapper)
-        peak_actor.GetProperty().SetColor(0.85, 0.05, 0.15)
+        peak_actor.GetProperty().SetColor(
+            *rgb01(
+                self._colors.get("peak"),
+                DEFAULT_ANTENNA_VTK_COLORS["peak"],
+            )
+        )
         peak_actor.GetProperty().SetSpecular(0.4)
         renderer.AddActor(peak_actor)
         self.vtk_peak_actor = peak_actor
@@ -3825,8 +3934,18 @@ class AntennaPatternViewer(QWidget):
         bar.SetMaximumHeightInPixels(520)
         bar.SetTextPad(4)
         bar.SetBarRatio(0.28)
-        bar.GetTitleTextProperty().SetColor(0.12, 0.13, 0.16)
-        bar.GetLabelTextProperty().SetColor(0.12, 0.13, 0.16)
+        bar.GetTitleTextProperty().SetColor(
+            *rgb01(
+                self._colors.get("colorbar_title"),
+                DEFAULT_ANTENNA_VTK_COLORS["colorbar_title"],
+            )
+        )
+        bar.GetLabelTextProperty().SetColor(
+            *rgb01(
+                self._colors.get("colorbar_text"),
+                DEFAULT_ANTENNA_VTK_COLORS["colorbar_text"],
+            )
+        )
         bar.GetTitleTextProperty().SetFontSize(12)
         bar.GetLabelTextProperty().SetFontSize(10)
         bar.SetPosition(0.86, 0.10)
@@ -3858,6 +3977,7 @@ class AntennaPatternViewer(QWidget):
             widget.SetEnabled(1)
             widget.InteractiveOff()
             self.vtk_orientation = widget
+            self._style_orientation_axes()
 
         field_name = "Dmax" if field == "D_dBi" else "Gain"
         freq_txt = str(self.cmb_freq.currentText()).strip()

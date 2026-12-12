@@ -967,6 +967,9 @@ class MainWindow(QMainWindow):
         self.design_viewer.set_mouse_options(
             getattr(self.settings, "field_viewer_mouse", None)
         )
+        self.design_viewer.set_colors(
+            getattr(self.settings, "design_viewer_colors", None)
+        )
         tabs.addTab(self.design_viewer, "3D Design")
         self.design_tab_index = tabs.indexOf(self.design_viewer)
 
@@ -1205,6 +1208,9 @@ class MainWindow(QMainWindow):
             work_dir=self.settings.work_path(),
             quality=str(getattr(self.settings, "antenna_3d_quality", "balanced")),
         )
+        self.antenna_viewer.set_colors(
+            getattr(self.settings, "antenna_vtk_colors", None)
+        )
         tabs.addTab(self.antenna_viewer, "Antenna")
         self.antenna_tab_index = tabs.indexOf(self.antenna_viewer)
 
@@ -1221,6 +1227,9 @@ class MainWindow(QMainWindow):
         )
         self.vtk_viewer.set_mouse_options(
             getattr(self.settings, "field_viewer_mouse", None)
+        )
+        self.vtk_viewer.set_colors(
+            getattr(self.settings, "field_viewer_colors", None)
         )
         self.vtk_viewer.on_axes_changed = self._on_field_axes_changed
         # standard view (applied on every load; picked in the viewer or Settings)
@@ -2175,7 +2184,7 @@ class MainWindow(QMainWindow):
         vmenu.aboutToShow.connect(self._sync_view_menu)
 
         tmenu = bar.addMenu("&Settings")
-        add_action(tmenu, "Settings\u2026", btn=self.btn_settings)
+        add_action(tmenu, "General Settings\u2026", btn=self.btn_settings)
         add_action(
             tmenu,
             "Simulation engine\u2026",
@@ -2190,6 +2199,13 @@ class MainWindow(QMainWindow):
             slot=self._on_viewer_settings,
             tip="Field Viewer colour scale (colour map, reverse, colour steps) "
             "with live preview",
+        )
+        add_action(
+            tmenu,
+            "Viewer colours\u2026",
+            slot=self._on_viewer_colors,
+            tip="Background, axes, geometry and overlay colours for the VTK "
+            "Field Viewer, 3D Design and Antenna Pattern 3D windows",
         )
         tmenu.addSeparator()
         self.act_mcp_status = add_action(
@@ -12347,6 +12363,74 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001
                 pass
 
+    def _viewer_color_targets(self) -> dict[str, list]:
+        """Main viewers plus their pop-outs (all receive the same palette)."""
+        field_targets = [self.vtk_viewer]
+        win = getattr(self.vtk_viewer, "_popout_win", None)
+        if win is not None and getattr(win, "viewer", None) is not None:
+            field_targets.append(win.viewer)
+        design_targets = [self.design_viewer]
+        pop = getattr(self.design_viewer, "_popout_win", None)
+        if pop is not None and getattr(pop, "viewer", None) is not None:
+            design_targets.append(pop.viewer)
+        antenna_targets = [self.antenna_viewer]
+        win3 = getattr(self.antenna_viewer, "_vtk3d_win", None)
+        if win3 is not None and getattr(win3, "viewer", None) is not None:
+            antenna_targets.append(win3.viewer)
+        return {
+            "field": field_targets,
+            "design": design_targets,
+            "antenna": antenna_targets,
+        }
+
+    def _apply_viewer_color_schemes(
+        self, values: dict, *, persist: bool = False
+    ) -> None:
+        """Push the palette to every open VTK viewer (and pop-out)."""
+        targets = self._viewer_color_targets()
+        for name, viewers in targets.items():
+            palette = dict((values or {}).get(name) or {})
+            for viewer in viewers:
+                try:
+                    viewer.set_colors(palette)
+                except Exception as exc:  # noqa: BLE001 - never block on a colour
+                    print(f"apply {name} viewer colours failed: {exc}")
+        if not persist:
+            return
+        self.settings.field_viewer_colors = dict(values.get("field") or {})
+        self.settings.design_viewer_colors = dict(values.get("design") or {})
+        self.settings.antenna_vtk_colors = dict(values.get("antenna") or {})
+        self.settings.save()
+
+    def _on_viewer_colors(self) -> None:
+        """Settings menu: edit the VTK viewer palettes with live preview."""
+        from app.ui.viewer_colors_dialog import ViewerColorsDialog
+
+        snapshot = {
+            "field": self.vtk_viewer.colors(),
+            "design": self.design_viewer.colors(),
+            "antenna": self.antenna_viewer.colors(),
+        }
+        dlg = ViewerColorsDialog(
+            self,
+            field_colors=snapshot["field"],
+            design_colors=snapshot["design"],
+            antenna_colors=snapshot["antenna"],
+            on_preview=lambda values: self._apply_viewer_color_schemes(values),
+            on_restore=lambda: self._apply_viewer_color_schemes(snapshot),
+        )
+        accepted = dlg.exec()
+        if not accepted:
+            # The dialog restores on reject; repeat for safety (preview may have
+            # been applied more than once).
+            self._apply_viewer_color_schemes(snapshot)
+            return
+        values = dlg.values()
+        self._apply_viewer_color_schemes(values, persist=True)
+        self._log(
+            "Viewer colours saved (Field Viewer, 3D Design and Antenna 3D)."
+        )
+
     def _on_viewer_settings(self) -> None:
         """Settings menu: all Field Viewer display defaults.
 
@@ -13309,7 +13393,7 @@ class MainWindow(QMainWindow):
         )
 
         dlg = QDialog(self)
-        dlg.setWindowTitle("Settings")
+        dlg.setWindowTitle("General Settings")
         dlg.resize(540, 720)
         geo = self._dialog_geometry("settings_main")
         if geo is not None:

@@ -11,6 +11,26 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.24.0] - 2026-12-12
+
+### Added
+
+- **Viewer colours for all VTK windows.** *Settings → Viewer colours…* edits
+  the palettes of the Field Viewer, the 3D Design tab and the Antenna Pattern
+  3D view (including their pop-outs) separately:
+  - Field Viewer: background, geometry ghosts/edges, X/Y/Z axes and ruler,
+    field outline and colour-bar text/title.
+  - 3D Design: background, axes, axis origin, domain/NF2FF/port frames and the
+    selection outline.
+  - Antenna Pattern 3D: gradient background, reference grid, wireframe, peak
+    marker, colour-bar text/title, viewer title and orientation-axis colours.
+- The dialog has a reset button per tab and a live **Preview**; **Cancel**
+  restores the palette from when the dialog was opened, **Save** persists it
+  in `app_settings.json`. The 2D Mesh Viewer overlays keep their existing
+  *Settings → Viewer settings… → Mesh colours* page.
+- The old `Settings → Settings…` entry is now **General Settings…**, removing
+  the duplicated wording in the menu.
+
 ## [0.23.3] - 2026-12-12
 
 ### Added

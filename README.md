@@ -884,7 +884,8 @@ cited read-only knowledge search.
 └────────────────────────────────────────────────────────────────┘
 ```
 
-Window state is remembered across sessions: geometry (including maximised state), splitter sizes, Project/Geometry and log-panel visibility, the last active tab, and the size/position of the main Settings, Viewer settings and Display dialogs.
+Window state is remembered across sessions: geometry (including maximised state), splitter sizes, Project/Geometry and log-panel visibility, the last active tab, and the size/position of the General Settings, Viewer settings, Viewer colours and
+Display dialogs.
 
 ### Keyboard Shortcuts
 
@@ -961,13 +962,19 @@ azimuth; the data comes from the `nf2ff.json` of the last run.*
 - **Streamlines** — field lines traced through the volume and drawn as tubes,
   coloured from a seed plane through the centre; enabled when the dump carries
   the `field` vector array
-- **Viewer settings** (three tabs: *Viewer*, *Colour*, *Colour bar*) — layout
-  (B/C), playback (fps, Loop, Auto-play), standard view, vector-arrow default,
-  the colour scale (map, reverse, colour steps), the colour bar (position, width,
-  height, font, label size) and its title (left/right, x/y, text size, rotation)
-  with live preview under *Settings → Viewer settings…*; a **Preview** button
-  applies changes without saving, **Cancel** restores them; remembered across
-  sessions
+- **Viewer settings** (tabs: *Viewer*, *Colour*, *Colour bar*, *Mesh colours*,
+  *Mouse*) — layout (B/C), playback (fps, Loop, Auto-play), standard view,
+  vector-arrow default, the colour scale (map, reverse, colour steps), the
+  colour bar (position, width, height, font, label size) and its title
+  (left/right, x/y, text size, rotation), Mesh Viewer overlays and 3D mouse
+  navigation, with live preview under *Settings → Viewer settings…*; a
+  **Preview** button applies changes without saving, **Cancel** restores them;
+  remembered across sessions
+- **Viewer colours** under *Settings → Viewer colours…* — separate palettes for
+  the VTK Field Viewer, 3D Design and Antenna Pattern 3D (background, axes,
+  geometry/overlays, selection, colour-bar text and orientation markers), with
+  live preview, per-tab reset and pop-out mirroring; the 2D Mesh Viewer
+  colours stay in *Viewer settings… → Mesh colours*
 - **Series playback** over the time or frequency steps, with an arrow-motion
   readout per step
 - **Export** — VTK rectilinear grids (`.vtr`) plus a ParaView collection

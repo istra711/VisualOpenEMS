@@ -66,6 +66,11 @@ from app.colormaps import (  # noqa: F401 — re-exported for the settings dialo
     fill_lookup_table,
 )
 from app.ui.number_field import SciSpinBox
+from app.viewer_colors import (
+    DEFAULT_FIELD_COLORS,
+    normalize_colors,
+    rgb01,
+)
 
 _AXIS_NORMAL = {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}
 
@@ -465,27 +470,34 @@ def _uniform_form(form: QFormLayout) -> None:
 
 
 def style_axes_triad(
-    axes, *, show_labels: bool = True, font_size: int = 12
+    axes,
+    *,
+    show_labels: bool = True,
+    font_size: int = 12,
+    axis_colors: tuple[tuple[float, float, float], ...] | None = None,
+    label_color: tuple[float, float, float] | None = None,
 ) -> None:
     """Colour and label a ``vtkAxesActor`` (X red / Y green / Z blue).
 
     ``show_labels`` toggles the X/Y/Z captions (the colours stay either way),
-    ``font_size`` sets their point size. Shared by the in-scene triad and the
-    corner orientation marker.
+    ``font_size`` sets their point size.  ``axis_colors`` / ``label_color``
+    override the classic X/Y/Z palette (Settings -> Viewer colours).  Shared
+    by the in-scene triad and the corner orientation marker.
     """
     try:
         size = max(1, int(font_size))
     except (TypeError, ValueError):
         size = 12
+    colors = axis_colors or AXIS_COLORS
     axes.SetAxisLabels(1 if show_labels else 0)
-    for axis, (r, g, b) in zip(("X", "Y", "Z"), AXIS_COLORS):
+    for axis, (r, g, b) in zip(("X", "Y", "Z"), colors):
         shaft = getattr(axes, f"Get{axis}AxisShaftProperty")()
         tip = getattr(axes, f"Get{axis}AxisTipProperty")()
         shaft.SetColor(r, g, b)
         tip.SetColor(r, g, b)
         getattr(axes, f"Set{axis}AxisLabelText")(axis)
         text = getattr(axes, f"Get{axis}AxisCaptionActor2D")().GetCaptionTextProperty()
-        text.SetColor(r, g, b)
+        text.SetColor(*(label_color or (r, g, b)))
         text.SetFontSize(size)
 
 
@@ -665,10 +677,14 @@ class FieldViewerWindow(QMainWindow):
 class VtkFieldViewer(QWidget):
     """A VTK render window + ParaView-style controls for field dumps."""
 
+    #: colour defaults used by the Settings -> Viewer colours dialog
+    COLOR_DEFAULTS = DEFAULT_FIELD_COLORS
+
     def __init__(self, work_dir: Path | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.work_dir = Path(work_dir) if work_dir else None
         self.project_name = "Untitled"
+        self._colors = normalize_colors(None, self.COLOR_DEFAULTS)
         self._vtk = None
         self._iren = None
         self._renderer = None
@@ -1610,6 +1626,55 @@ class VtkFieldViewer(QWidget):
         """Current 3D mouse navigation options (JSON-serialisable)."""
         return dict(self._mouse)
 
+    def colors(self) -> dict:
+        """Current viewer colours (independent copy)."""
+        return dict(self._colors)
+
+    def _axis_colors(self) -> tuple[tuple[float, float, float], ...]:
+        return tuple(
+            rgb01(
+                self._colors.get(f"axis_{axis}"),
+                self.COLOR_DEFAULTS[f"axis_{axis}"],
+            )
+            for axis in ("x", "y", "z")
+        )
+
+    def _axis_label_color(self) -> tuple[float, float, float]:
+        return rgb01(
+            self._colors.get("axis_label"), self.COLOR_DEFAULTS["axis_label"]
+        )
+
+    def set_colors(self, options: dict | None = None) -> None:
+        """Apply a colour palette; live if the VTK pane already exists."""
+        self._colors = normalize_colors(options, self.COLOR_DEFAULTS)
+        self._apply_color_options()
+
+    def _apply_color_options(self) -> None:
+        """Push the palette into the render window and redraw what is shown."""
+        if self._renderer is None:
+            return
+        background = rgb01(
+            self._colors.get("background"), self.COLOR_DEFAULTS["background"]
+        )
+        self._renderer.SetBackground(*background)
+        try:
+            if getattr(self, "_grid", None) is not None:
+                self._refresh_display()
+            else:
+                self._draw_geometry()
+                self._apply_axes()
+        except Exception:  # noqa: BLE001 - a colour change must never block
+            pass
+        self._render()
+
+    def _render(self) -> None:
+        if self._iren is None:
+            return
+        try:
+            self._iren.GetRenderWindow().Render()
+        except Exception:  # noqa: BLE001 - never block on a redraw
+            pass
+
     def set_mouse_options(self, options: dict | None = None) -> None:
         """Apply 3D mouse navigation options; live if the view exists."""
         self._mouse = normalise_mouse_options(options)
@@ -1662,7 +1727,12 @@ class VtkFieldViewer(QWidget):
             self._iren.installEventFilter(self)
             self._host_layout.addWidget(self._iren, 1)
             self._renderer = vtk.vtkRenderer()
-            self._renderer.SetBackground(0.15, 0.15, 0.18)
+            self._renderer.SetBackground(
+                *rgb01(
+                    self._colors.get("background"),
+                    self.COLOR_DEFAULTS["background"],
+                )
+            )
             render_window = self._iren.GetRenderWindow()
             # GL pixel-format attributes (e.g. alpha bit planes for a
             # transparent overlay layer) must be set before Initialize().
@@ -1753,15 +1823,30 @@ class VtkFieldViewer(QWidget):
             prop.SetOpacity(
                 min(1.0, max(opacity, 0.35)) if self._high_contrast else opacity
             )
-            prop.SetColor(0.62, 0.70, 0.88)
+            prop.SetColor(
+                *rgb01(
+                    self._colors.get("geometry"),
+                    self.COLOR_DEFAULTS["geometry"],
+                )
+            )
             prop.SetEdgeVisibility(True)
             if self._high_contrast:
-                prop.SetEdgeColor(1.0, 1.0, 1.0)
+                prop.SetEdgeColor(
+                    *rgb01(
+                        self._colors.get("high_contrast_edge"),
+                        self.COLOR_DEFAULTS["high_contrast_edge"],
+                    )
+                )
                 prop.SetLineWidth(2.0)
                 prop.SetAmbient(0.35)
                 prop.SetDiffuse(0.9)
             else:
-                prop.SetEdgeColor(0.35, 0.42, 0.60)
+                prop.SetEdgeColor(
+                    *rgb01(
+                        self._colors.get("geometry_edge"),
+                        self.COLOR_DEFAULTS["geometry_edge"],
+                    )
+                )
                 prop.SetLineWidth(1.0)
             prefer_metal_on_top(actor, pr)
             self._renderer.AddActor(actor)
@@ -2221,6 +2306,8 @@ class VtkFieldViewer(QWidget):
                 self._marker_axes,
                 show_labels=bool(self._axes["labels"]),
                 font_size=int(self._axes["font"]),
+                axis_colors=self._axis_colors(),
+                label_color=self._axis_label_color(),
             )
             # the marker ignores SetTotalLength (it normalises the actor), so
             # the size preset scales its viewport instead
@@ -2298,6 +2385,8 @@ class VtkFieldViewer(QWidget):
             axes,
             show_labels=bool(self._axes["labels"]),
             font_size=int(self._axes["font"]),
+            axis_colors=self._axis_colors(),
+            label_color=self._axis_label_color(),
         )
         self._renderer.AddActor(axes)
         self._triad_actor = axes
@@ -2344,13 +2433,15 @@ class VtkFieldViewer(QWidget):
         shift = offset / 100.0 * dz
 
         def _style(cube, axes) -> None:
+            axis_colors = self._axis_colors()
+            label_color = self._axis_label_color()
             for axis in axes:
-                color = AXIS_COLORS[("X", "Y", "Z").index(axis)]
+                color = axis_colors[("X", "Y", "Z").index(axis)]
                 label = getattr(cube, f"Get{axis}AxesLabelProperty")()
-                label.SetColor(0.9, 0.9, 0.9)
+                label.SetColor(*label_color)
                 label.SetFontSize(font)
                 caption = getattr(cube, f"Get{axis}AxesTitleProperty")()
-                caption.SetColor(0.9, 0.9, 0.9)
+                caption.SetColor(*label_color)
                 caption.SetFontSize(font)
                 getattr(cube, f"Get{axis}AxesLinesProperty")().SetColor(*color)
 
@@ -2828,6 +2919,7 @@ class VtkFieldViewer(QWidget):
             lambda: self.set_color_bar_options(other.color_bar_options()),
             lambda: self.set_layout_mode(other.layout_mode()),
             lambda: self.set_view_default(other.view_preset()),
+            lambda: self.set_colors(other.colors()),
             lambda: self.set_high_contrast(other._high_contrast),
         ):
             try:
@@ -4073,7 +4165,12 @@ class VtkFieldViewer(QWidget):
             vtk = self._vtk or _vtk()
             self._title_actor = vtk.vtkTextActor()
             prop = self._title_actor.GetTextProperty()
-            prop.SetColor(1, 1, 1)
+            prop.SetColor(
+                *rgb01(
+                    self._colors.get("colorbar_title"),
+                    self.COLOR_DEFAULTS["colorbar_title"],
+                )
+            )
             prop.SetFontSize(size)
             prop.SetOrientation(float(opts.get("rotation", 90.0)))
             prop.SetJustificationToCentered()
@@ -4084,6 +4181,12 @@ class VtkFieldViewer(QWidget):
             self._title_actor.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
         # _refresh_display calls RemoveAllViewProps, which also drops 2D actors -
         # so the title has to be attached again on every refresh.
+        self._title_actor.GetTextProperty().SetColor(
+            *rgb01(
+                self._colors.get("colorbar_title"),
+                self.COLOR_DEFAULTS["colorbar_title"],
+            )
+        )
         try:
             self._renderer.RemoveActor2D(self._title_actor)
         except Exception:  # noqa: BLE001
@@ -4139,9 +4242,19 @@ class VtkFieldViewer(QWidget):
         title_size = int(self._bar_title_opts.get("size", 12))
         label_size = int(opts.get("font_size", 10))
         bar.GetTitleTextProperty().SetFontSize(title_size)
-        bar.GetTitleTextProperty().SetColor(1, 1, 1)
+        bar.GetTitleTextProperty().SetColor(
+            *rgb01(
+                self._colors.get("colorbar_title"),
+                self.COLOR_DEFAULTS["colorbar_title"],
+            )
+        )
         bar.GetLabelTextProperty().SetFontSize(label_size)
-        bar.GetLabelTextProperty().SetColor(1, 1, 1)
+        bar.GetLabelTextProperty().SetColor(
+            *rgb01(
+                self._colors.get("colorbar_text"),
+                self.COLOR_DEFAULTS["colorbar_text"],
+            )
+        )
         bar.SetLabelFormat("%.2g")
         bar.SetDrawTickLabels(True)
         # Title tight above the bar, upright (the reference uses a plain label,
@@ -4496,7 +4609,12 @@ class VtkFieldViewer(QWidget):
             om.SetInputConnection(outline.GetOutputPort())
             oa = vtk.vtkActor()
             oa.SetMapper(om)
-            oa.GetProperty().SetColor(0.8, 0.8, 0.8)
+            oa.GetProperty().SetColor(
+                *rgb01(
+                    self._colors.get("outline"),
+                    self.COLOR_DEFAULTS["outline"],
+                )
+            )
             self._renderer.AddActor(oa)
 
         # Orientation triad, scaled to the dataset and placed at the lower

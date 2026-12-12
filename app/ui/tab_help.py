@@ -1063,6 +1063,10 @@ geometry / port / NF2FF edits are shown as soon as the tree refreshes.
 Scene
   - Geometry: project boxes, cylinders, spheres, polygons and imported STL.
     Per-object colour, transparency and visibility from the project are used.
+  - Colours: Settings → Viewer colours… edits the background, X/Y/Z axes,
+    ruler labels, domain/NF2FF/port outlines and the selection outline. The
+    palette applies live to this tab and its pop-out; Preview/Cancel/Save work
+    like Viewer settings. Per-object material colours stay in the project.
   - Opacity: global geometry opacity (100 % = solid).
   - Domain box: exact simulation area when the Mesh Viewer has a built CSX;
     otherwise the geometry bounds plus the project's boundary air margins.
@@ -2155,12 +2159,16 @@ Buttons / controls
     reference maps to the "size" length). A dump without a 3-component field
     array disables the checkbox. All vector settings are remembered across
     sessions (also mirrored to the pop-out and to the default in
-    Settings → Field Viewer).
+    Settings → Viewer settings… → Field Viewer).
   • "View" (top row, right): standard view of the 3D pane — Isometric, From
     ±X / ±Y / ±Z, or "Fit (keep direction)" (only fits the camera, like the old
     Reset view). Picking one applies it immediately **and is remembered**: every
     field loaded afterwards starts in that view (same setting as Settings →
-    Field Viewer → "Default view"; the pop-out mirrors it).
+    Viewer settings… → Field Viewer → "Default view"; the pop-out mirrors it).
+  • Colours: Settings → Viewer colours… edits the background, geometry ghosts,
+    X/Y/Z axes and ruler, field outline and colour-bar text. The palette
+    applies live to the Field Viewer and its pop-out; the same dialog also
+    covers the 3D Design and Antenna Pattern VTK windows.
   • Next to it the bold box tells **which field is on screen**: the loaded file
     name without the frame number, e.g. "Field: E_substrate [V/m]". Hover it for
     the file name, the series length (frames) and the array.
@@ -2192,8 +2200,8 @@ Buttons / controls
     <name>.series.json by the export (frequency-domain steps show "f = … GHz").
   • Film mode: "fps" sets the speed (1–60), "Loop" repeats the sequence,
     "Auto-play" (default OFF) starts immediately after loading/exporting a
-    series; the default can be changed in Settings → Settings… → Field Viewer
-    (toggling the checkbox here is remembered too). During playback the colour
+    series; the default can be changed in Settings → General Settings… →
+    Field Viewer (toggling the checkbox here is remembered too). During playback the colour
     range follows each frame (Auto); untick Auto to freeze it for a stable
     comparison across frames.
     With Loop off the playback stops on the last frame.

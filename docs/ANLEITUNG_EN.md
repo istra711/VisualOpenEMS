@@ -105,7 +105,7 @@ interpreter.
 `Mesh` (`Build CSX + Mesh + Validate` = **Ctrl+M**), `Simulation` (`Run Simulation` = **Ctrl+R**, Script,
 S-Params Viewer, Antenna Pattern Viewer / Pop-out Antenna Graph),
 `View` (Tabs, Log Panel = **Ctrl+L**, Project / Geometry Panel = **Ctrl+B**),
-`Tools` (Settings…),
+`Settings` (General Settings…, Simulation engine…, Viewer settings…, Viewer colours…, MCP),
 `Help` (Help = **F1**, **Documentation & tutorials…** downloads the separate
 docs/tutorial ZIPs next to the EXE with SHA-256 verification, ANLEITUNG,
 README, About).
@@ -134,7 +134,8 @@ All are above them. The same menu sits on the status bar at the bottom edge.
 New Project, opening a project and geometry imports reset the status line: old
 progress bars, runtime/ETA and messages disappear.
 
-**Settings…** (once):
+**Settings → General Settings…** (once; the menu entry used to be called
+*Settings…*):
 
 | Field | Value |
 |-------|-------|
@@ -181,7 +182,7 @@ The GUI and CSX builder stay on 0.0.36 because the EXE is built with Python
 Python**, so it can use 0.37.
 
 **Setup:** install openEMS 0.37.0 and CSXCAD 0.7.0 into a separate Python 3.13
-venv (Windows wheels: cp313), then **Tools → Settings… → Paths**:
+venv (Windows wheels: cp313), then **Settings → General Settings… → Paths**:
 
 | Field | Value |
 |---|---|
@@ -1222,7 +1223,18 @@ Three switches extend the view towards ParaView:
 
 The streamlines need a vector array with three components. The VTK export writes it as `field` as soon as the dump carries xyz components — the switch is enabled exactly then. A dump that stores the magnitude only keeps it greyed out, and the tooltip says why.
 
-Under `Settings` → **Viewer settings…** are all Field Viewer defaults (auto-play, standard view, vector arrows) and the **colour scale**: colour map (jet, turbo, viridis, plasma, inferno, magma, coolwarm, rainbow, greyscale), **Reverse the colours**, the number of **colour steps** (256 = smooth, down to 2 = discrete bands) and a live preview. The setting applies to plot and colour bar immediately and is remembered; the default still is the classic blue → red table. The numeric limits stay in the viewer (`Auto`, `min`, `max`, `Log scale`). The colour-bar title is configured in the same window under **Colour bar title**: left of the bar or above it, with X/Y position (normalized viewport coordinates), text size and rotation. The bar itself has X/Y position, width/height, font family (Arial/Times/Courier) and label font size under **Colour bar**. **Preview** applies the settings to the viewer without saving; **Cancel** restores the previous state, **Save** keeps them. The window is split into the tabs **Viewer**, **Colour** and **Colour bar**.
+Under `Settings` → **Viewer settings…** are all Field Viewer defaults (auto-play, standard view, vector arrows) and the **colour scale**: colour map (jet, turbo, viridis, plasma, inferno, magma, coolwarm, rainbow, greyscale), **Reverse the colours**, the number of **colour steps** (256 = smooth, down to 2 = discrete bands) and a live preview. The setting applies to plot and colour bar immediately and is remembered; the default still is the classic blue → red table. The numeric limits stay in the viewer (`Auto`, `min`, `max`, `Log scale`). The colour-bar title is configured in the same window under **Colour bar title**: left of the bar or above it, with X/Y position (normalized viewport coordinates), text size and rotation. The bar itself has X/Y position, width/height, font family (Arial/Times/Courier) and label font size under **Colour bar**. **Preview** applies the settings to the viewer without saving; **Cancel** restores the previous state, **Save** keeps them. The window is split into the tabs **Viewer**, **Colour**, **Colour bar**, **Mesh colours** and **Mouse**.
+
+Under `Settings` → **Viewer colours…** you can edit the colours of the three
+VTK windows separately: **Field Viewer** (background, geometry ghosts, edges,
+X/Y/Z axes and ruler, field outline, colour-bar text), **3D Design**
+(background, axes, domain/NF2FF/port frames, selection outline) and **Antenna
+Pattern 3D** (gradient background, reference grid, wireframe, peak marker,
+colour bar, title and orientation axes). Each tab has a **Reset … to
+defaults** button; **Preview** applies the palette without saving to the open
+viewers and their pop-outs, **Cancel** restores the state from when the dialog
+was opened, and **Save** stores it in `app_settings.json`. The 2D Mesh Viewer
+colours remain under **Viewer settings… → Mesh colours**.
 
 ![Magic tee 10 GHz](images/field_viewer_magic_tee.png)
 
