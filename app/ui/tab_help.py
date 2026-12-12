@@ -391,13 +391,16 @@ Tab Simulation-Parameter
     • Patch / geometry readout when using the built-in patch preset.
   Overrides
     • Max timesteps, end criteria (S-param stability).
-    - Pre-run checks: Ask (dialog), Abort (refuse the run), Warn (log and
-      continue) or Ignore (skip). Before Run Simulation the check looks for
-      too few timesteps, fewer than three excitation periods, an NF2FF box
-      in the reactive near field and an off-centre NF2FF reference. The Ask
-      dialog offers Continue, Apply fixes (raise NrTS, centre the NF2FF box)
-      or Abort. A low NF2FF clearance needs a larger air margin / Antenna
-      simulation mode and a mesh rebuild; it is reported, not changed
+    - Pre-run checks: Ask (dialog; default), Abort (refuse the run), Warn
+      (log and continue) or Ignore (skip). Before Run Simulation the check
+      looks for too few timesteps, fewer than three excitation periods, an
+      NF2FF box in the reactive near field or cutting the geometry, and an
+      off-centre NF2FF reference. The dialog lists the exact before/after
+      changes; nothing is changed unless "Apply fixes and continue" is
+      chosen (Continue is the default). The repair can raise NrTS, centre the
+      box and fit a cutting/invalid box to the geometry, without a mesh
+      rebuild. A low positive NF2FF clearance needs a larger air margin /
+      Antenna simulation mode and a mesh rebuild; it is reported, not changed
       silently.
     • Boundary xmin/xmax/ymin/ymax/zmin/zmax (PEC / PMC / MUR / PML).
       “All sides equal” + “Apply to all six” sets every face in one action;
@@ -489,9 +492,10 @@ Tips
   • Change max_timesteps / end_criteria here before a long run. **Suggest**
     next to NrTS derives a value from the built mesh (smallest cell/timestep)
     and the 201-point sweep's DFT window, plus a domain-crossing minimum.
-    If Run Simulation stops with a pre-run dialog, "Apply fixes and continue"
-    raises NrTS to that recommendation and centres the NF2FF box; "Abort"
-    leaves the project and the previous run unchanged.
+    If Run Simulation stops with a pre-run dialog, "Continue anyway" (the
+    default) runs with the current settings and changes nothing; "Apply fixes
+    and continue" applies exactly the listed changes (NrTS, NF2FF centre or a
+    fitted box); "Abort" leaves the project and the previous run unchanged.
   • The end criterion is entered in dB (0 dB = energy at start; the run stops
     when the residual energy has dropped by this much, e.g. -50 dB = linear 1e-5).
   • Threads (numThreads): 0 = Auto (all cores). Set e.g. 4 to leave cores free
@@ -1929,10 +1933,24 @@ Structural preflight
   • Errors block Apply/Create; warnings do not. It is not a mesh build and not
     an EM simulation.
 
+MCP (optional, off by default)
+  • Settings -> MCP (AI control) has the master switch "Enable MCP server and
+    GUI control" and the separate "Allow MCP clients to control this running
+    window (live bridge)" option. Both are off unless explicitly enabled.
+  • While the bridge is listening, a red MCP ACTIVE badge is shown in the
+    status bar and [MCP ACTIVE] is added to the window title; the Settings
+    menu also shows MCP: ACTIVE and opens the dialog. With only the master
+    switch on, an orange MCP ENABLED (no GUI bridge) badge is shown instead.
+  • The headless server refuses to start while MCP is off (fail closed);
+    --force is only for development and the shipped tutorials. Solver runs
+    still require confirm=true, and the bridge is loopback-only with a random
+    per-session token.
+
 Settings (app_settings.json, git-ignored)
   ai_provider (offline|opencode), ai_opencode_cmd, ai_model, ai_timeout_s,
   ai_answer_language, ai_max_log_lines, ai_include_script,
-  ai_knowledge_enabled, ai_knowledge_paths, ai_knowledge_max_chars.
+  ai_knowledge_enabled, ai_knowledge_paths, ai_knowledge_max_chars,
+  mcp_enabled (default false), mcp_live_bridge (default true).
   Test OpenCode only checks whether the command resolves; it sends no prompt.
   Check sources builds the local index and shows a sample; it sends nothing.
   Offline mode keeps diagnosis, fixes, templates, validation and preflight.

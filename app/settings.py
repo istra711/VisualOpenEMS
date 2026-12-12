@@ -137,6 +137,15 @@ class AppSettings:
     #: character budget for retrieved knowledge excerpts in one prompt
     ai_knowledge_max_chars: int = 8000
 
+    # --- MCP / AI control (off by default for security) ---
+    #: Master switch for the optional MCP server and the GUI live bridge.
+    #: Off by default: an MCP client can read/write projects and start solver
+    #: runs (with confirm=true), so the user must opt in explicitly.
+    mcp_enabled: bool = False
+    #: Let MCP clients control this running GUI window over the loopback
+    #: bridge. Only effective while ``mcp_enabled`` is true.
+    mcp_live_bridge: bool = True
+
     def port_defaults(self) -> dict:
         """Defaults applied when FreeCAD/export omits port fields."""
         return {

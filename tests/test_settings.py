@@ -192,6 +192,26 @@ def test_antenna_3d_quality_default_and_roundtrip(tmp_path):
     assert AppSettings.load(legacy).antenna_3d_quality == "balanced"
 
 
+def test_mcp_is_off_by_default_and_roundtrips(tmp_path):
+    # Security: MCP must never be enabled implicitly for an existing settings
+    # file; the live bridge is allowed once the master switch is on.
+    s = AppSettings()
+    assert s.mcp_enabled is False
+    assert s.mcp_live_bridge is True
+    path = tmp_path / "gui_settings.json"
+    s.mcp_enabled = True
+    s.mcp_live_bridge = False
+    s.save(path)
+    loaded = AppSettings.load(path)
+    assert loaded.mcp_enabled is True
+    assert loaded.mcp_live_bridge is False
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text('{"work_dir": "x"}', encoding="utf-8")
+    old = AppSettings.load(legacy)
+    assert old.mcp_enabled is False
+    assert old.mcp_live_bridge is True
+
+
 def test_window_layout_state_roundtrip(tmp_path):
     s = AppSettings()
     assert s.main_splitter_sizes == [] and s.log_splitter_sizes == []

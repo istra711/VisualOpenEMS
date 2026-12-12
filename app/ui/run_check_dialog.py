@@ -24,11 +24,21 @@ class RunCheckDialog(QDialog):
     ``choice`` is ``"continue"``, ``"repair"`` or ``"abort"`` after ``exec()``
     returned Accepted.  ``remember_warn`` requests that the project switch to
     the ``warn`` mode so the next run only logs the problems.
+
+    ``repair_plan`` holds the exact, already-computed changes that
+    :func:`app.simulation.run_checks.apply_repairs` would make.  Nothing in
+    the project changes unless the user picks "Apply fixes and continue".
     """
 
-    def __init__(self, result: RunCheckResult, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        result: RunCheckResult,
+        parent: QWidget | None = None,
+        repair_plan: list[str] | None = None,
+    ) -> None:
         super().__init__(parent)
         self.result = result
+        self.repair_plan = list(repair_plan or [])
         self.choice = "abort"
         self.remember_warn = False
         self.setWindowTitle("Simulation pre-check")
@@ -49,15 +59,27 @@ class RunCheckDialog(QDialog):
         browser.setHtml(self._html())
         outer.addWidget(browser, 1)
 
-        if result.can_repair:
-            fixes = []
-            for issue in result.issues:
-                label = issue.fix_label.strip()
-                if issue.fixable and label and label not in fixes:
-                    fixes.append(label)
-            fix_text = QLabel("Repair will: " + "; ".join(fixes) + ".")
+        if self.repair_plan:
+            fix_text = QLabel(
+                "<b>Nothing is changed unless you choose "
+                "&quot;Apply fixes and continue&quot;.</b><br>"
+                "That choice makes exactly these changes:"
+                "<ul style='margin-top:2px; margin-bottom:0px'>"
+                + "".join(
+                    f"<li>{html.escape(item)}</li>" for item in self.repair_plan
+                )
+                + "</ul>"
+            )
             fix_text.setWordWrap(True)
             fix_text.setStyleSheet("color: #1b5e20;")
+            outer.addWidget(fix_text)
+        elif result.can_repair:
+            fix_text = QLabel(
+                "No safe automatic change is available for these settings. "
+                "Continue anyway or abort; nothing has been changed."
+            )
+            fix_text.setWordWrap(True)
+            fix_text.setStyleSheet("color: #8a5a00;")
             outer.addWidget(fix_text)
 
         self.chk_remember = QCheckBox(
@@ -73,18 +95,20 @@ class RunCheckDialog(QDialog):
         buttons.addStretch(1)
         btn_continue = QPushButton("Continue anyway")
         btn_continue.setAutoDefault(False)
+        # The default action must not modify settings: Enter simply runs the
+        # simulation with the settings the user already chose.
+        btn_continue.setDefault(True)
         btn_continue.clicked.connect(lambda: self._choose("continue"))
         buttons.addWidget(btn_continue)
-        if result.can_repair:
+        if self.repair_plan:
             btn_repair = QPushButton("Apply fixes and continue")
             btn_repair.setAutoDefault(False)
-            btn_repair.setDefault(True)
+            btn_repair.setDefault(False)
             btn_repair.clicked.connect(lambda: self._choose("repair"))
             buttons.addWidget(btn_repair)
         btn_abort = QPushButton("Abort")
         btn_abort.setAutoDefault(False)
-        if not result.can_repair:
-            btn_abort.setDefault(True)
+        btn_abort.setDefault(False)
         btn_abort.clicked.connect(lambda: self._choose("abort"))
         buttons.addWidget(btn_abort)
         outer.addLayout(buttons)

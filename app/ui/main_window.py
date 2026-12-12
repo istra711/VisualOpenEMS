@@ -187,6 +187,9 @@ class MainWindow(QMainWindow):
         self._ai_addon_available = False
         self._ai_addon_info = None
         self._ai_addon_error = ""
+        #: loopback bridge for MCP clients; created only when Settings -> MCP
+        #: enables it (off by default for security)
+        self._mcp_bridge = None
         #: Transactional run workflow: the current run is written here until
         #: the user explicitly commits or discards it.  Committed runs live in
         #: <project>/runs/<id>/ and are never modified in place.
@@ -245,7 +248,8 @@ class MainWindow(QMainWindow):
             name = "no project"
         path = getattr(self, "_current_file_path", None)
         suffix = f"  —  {Path(path).name}" if path else ""
-        self.setWindowTitle(f"VisualopenEMS — {name}{suffix}")
+        mcp = "  [MCP ACTIVE]" if self._mcp_bridge_active() else ""
+        self.setWindowTitle(f"VisualopenEMS — {name}{suffix}{mcp}")
         self._update_viewer_project_names(name)
 
     def _update_viewer_project_names(self, name: str | None = None) -> None:
@@ -545,6 +549,8 @@ class MainWindow(QMainWindow):
         if not headless and not self._confirm_close_with_unsaved_changes():
             event.ignore()
             return
+        # Close the MCP endpoint before the Qt objects are torn down.
+        self._stop_mcp_bridge()
         # Stop a running AI request before the Qt objects are torn down.
         ai_worker = getattr(self, "_ai_worker", None)
         if ai_worker is not None:
@@ -1336,6 +1342,15 @@ class MainWindow(QMainWindow):
             "engine's current seconds/timestep and the remaining timesteps."
         )
         self.status.addPermanentWidget(self.lbl_eta)
+        # Security-relevant MCP state: a red badge is visible whenever an
+        # MCP client can control this window (Settings -> MCP, off by default).
+        self.lbl_mcp = QLabel("")
+        self.lbl_mcp.setVisible(False)
+        self.lbl_mcp.setStyleSheet(
+            "QLabel { background: #b71c1c; color: white; font-weight: bold; "
+            "padding: 2px 8px; border-radius: 3px; }"
+        )
+        self.status.addPermanentWidget(self.lbl_mcp)
         # Right-click on the bottom edge (status bar and its widgets) opens the
         # log-area options (show/hide the log panel, pick a log tab, …).
         for w in (
@@ -1345,6 +1360,7 @@ class MainWindow(QMainWindow):
             self.progress_energy,
             self.lbl_runtime,
             self.lbl_eta,
+            self.lbl_mcp,
         ):
             w.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             w.customContextMenuRequested.connect(self._show_status_context_menu)
@@ -2174,6 +2190,14 @@ class MainWindow(QMainWindow):
             slot=self._on_viewer_settings,
             tip="Field Viewer colour scale (colour map, reverse, colour steps) "
             "with live preview",
+        )
+        tmenu.addSeparator()
+        self.act_mcp_status = add_action(
+            tmenu,
+            "MCP: off",
+            slot=self._on_settings,
+            tip="MCP is off by default. Open Settings -> MCP (AI control) to "
+            "enable or disable the server and the GUI live bridge.",
         )
 
         amenu = bar.addMenu("&AI")
@@ -10819,18 +10843,6 @@ class MainWindow(QMainWindow):
     def _on_run(self) -> None:
         self._ensure_log_visible("simulation")
         self._sync_project_from_form()
-        # Generated projects may still carry the 2 mm default NF2FF box
-        # (-1..1) while box_mode is "automatic".  Fit it before staging the
-        # run; otherwise the box snaps to a single grid line and the far-field
-        # post-processing produces no antenna pattern.
-        if (
-            self.project.sim.nf2ff_enabled
-            and self.project.nf2ff.enabled
-            and str(getattr(self.project.nf2ff, "box_mode", "auto")) == "auto"
-            and self.primitives
-            and not self.project.mesh.is_cylindrical
-        ):
-            self._on_fit_nf2ff()
         if self.runner.is_running() or self._multi_plans is not None:
             QMessageBox.warning(self, "Busy", "A simulation is already running.")
             return
@@ -11431,6 +11443,7 @@ class MainWindow(QMainWindow):
             check_run,
             issue_summary,
             normalize_run_check_mode,
+            repair_plan,
         )
 
         mode = normalize_run_check_mode(
@@ -11471,7 +11484,15 @@ class MainWindow(QMainWindow):
 
         from app.ui.run_check_dialog import RunCheckDialog
 
-        dlg = RunCheckDialog(result, self)
+        # Compute the exact safe changes without touching the project: the
+        # dialog shows them and only its "Apply fixes" choice applies them.
+        plan = repair_plan(self.project, self.primitives, result)
+        if plan:
+            self._log(
+                "Pre-run check: available repair (not applied yet): "
+                + "; ".join(plan)
+            )
+        dlg = RunCheckDialog(result, self, repair_plan=plan)
         if not dlg.exec() or dlg.choice == "abort":
             self._log("Simulation cancelled in the pre-run check.")
             return False
@@ -13282,16 +13303,27 @@ class MainWindow(QMainWindow):
             QDoubleSpinBox,
             QFormLayout as QFL,
             QGroupBox,
+            QScrollArea,
             QVBoxLayout,
+            QWidget,
         )
 
         dlg = QDialog(self)
         dlg.setWindowTitle("Settings")
-        dlg.resize(520, 690)
+        dlg.resize(540, 720)
         geo = self._dialog_geometry("settings_main")
         if geo is not None:
             dlg.restoreGeometry(geo)
         root = QVBoxLayout(dlg)
+        # The dialog grew over time; keep the buttons reachable on small
+        # screens by scrolling the options instead of the whole window.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        body = QVBoxLayout(content)
+        body.setContentsMargins(0, 0, 0, 0)
+        scroll.setWidget(content)
+        root.addWidget(scroll, 1)
 
         form = QFL()
         e_fc = QLineEdit(self.settings.freecad_cmd)
@@ -13332,7 +13364,7 @@ class MainWindow(QMainWindow):
 
         btn_engine.clicked.connect(_open_engine_dialog)
         form.addRow("", btn_engine)
-        root.addLayout(form)
+        body.addLayout(form)
 
         # --- Port defaults (FreeCAD import + Add Port seed) ---
         grp = QGroupBox("Port defaults")
@@ -13372,7 +13404,7 @@ class MainWindow(QMainWindow):
         pform.addRow("", chk_excite)
         pform.addRow("Default mesh dirs", cmb_mesh)
         pform.addRow("Default direction", cmb_dir)
-        root.addWidget(grp)
+        body.addWidget(grp)
 
         hint = QLabel(
             "Port defaults fill values FreeCAD omitted (PORT_* points have no R/type).\n"
@@ -13380,7 +13412,7 @@ class MainWindow(QMainWindow):
             "Edit single ports later in Ports / Dumps (double-click)."
         )
         hint.setWordWrap(True)
-        root.addWidget(hint)
+        body.addWidget(hint)
 
         # --- Antenna pattern viewer: 3D quality vs. rotation speed ---
         grp_ant = QGroupBox("Antenna 3D viewer")
@@ -13399,7 +13431,7 @@ class MainWindow(QMainWindow):
             "Fast rotates smoothest; High looks finest but needs more CPU."
         )
         aform.addRow("Quality / speed", cmb_3dq)
-        root.addWidget(grp_ant)
+        body.addWidget(grp_ant)
 
         # --- Geometry variables: optional name completion ---
         grp_vars = QGroupBox("Geometry variables")
@@ -13415,7 +13447,59 @@ class MainWindow(QMainWindow):
             "other geometry fields. Turn off if the popup disturbs typing."
         )
         vform.addRow(chk_var_complete)
-        root.addWidget(grp_vars)
+        body.addWidget(grp_vars)
+
+        # --- MCP / AI control (security-relevant, off by default) ---
+        grp_mcp = QGroupBox("MCP (AI control)")
+        mform = QFL(grp_mcp)
+        chk_mcp = QCheckBox("Enable MCP server and GUI control")
+        chk_mcp.setChecked(bool(getattr(self.settings, "mcp_enabled", False)))
+        chk_mcp.setToolTip(
+            "Off by default. When enabled, a local MCP client can read/write "
+            "projects inside its allowed folders and start solver runs with "
+            "confirm=true. The setting also gates `python -m app.mcp`."
+        )
+        chk_mcp_bridge = QCheckBox(
+            "Allow MCP clients to control this running window (live bridge)"
+        )
+        chk_mcp_bridge.setChecked(
+            bool(getattr(self.settings, "mcp_live_bridge", True))
+        )
+        chk_mcp_bridge.setEnabled(chk_mcp.isChecked())
+        chk_mcp_bridge.setToolTip(
+            "The bridge listens on 127.0.0.1 only and uses a random per-session "
+            "token. A red 'MCP ACTIVE' badge appears in the status bar while it "
+            "is listening. No effect when MCP is disabled."
+        )
+        chk_mcp.toggled.connect(chk_mcp_bridge.setEnabled)
+        if self._mcp_bridge_active():
+            mcp_state = f"ACTIVE on 127.0.0.1:{self._mcp_bridge_port()}"
+            mcp_color = "#b71c1c"
+        elif not bool(getattr(self.settings, "mcp_enabled", False)):
+            mcp_state = "off"
+            mcp_color = "#455a64"
+        elif not bool(getattr(self.settings, "mcp_live_bridge", True)):
+            mcp_state = "MCP enabled, live bridge disabled"
+            mcp_color = "#8a5a00"
+        else:
+            mcp_state = "MCP enabled, live bridge not running (Save starts it)"
+            mcp_color = "#8a5a00"
+        lbl_mcp_state = QLabel(mcp_state)
+        lbl_mcp_state.setStyleSheet(f"color: {mcp_color}; font-weight: bold;")
+        mcp_note = QLabel(
+            "Off by default. Enabling MCP allows a local AI client to modify "
+            "projects and, with the live bridge, to operate this window. "
+            "Solver runs still require confirm=true. A red status-bar badge "
+            "and the window title show when the bridge is active. Changes "
+            "apply when you press Save."
+        )
+        mcp_note.setWordWrap(True)
+        mcp_note.setStyleSheet("color: #5d4037;")
+        mform.addRow(chk_mcp)
+        mform.addRow(chk_mcp_bridge)
+        mform.addRow("Live bridge", lbl_mcp_state)
+        mform.addRow(mcp_note)
+        body.addWidget(grp_mcp)
 
         ai_note = QLabel(
             "AI assistant: OpenCode CLI vs offline mode, model and context "
@@ -13423,7 +13507,7 @@ class MainWindow(QMainWindow):
         )
         ai_note.setWordWrap(True)
         ai_note.setStyleSheet("color: #5d4037;")
-        root.addWidget(ai_note)
+        body.addWidget(ai_note)
 
         bb = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
@@ -13448,6 +13532,8 @@ class MainWindow(QMainWindow):
         self.settings.default_port_direction = cmb_dir.currentText()
         self.settings.antenna_3d_quality = str(cmb_3dq.currentData() or "balanced")
         self.settings.variable_autocomplete = bool(chk_var_complete.isChecked())
+        self.settings.mcp_enabled = bool(chk_mcp.isChecked())
+        self.settings.mcp_live_bridge = bool(chk_mcp_bridge.isChecked())
         try:
             from app.ui.variable_field import set_variable_autocomplete_enabled
 
@@ -13469,6 +13555,150 @@ class MainWindow(QMainWindow):
             f"mesh={pd['mesh_dirs']} dir={pd['direction'] or 'auto'}; "
             f"antenna 3D: {self.settings.antenna_3d_quality}; "
             f"variable autocomplete: {'on' if self.settings.variable_autocomplete else 'off'})"
+        )
+        self._apply_mcp_settings()
+
+    # ------------------------------------------------------------ MCP control
+    def _mcp_bridge_active(self) -> bool:
+        """True while an MCP client can control this window."""
+        server = getattr(self, "_mcp_bridge", None)
+        try:
+            return bool(server is not None and server.is_listening())
+        except Exception:  # noqa: BLE001 - status must never crash the GUI
+            return False
+
+    def _mcp_bridge_port(self) -> int:
+        server = getattr(self, "_mcp_bridge", None)
+        try:
+            return int(server.port()) if server is not None else 0
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def _update_mcp_indicator(self) -> None:
+        """Show the security-relevant MCP state in the status bar and title."""
+        active = self._mcp_bridge_active()
+        enabled = bool(getattr(self.settings, "mcp_enabled", False))
+        port = self._mcp_bridge_port()
+        label = getattr(self, "lbl_mcp", None)
+        if label is not None:
+            label.setVisible(active or enabled)
+            if active:
+                label.setText(f"MCP ACTIVE  127.0.0.1:{port}")
+                label.setStyleSheet(
+                    "QLabel { background: #b71c1c; color: white; font-weight: "
+                    "bold; padding: 2px 8px; border-radius: 3px; }"
+                )
+                label.setToolTip(
+                    "MCP control is active: a local MCP client can read/write "
+                    "projects and start simulations (confirm=true required).\n"
+                    "Disable it in Settings -> MCP (AI control)."
+                )
+            elif enabled:
+                label.setText("MCP ENABLED (no GUI bridge)")
+                label.setStyleSheet(
+                    "QLabel { background: #e65100; color: white; font-weight: "
+                    "bold; padding: 2px 8px; border-radius: 3px; }"
+                )
+                label.setToolTip(
+                    "MCP is enabled. The headless server may run, but no MCP "
+                    "client can control this window (live bridge off).\n"
+                    "Change it in Settings -> MCP (AI control)."
+                )
+            else:
+                label.setText("")
+                label.setToolTip("")
+        action = getattr(self, "act_mcp_status", None)
+        if action is not None:
+            if active:
+                action.setText(f"MCP: ACTIVE (127.0.0.1:{port})")
+                action.setToolTip(
+                    "MCP control is active. Open Settings -> MCP (AI control) "
+                    "to disable it."
+                )
+            elif enabled:
+                action.setText("MCP: enabled (no live bridge)")
+                action.setToolTip(
+                    "MCP is enabled without GUI control. Open Settings -> MCP "
+                    "(AI control) to change it."
+                )
+            else:
+                action.setText("MCP: off")
+                action.setToolTip(
+                    "MCP is off by default. Open Settings -> MCP (AI control) "
+                    "to enable or disable the server and the live bridge."
+                )
+        self._update_window_title()
+
+    def _start_mcp_bridge(self) -> bool:
+        """Start the loopback bridge only when Settings -> MCP allows it."""
+        if not bool(getattr(self.settings, "mcp_enabled", False)):
+            self._stop_mcp_bridge()
+            return False
+        if not bool(getattr(self.settings, "mcp_live_bridge", True)):
+            self._stop_mcp_bridge()
+            return False
+        try:
+            headless = QApplication.platformName().lower() in (
+                "offscreen",
+                "minimal",
+            )
+        except Exception:  # noqa: BLE001
+            headless = False
+        if headless:
+            # Tests and headless launches must not publish a live endpoint.
+            return False
+        from app.ui.gui_bridge import GuiBridgeServer
+
+        if self._mcp_bridge is None:
+            self._mcp_bridge = GuiBridgeServer(self, parent=self)
+        server = self._mcp_bridge
+        if not server.is_listening() and not server.start():
+            self._log(f"MCP live bridge unavailable: {server.error}")
+            self._update_mcp_indicator()
+            return False
+        self._log(
+            "MCP live bridge ACTIVE on 127.0.0.1:%d - disable it in "
+            "Settings -> MCP (AI control)." % server.port()
+        )
+        self._update_mcp_indicator()
+        return True
+
+    def _stop_mcp_bridge(self) -> None:
+        """Stop the loopback listener and remove its discovery file."""
+        server = getattr(self, "_mcp_bridge", None)
+        if server is not None:
+            try:
+                server.stop()
+            except Exception as exc:  # noqa: BLE001 - shutdown must not raise
+                print("MCP bridge stop failed:", exc)
+        self._update_mcp_indicator()
+
+    def _apply_mcp_settings(self) -> None:
+        """Apply Settings -> MCP immediately (no restart required)."""
+        wanted = bool(getattr(self.settings, "mcp_enabled", False))
+        bridge_wanted = wanted and bool(
+            getattr(self.settings, "mcp_live_bridge", True)
+        )
+        if bridge_wanted:
+            if not self._start_mcp_bridge() and not self._mcp_bridge_active():
+                server = getattr(self, "_mcp_bridge", None)
+                error = str(getattr(server, "error", "") or "")
+                if error:
+                    QMessageBox.warning(
+                        self,
+                        "MCP live bridge",
+                        "MCP is enabled, but the live bridge could not start:\n\n"
+                        f"{error}\n\nThe headless MCP server is gated by the "
+                        "same setting. Disable MCP if you do not need it.",
+                    )
+        else:
+            self._stop_mcp_bridge()
+        self._log(
+            "MCP: %s (live bridge %s)"
+            % (
+                "enabled" if wanted else "disabled",
+                "ACTIVE" if self._mcp_bridge_active() else "off",
+            )
         )
 
 

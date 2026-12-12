@@ -15,6 +15,16 @@ from app.mcp.session import SessionError, SessionManager
 from app.mcp.stdio_guard import redirect_stdout_to_stderr
 
 
+def mcp_enabled_in_settings() -> bool:
+    """Read the GUI's MCP master switch; fail closed when unreadable."""
+    try:
+        from app.settings import AppSettings
+
+        return bool(getattr(AppSettings.load(), "mcp_enabled", False))
+    except Exception:  # noqa: BLE001 - never start MCP on an unknown state
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m app.mcp",
@@ -86,6 +96,15 @@ def main(argv: list[str] | None = None) -> int:
         help="Log level for stderr (default: WARNING).",
     )
     parser.add_argument(
+        "--force",
+        action="store_true",
+        help=(
+            "Start even when MCP is disabled in VisualopenEMS Settings -> MCP "
+            "(AI control). Intended for development and the shipped tutorials; "
+            "normal use must enable MCP in the GUI first."
+        ),
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"visualopenems-mcp {__version__}",
@@ -97,6 +116,15 @@ def main(argv: list[str] | None = None) -> int:
         level=getattr(logging, args.log_level),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+
+    if not args.force and not mcp_enabled_in_settings():
+        print(
+            "visualopenems-mcp: MCP is disabled. Enable it in VisualopenEMS "
+            "-> Settings -> MCP (AI control), or pass --force for a one-off "
+            "development session.",
+            file=sys.stderr,
+        )
+        return 3
 
     roots = [Path(item) for item in args.allow_root] or [Path.cwd()]
     manager = SessionManager(roots)

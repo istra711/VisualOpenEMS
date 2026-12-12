@@ -154,7 +154,7 @@ Display, in einer CI-Umgebung oder als Unterprozess eines Editors.
 | Modus | Phase | Beschreibung | Typischer Einsatz |
 |---|---|---|---|
 | Headless über stdio | 1 | eigener Prozess, arbeitet auf Projektdateien | Claude Desktop, CI, Skripte |
-| Live-Bridge zur GUI | 2 | lokaler Socket zur laufenden App, Änderungen erscheinen im Fenster | interaktives Arbeiten, Demonstration |
+| Live-Bridge zur GUI | 2 | opt-in lokaler Socket zur laufenden App, Änderungen erscheinen im Fenster | interaktives Arbeiten, Demonstration |
 | HTTP/SSE | 3 (optional) | entfernter Zugriff mit Token und TLS | Team-Server, Labore |
 
 Phase 1 ist bewusst dateibasiert. Das ist einfacher zu testen, robuster gegen
@@ -315,7 +315,7 @@ nächsten sinnvollen Schritt zu wählen, ohne die Dokumentation zu Rate zu ziehe
 | `E_GUI_DIRTY` | GUI hat ungespeicherte Änderungen am Zielprojekt | in der GUI speichern/verwerfen oder `dry_run` nutzen |
 | `E_GUI_BUSY` | GUI-Simulation, Mesh-Bau oder ModalDialog läuft | GUI-Arbeit beenden |
 | `E_GUI_PROJECT` | GUI hat kein oder ein anderes Projekt offen | Projekt in der GUI öffnen oder `live=false` nutzen |
-| `E_BRIDGE` | Live-Bridge-Antwort ungültig oder nicht verfügbar | GUI starten, Discovery prüfen |
+| `E_BRIDGE` | Live-Bridge-Antwort ungültig oder nicht verfügbar | GUI starten und Settings → MCP (AI control) aktivieren |
 | `E_KNOWLEDGE` | Knowledge-Index nicht lesbar | AI-Knowledge-Pfade prüfen |
 | `E_SCHEMA` | Tool-Parameter verletzen das Schema | Aufruf korrigieren |
 | `E_VALIDATION` | fachliche Prüfung fehlgeschlagen | Details und Preflight lesen |
@@ -994,10 +994,14 @@ anwenden. Das entspricht dem Freigabemuster des AI-Add-ons.
 
 **Fehler:** keine; eine nicht laufende GUI liefert `connected=false`.
 
-**Hinweise:** Die GUI lauscht nur auf `127.0.0.1` und veröffentlicht Port und
-Zufallstoken in `%LOCALAPPDATA%\VisualOpenEMS\gui-bridge.json`. Der MCP-Server
-findet die Datei automatisch; `--no-gui-bridge` deaktiviert die Erkennung. Das
-Token wird nie an MCP-Clients ausgegeben. Erfolgreiche Schreib-Tools laden die
+**Hinweise:** Die Bridge ist opt-in. Sie startet erst, wenn **Settings → MCP
+(AI control)** sowohl *MCP server and GUI control* als auch *live bridge*
+freigibt; während sie lauscht, zeigen ein rotes **MCP ACTIVE**-Badge in der
+Statusleiste und `[MCP ACTIVE]` im Fenstertitel sie deutlich an. Sie lauscht
+nur auf `127.0.0.1` und veröffentlicht Port und Zufallstoken in
+`%LOCALAPPDATA%\VisualOpenEMS\gui-bridge.json`. Der MCP-Server findet die Datei
+automatisch; `--no-gui-bridge` deaktiviert die Erkennung. Das Token wird nie an
+MCP-Clients ausgegeben. Erfolgreiche Schreib-Tools laden die
 GUI automatisch neu, wenn dort dasselbe Projekt sauber geöffnet ist. Bei
 ungespeicherten GUI-Änderungen verweigern headless schreibende Tools mit
 `E_GUI_DIRTY`, bei laufender GUI-Arbeit mit `E_GUI_BUSY`.
@@ -1126,6 +1130,13 @@ deaktiviert diese Registry.
 
 ### 9.1 Grundsätze
 
+- **Opt-in, standardmäßig aus:** `mcp_enabled=false` in `app_settings.json` ist
+  der Default. Der headless Server startet nicht und die GUI öffnet keine
+  Live-Bridge, solange **Settings → MCP (AI control)** beides nicht freigibt.
+  `--force` ist ein Entwicklungs-/Tutorial-Override, nicht der normale Weg.
+- **Sichtbar, solange aktiv:** ein rotes **MCP ACTIVE**-Badge, `[MCP ACTIVE]`
+  im Fenstertitel und der Zustand im Settings-Menü zeigen an, wann ein
+  MCP-Client die laufende GUI steuern kann.
 - **Lokal:** stdio ist der Default; optionale HTTP/SSE-Transporte binden an
   `127.0.0.1` und haben keine Telemetrie oder eingebaute Authentifizierung.
 - **Pfadsandbox:** Projektdateien werden nur innerhalb der erlaubten Wurzeln

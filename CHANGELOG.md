@@ -11,6 +11,40 @@ fixes. `1.0.0` is reserved for the first stable public API; from then on
 `MAJOR.MINOR.PATCH` follows SemVer strictly (`MAJOR` for breaking changes,
 `MINOR` for features, `PATCH` for fixes).
 
+## [0.23.3] - 2026-12-12
+
+### Added
+
+- **MCP controls in Settings (off by default).** *Settings → MCP (AI control)*
+  now has a master switch for the optional MCP server and a separate switch for
+  the loopback live bridge. Both are disabled unless the user opts in.
+  `python -m app.mcp` refuses to start while the master switch is off;
+  `--force` remains a development/tutorial override. Changes apply immediately
+  when the dialog is saved.
+- **Visible MCP state.** While the live bridge is listening, a red **MCP
+  ACTIVE** badge appears in the status bar, `[MCP ACTIVE]` is added to the
+  window title and the Settings menu shows *MCP: ACTIVE* (click it to open the
+  dialog). The settings dialog also shows the current bridge state.
+- German/English user guides, built-in Help, README and the MCP integration
+  docs describe the opt-in switch, the visible indicator and the server gate.
+
+### Changed
+
+- **No blind NF2FF change before the run.** Run Simulation no longer fits the
+  NF2FF box automatically before the pre-run dialog. The exact repair plan is
+  computed first, logged, and shown in the dialog; **nothing changes unless
+  *Apply fixes and continue* is chosen**. The dialog's default button is now
+  *Continue anyway*, which runs with the settings exactly as they are.
+- An NF2FF box that cuts into the geometry, or has invalid start/stop
+  coordinates, is now a fixable pre-run finding. The repair fits the box to
+  the geometry plus the configured air margin, updates the centre to the new
+  box centre and leaves the mesh untouched. A positive clearance below λ/4 is
+  still reported only, because it needs a larger air margin or Antenna mode
+  plus Build Mesh.
+- The pre-run dialog lists the exact before/after values of every planned
+  change instead of a generic repair label; *Ask before starting* remains the
+  default mode.
+
 ## [0.23.2] - 2026-12-12
 
 ### Added

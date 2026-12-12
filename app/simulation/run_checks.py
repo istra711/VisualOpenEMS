@@ -9,8 +9,9 @@ after the run has already started:
 
 By then the staged folder exists and the user has already paid the setup cost.
 This module evaluates the same conditions beforehand so the GUI can ask, repair
-or abort.  It deliberately does not change the project: :func:`apply_repairs`
-performs the safe, non-structural fixes (timesteps and NF2FF centre).
+or abort.  Checking never changes the project: :func:`repair_plan` only
+describes the safe, non-structural fixes, and :func:`apply_repairs` applies
+exactly that plan after the dialog confirmed it.
 """
 
 from __future__ import annotations
@@ -317,7 +318,27 @@ def _check_nf2ff(
         targets = compute_targets(mesh)
         lambda_min = float(targets.lambda_min_units)
         quarter = 0.25 * lambda_min
-        if clearance < quarter:
+        if clearance <= 0.0:
+            # The box cuts into the structure (or only touches it).  Fitting
+            # the box to the geometry margin is safe: it changes no mesh line.
+            result.issues.append(
+                RunIssue(
+                    code="nf2ff_box_cuts_geometry",
+                    severity="warning",
+                    title="NF2FF box cuts into the geometry",
+                    detail=(
+                        f"The box overlaps the geometry on {face} "
+                        f"(clearance {clearance:.4g} {unit}). The far-field "
+                        "surface must enclose the structure with a positive "
+                        "stand-off, otherwise the pattern is invalid. Fit the "
+                        "box to the geometry; this changes only the NF2FF "
+                        "box, not the mesh."
+                    ),
+                    fixable=True,
+                    fix_label="Fit the NF2FF box to the geometry",
+                )
+            )
+        elif clearance < quarter:
             result.issues.append(
                 RunIssue(
                     code="nf2ff_clearance_low",
@@ -336,27 +357,99 @@ def _check_nf2ff(
             )
 
 
-def apply_repairs(
+@dataclass
+class RepairPlan:
+    """Safe changes ``apply_repairs`` will make, with user-facing text."""
+
+    max_timesteps: int = 0
+    nf2ff_center: list[float] | None = None
+    nf2ff_box: tuple[list[float], list[float]] | None = None
+    changes: list[str] = field(default_factory=list)
+
+    def __bool__(self) -> bool:
+        return bool(self.changes)
+
+
+def _fitted_nf2ff_box(
+    project: Any, primitives: list[dict] | None
+) -> tuple[list[float], list[float]] | None:
+    """Compute the automatic NF2FF box without touching the project."""
+    if not primitives:
+        return None
+    from app.meshing.bounds import nf2ff_auto_fit
+    from app.meshing.rules import compute_targets
+
+    try:
+        targets = compute_targets(project.mesh)
+        return nf2ff_auto_fit(
+            primitives,
+            project.mesh,
+            project.sim,
+            project.boundary,
+            targets,
+        )
+    except Exception:  # noqa: BLE001 - advice must not crash the run
+        return None
+
+
+def _vec(values: list[float]) -> str:
+    return "[" + ", ".join(f"{float(v):.6g}" for v in values) + "]"
+
+
+def _unit_m(project: Any) -> float:
+    try:
+        return float(getattr(project.mesh, "unit_to_meters", lambda: 0.001)())
+    except (TypeError, ValueError):
+        return 0.001
+
+
+def _planned_repairs(
     project: Any,
     primitives: list[dict] | None,
     result: RunCheckResult,
-) -> list[str]:
-    """Apply the safe, non-structural fixes and return their descriptions.
+) -> RepairPlan:
+    """Work out the concrete safe changes for the issues in ``result``.
 
-    A mesh rebuild is never triggered here: raising NrTS and centring the
-    NF2FF box do not change the grid.  A low NF2FF clearance needs a larger
-    domain and is therefore reported, not silently applied.
+    This is pure: it reads the project but changes nothing, so the dialog can
+    show the exact plan before the user confirms it.
     """
-    applied: list[str] = []
+    plan = RepairPlan()
     codes = result.codes
     if {"max_timesteps_low", "excitation_window_short"} & codes:
-        new = min(int(result.recommended_timesteps), MAX_TIMESTEPS)
         old = int(getattr(project.sim, "max_timesteps", 0) or 0)
+        new = min(int(result.recommended_timesteps), MAX_TIMESTEPS)
         if new > old:
-            project.sim.max_timesteps = new
-            applied.append(f"max_timesteps {old:,} -> {new:,}")
+            plan.max_timesteps = new
+            plan.changes.append(f"max_timesteps {old:,} -> {new:,}")
 
-    if "nf2ff_center_offset" in codes:
+    unit = _unit_name(_unit_m(project))
+    fit_codes = {"nf2ff_box_invalid", "nf2ff_box_cuts_geometry"}
+    if fit_codes & codes:
+        fitted = _fitted_nf2ff_box(project, primitives)
+        if fitted is not None:
+            start, stop = fitted
+            try:
+                old_start = [float(v) for v in project.nf2ff.start]
+                old_stop = [float(v) for v in project.nf2ff.stop]
+            except (TypeError, ValueError, IndexError):
+                old_start, old_stop = [], []
+            new_start = [float(v) for v in start]
+            new_stop = [float(v) for v in stop]
+            if old_start != new_start or old_stop != new_stop:
+                plan.nf2ff_box = (new_start, new_stop)
+                old_text = (
+                    f"{_vec(old_start)} .. {_vec(old_stop)} {unit}"
+                    if old_start
+                    else "missing"
+                )
+                plan.changes.append(
+                    f"NF2FF box {old_text} -> "
+                    f"{_vec(new_start)} .. {_vec(new_stop)} {unit}"
+                )
+
+    # A fitted box already gets its centre from its own bounds; a separate
+    # centre repair would describe a change that the fit supersedes.
+    if "nf2ff_center_offset" in codes and plan.nf2ff_box is None:
         from app.meshing.bounds import nf2ff_box_center
 
         try:
@@ -366,34 +459,51 @@ def apply_repairs(
             )
             old = [float(v) for v in (project.nf2ff.center or [0.0, 0.0, 0.0])]
             if any(abs(center[i] - old[i]) > 1e-12 for i in range(3)):
-                project.nf2ff.center = center
-                applied.append(f"NF2FF centre {old} -> {center}")
+                plan.nf2ff_center = center
+                plan.changes.append(
+                    f"NF2FF centre {_vec(old)} -> {_vec(center)} {unit}"
+                )
         except (TypeError, ValueError, IndexError):
             pass
 
-    if "nf2ff_box_invalid" in codes and primitives:
-        from app.meshing.bounds import nf2ff_auto_fit
-        from app.meshing.rules import compute_targets
+    return plan
 
-        targets = compute_targets(project.mesh)
-        fitted = nf2ff_auto_fit(
-            primitives,
-            project.mesh,
-            project.sim,
-            project.boundary,
-            targets,
-        )
-        if fitted is not None:
-            start, stop = fitted
-            project.nf2ff.start = [float(v) for v in start]
-            project.nf2ff.stop = [float(v) for v in stop]
-            project.nf2ff.center = [
-                0.5 * (float(start[i]) + float(stop[i])) for i in range(3)
-            ]
-            project.nf2ff.box_mode = "auto"
-            applied.append("NF2FF box fitted to the geometry")
 
-    return applied
+def repair_plan(
+    project: Any,
+    primitives: list[dict] | None,
+    result: RunCheckResult,
+) -> list[str]:
+    """Describe the changes ``apply_repairs`` would make (no mutation)."""
+    return _planned_repairs(project, primitives, result).changes
+
+
+def apply_repairs(
+    project: Any,
+    primitives: list[dict] | None,
+    result: RunCheckResult,
+) -> list[str]:
+    """Apply exactly the changes ``repair_plan`` announced.
+
+    A mesh rebuild is never triggered here: raising NrTS, centring the NF2FF
+    box and fitting it to the geometry margin do not change the grid.  A low
+    NF2FF clearance needs a larger domain and is therefore reported, not
+    silently applied.
+    """
+    plan = _planned_repairs(project, primitives, result)
+    if plan.max_timesteps:
+        project.sim.max_timesteps = plan.max_timesteps
+    if plan.nf2ff_center is not None:
+        project.nf2ff.center = list(plan.nf2ff_center)
+    if plan.nf2ff_box is not None:
+        start, stop = plan.nf2ff_box
+        project.nf2ff.start = list(start)
+        project.nf2ff.stop = list(stop)
+        project.nf2ff.center = [
+            0.5 * (float(start[i]) + float(stop[i])) for i in range(3)
+        ]
+        project.nf2ff.box_mode = "auto"
+    return list(plan.changes)
 
 
 def _unit_name(unit_m: float) -> str:

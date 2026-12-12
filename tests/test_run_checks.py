@@ -84,6 +84,48 @@ def test_repairs_raise_timesteps_and_centre_without_touching_the_mesh():
     assert any("NF2FF centre" in item for item in applied)
 
 
+def test_cutting_nf2ff_box_is_fixable_and_the_plan_does_not_mutate():
+    from app.simulation.run_checks import apply_repairs, check_run, repair_plan
+
+    p = _project()
+    assert p.nf2ff.start == [-1.0, -1.0, -1.0]
+    old_start = list(p.nf2ff.start)
+    old_stop = list(p.nf2ff.stop)
+    old_center = list(p.nf2ff.center)
+    old_margin = list(p.boundary.air_margin)
+
+    result = check_run(p, _box(), _Timing())
+
+    assert "nf2ff_box_cuts_geometry" in result.codes
+    assert result.can_repair
+    plan = repair_plan(p, _box(), result)
+    assert plan
+    assert any("NF2FF box" in item for item in plan)
+    # Computing the plan must not change a single setting.
+    assert p.nf2ff.start == old_start
+    assert p.nf2ff.stop == old_stop
+    assert p.nf2ff.center == old_center
+    assert p.boundary.air_margin == old_margin
+
+    applied = apply_repairs(p, _box(), result)
+
+    assert applied == plan
+    assert p.nf2ff.start != old_start
+    assert p.nf2ff.box_mode == "auto"
+    assert p.nf2ff.center == [
+        0.5 * (p.nf2ff.start[i] + p.nf2ff.stop[i]) for i in range(3)
+    ]
+    assert p.boundary.air_margin == old_margin
+
+
+def test_default_run_check_mode_is_ask():
+    from app.models.project import Project
+    from app.simulation.run_checks import DEFAULT_RUN_CHECK_MODE
+
+    assert DEFAULT_RUN_CHECK_MODE == "ask"
+    assert Project.new_default("precheck-default").sim.run_check_mode == "ask"
+
+
 def test_no_issues_for_a_sane_short_run():
     from app.simulation.run_checks import check_run
 

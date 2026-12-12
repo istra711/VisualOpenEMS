@@ -61,6 +61,7 @@ async def main(args: argparse.Namespace) -> int:
             str(TUTORIAL),
             "--no-job-persistence",
             "--no-gui-bridge",
+            "--force",
         ],
         cwd=str(ROOT),
         env={**os.environ, "PYTHONPATH": str(ROOT)},

@@ -76,6 +76,27 @@ def _payload(result) -> dict:
     return {}
 
 
+def test_mcp_gate_fails_closed(monkeypatch) -> None:
+    from app.mcp import __main__ as cli
+    from app.settings import AppSettings
+
+    class _Settings:
+        mcp_enabled = False
+
+    monkeypatch.setattr(
+        AppSettings, "load", classmethod(lambda cls, path=None: _Settings())
+    )
+    assert cli.mcp_enabled_in_settings() is False
+    _Settings.mcp_enabled = True
+    assert cli.mcp_enabled_in_settings() is True
+
+    def _broken(cls, path=None):
+        raise OSError("settings unavailable")
+
+    monkeypatch.setattr(AppSettings, "load", classmethod(_broken))
+    assert cli.mcp_enabled_in_settings() is False
+
+
 def test_stdio_roundtrip(tmp_path: Path) -> None:
     async def run() -> None:
         params = StdioServerParameters(
@@ -87,6 +108,7 @@ def test_stdio_roundtrip(tmp_path: Path) -> None:
                 str(tmp_path),
                 "--job-dir",
                 str(tmp_path / "jobs"),
+                "--force",
             ],
             cwd=str(REPO),
         )

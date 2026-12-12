@@ -827,6 +827,12 @@ running, a loopback-only live bridge reports its state, opens projects with
 writes are protected by `E_GUI_DIRTY`. Local OpenEMS/VisualopenEMS documentation is available through a
 cited read-only knowledge search.
 
+- **Off by default.** Enable MCP in **Settings → MCP (AI control)** before
+  starting the server. While the GUI live bridge is active, a red **MCP
+  ACTIVE** badge and `[MCP ACTIVE]` in the window title make it visible; the
+  Settings menu shows the same state. Without the master switch,
+  `python -m app.mcp` refuses to start; `--force` is only for development and
+  the shipped tutorials.
 - Isolated environment: `.venv-mcp` via `requirements-mcp.txt`, plus the local
   openEMS/CSXCAD wheels and easyMesh for templates, `level="build"` and runs.
 - Run: `tools\visualopenems_mcp.bat --allow-root C:\EM\Projects`. Job records default to

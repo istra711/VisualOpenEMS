@@ -126,6 +126,11 @@ tools\visualopenems_mcp.bat --allow-root C:\EM\Projects ^
 
 Wichtig:
 
+- **MCP ist standardmäßig aus.** Zuerst in VisualopenEMS **Settings → MCP
+  (AI control)** aktivieren; sonst beendet sich der Server mit Code 3.
+  `--force` ist ein Entwicklungs-/Tutorial-Override. Während die GUI-Live-
+  Bridge lauscht, zeigen ein rotes **MCP ACTIVE**-Badge und `[MCP ACTIVE]` im
+  Fenstertitel sie an.
 - `--allow-root` darf mehrfach angegeben werden.
 - Ohne `--allow-root` gilt das aktuelle Arbeitsverzeichnis.
 - Der Server schreibt Logs nach `stderr`. `stdout` gehört ausschließlich dem MCP-Protokoll; dort darf nichts anderes ausgegeben werden.
@@ -635,7 +640,7 @@ werden nie automatisch gespeichert.
 | `E_GUI_DIRTY` | GUI hat ungespeicherte Änderungen am Zielprojekt | in der GUI speichern oder verwerfen; `dry_run=true` für eine Vorschau |
 | `E_GUI_BUSY` | GUI-Simulation, Mesh-Bau oder ModalDialog läuft | GUI-Arbeit beenden und erneut versuchen |
 | `E_GUI_PROJECT` | GUI hat kein oder ein anderes Projekt offen | Projekt in der GUI öffnen oder `live=false` nutzen |
-| `E_BRIDGE` / `E_BRIDGE_UNAVAILABLE` | Live-Bridge nicht erreichbar oder Antwort ungültig | GUI starten, Discovery-Datei prüfen, ohne `--no-gui-bridge` starten |
+| `E_BRIDGE` / `E_BRIDGE_UNAVAILABLE` | Live-Bridge nicht erreichbar oder Antwort ungültig | GUI starten und Settings → MCP (AI control) aktivieren; Discovery-Datei prüfen, ohne `--no-gui-bridge` starten |
 | `E_KNOWLEDGE` | lokaler Knowledge-Index nicht lesbar | AI-Knowledge-Pfade und openEMS-Installation prüfen |
 | `DLL load failed while importing CSXCAD` | DLL-Verzeichnis fehlt | Server setzt `C:\openEMS` automatisch; sonst `OPENEMS_ROOT`/`OPENEMS_INSTALL_PATH` setzen |
 | Client hängt | Server schreibt auf `stdout` | nur nach `stderr` loggen; keine `print()`-Ausgaben |

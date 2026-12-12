@@ -23,7 +23,9 @@ Full 300-step demo run:
 .venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_tutorial.py --reset --run
 ```
 
-Watch it in the running GUI (start VisualopenEMS first):
+Watch it in the running GUI (start VisualopenEMS first, then enable
+**Settings → MCP (AI control)** and the live bridge; both are off by default
+and the red **MCP ACTIVE** badge must be visible):
 
 ```text
 .venv-mcp\Scripts\python.exe examples\mcp_tutorial\run_gui_tutorial.py --reset

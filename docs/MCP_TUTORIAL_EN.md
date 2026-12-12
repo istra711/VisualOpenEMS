@@ -433,7 +433,9 @@ bridge. You can watch the project, Mesh Viewer, solver log and S-parameters
 while the script works.
 
 1. Start VisualopenEMS (or let the script start `dist\VisualOpenEMS.exe` if it
-   exists).
+   exists) and open **Settings → MCP (AI control)**. Enable *MCP server and GUI
+   control* and *Allow MCP clients to control this running window* (both are
+   off by default). The red **MCP ACTIVE** badge must be visible.
 2. Run:
 
 ```text

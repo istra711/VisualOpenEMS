@@ -59,8 +59,10 @@ def _wait_for_bridge(client: GuiBridgeClient, timeout_s: float = 90.0) -> dict:
             last_error = str(exc)
         time.sleep(0.5)
     raise RuntimeError(
-        "The VisualopenEMS GUI bridge did not appear. Start VisualopenEMS "
-        f"first ({last_error})."
+        "The VisualopenEMS GUI bridge did not appear. Start VisualopenEMS, "
+        "open Settings -> MCP (AI control) and enable 'MCP server and GUI "
+        "control' plus the live bridge (off by default). The red MCP ACTIVE "
+        f"badge must be visible ({last_error})."
     )
 
 
@@ -142,6 +144,7 @@ async def main(args: argparse.Namespace) -> int:
                 "-m", "app.mcp",
                 "--allow-root", str(TUTORIAL),
                 "--no-job-persistence",
+                "--force",
             ],
             cwd=str(ROOT),
             env={**os.environ, "PYTHONPATH": str(ROOT)},

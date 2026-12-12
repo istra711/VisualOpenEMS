@@ -125,6 +125,10 @@ tools\visualopenems_mcp.bat --allow-root C:\EM\Projects ^
 
 Important:
 
+- **MCP is off by default.** Enable **Settings → MCP (AI control)** in
+  VisualopenEMS first; otherwise the server exits with code 3. `--force` is a
+  development/tutorial override. While the GUI live bridge is active, a red
+  **MCP ACTIVE** badge and `[MCP ACTIVE]` in the window title show it.
 - `--allow-root` may be repeated.
 - Without `--allow-root`, the current working directory is used.
 - The server logs to `stderr`. `stdout` belongs exclusively to the MCP protocol; nothing else may be printed there.

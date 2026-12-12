@@ -66,6 +66,14 @@ class GuiBridgeServer(QObject):
         self._buffers: dict[QTcpSocket, bytearray] = {}
 
     # ------------------------------------------------------------- lifecycle
+    def is_listening(self) -> bool:
+        """True while the loopback listener is active."""
+        return bool(self._server.isListening())
+
+    def port(self) -> int:
+        """Bound loopback port, or 0 while the bridge is not listening."""
+        return int(self._server.serverPort()) if self.is_listening() else 0
+
     def start(self) -> bool:
         if self._server.isListening():
             return True

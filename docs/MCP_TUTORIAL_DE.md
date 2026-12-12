@@ -438,7 +438,10 @@ Live-Bridge. Man sieht Projekt, Mesh Viewer, Solver-Log und S-Parameter,
 während das Skript arbeitet.
 
 1. VisualopenEMS starten (oder das Skript startet
-   `dist\VisualOpenEMS.exe`, falls vorhanden).
+   `dist\VisualOpenEMS.exe`, falls vorhanden) und **Settings → MCP (AI
+   control)** öffnen. *MCP server and GUI control* sowie *Allow MCP clients to
+   control this running window* aktivieren (beides ist standardmäßig aus). Das
+   rote **MCP ACTIVE**-Badge muss sichtbar sein.
 2. Im Terminal ausführen:
 
 ```text

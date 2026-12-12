@@ -144,6 +144,24 @@ progress bars, runtime/ETA and messages disappear.
 | openEMS root | `c:\openEMS` |
 | Work dir | `C:\Users\istra\Documents\claude_ps\VisualOpenEMS\work` |
 
+**MCP (AI control, off by default).** The Settings dialog contains the *MCP
+(AI control)* group:
+
+- *Enable MCP server and GUI control* is the master switch and is **off by
+  default**. Only then may `python -m app.mcp` start and a local MCP client
+  read/write projects; solver runs still require `confirm=true`.
+- *Allow MCP clients to control this running window (live bridge)* additionally
+  lets a client operate this window. The bridge listens on `127.0.0.1` only and
+  uses a random token; it stays off without the master switch.
+- While the bridge is active, a red **MCP ACTIVE** badge appears at the bottom
+  right, `[MCP ACTIVE]` is added to the window title, and the Settings menu
+  shows *MCP: ACTIVE*. If only the master switch is on, the badge is orange
+  and reads **MCP ENABLED (no GUI bridge)**. Clicking the menu entry opens the
+  dialog to turn it off.
+- Changes take effect immediately on Save. `tools\visualopenems_mcp.bat`
+  refuses to start without `--force` while MCP is off; `--force` is intended
+  only for development and the shipped tutorials.
+
 > **Linux:** the paths above are Windows examples. On Linux use e.g.
 > `.venv/bin/python`, `/usr/bin/FreeCADCmd` and `~/opt/openEMS-0.37`; the
 > complete source installation (venv, PEP 668, openEMS 0.37, easyMesh) is in

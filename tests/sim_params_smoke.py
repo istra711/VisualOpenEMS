@@ -281,6 +281,99 @@ def main() -> int:
     finally:
         _rcd.RunCheckDialog = _real_dialog
 
+    # Continue and Abort must leave every setting untouched.
+    def _fake_with_choice(choice: str):
+        class _FakeChoice:
+            remember_warn = False
+
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+            def exec(self) -> int:
+                return 1
+
+        _FakeChoice.choice = choice
+        return _FakeChoice
+
+    for choice, expected in (("continue", True), ("abort", False)):
+        before_ts = 1_000
+        before_start = list(win.project.nf2ff.start)
+        before_stop = list(win.project.nf2ff.stop)
+        before_center = list(win.project.nf2ff.center)
+        win.project.sim.max_timesteps = before_ts
+        _rcd.RunCheckDialog = _fake_with_choice(choice)
+        try:
+            assert win._preflight_run_checks() is expected, choice
+        finally:
+            _rcd.RunCheckDialog = _real_dialog
+        assert win.project.sim.max_timesteps == before_ts, choice
+        assert win.project.nf2ff.start == before_start, choice
+        assert win.project.nf2ff.stop == before_stop, choice
+        assert win.project.nf2ff.center == before_center, choice
+
+    # The real dialog shows the exact plan and defaults to a non-mutating
+    # action (Continue), not to "Apply fixes".
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    from app.simulation.run_checks import RunCheckResult, RunIssue
+
+    plan = ["NF2FF box [-1, -1, -1] .. [1, 1, 1] mm -> [0, 0, 0] .. [12, 12, 4] mm"]
+    demo = RunCheckResult(
+        issues=[
+            RunIssue(
+                code="nf2ff_box_cuts_geometry",
+                severity="warning",
+                title="NF2FF box cuts into the geometry",
+                detail="demo",
+                fixable=True,
+                fix_label="Fit the NF2FF box to the geometry",
+            )
+        ]
+    )
+    dlg = _real_dialog(demo, win, repair_plan=plan)
+    assert dlg.repair_plan == plan
+    assert any(
+        "NF2FF box" in lbl.text() and "12, 12, 4" in lbl.text()
+        for lbl in dlg.findChildren(QLabel)
+    )
+    buttons = {btn.text(): btn for btn in dlg.findChildren(QPushButton)}
+    assert buttons["Continue anyway"].isDefault()
+    assert not buttons["Apply fixes and continue"].isDefault()
+    dlg.close()
+
+    # MCP is off by default, and an active bridge is unmistakable in the GUI.
+    import tempfile
+
+    from app.ui.gui_bridge import GuiBridgeServer
+
+    assert win.settings.mcp_enabled is False
+    assert win._mcp_bridge_active() is False
+    assert win.lbl_mcp.isVisible() is False
+    assert "[MCP ACTIVE]" not in win.windowTitle()
+    # The gated start method refuses both the default-off state and headless
+    # (offscreen) launches, so a test run never publishes a live endpoint.
+    assert win._start_mcp_bridge() is False
+    win.settings.mcp_enabled = True
+    assert win._start_mcp_bridge() is False
+    win.settings.mcp_enabled = False
+    win._update_mcp_indicator()
+    with tempfile.TemporaryDirectory(prefix="voems_mcp_badge_") as tmp:
+        server = GuiBridgeServer(win, discovery_file=Path(tmp) / "bridge.json")
+        assert server.start(), server.error
+        win._mcp_bridge = server
+        win._update_mcp_indicator()
+        assert win._mcp_bridge_active() is True
+        assert win.lbl_mcp.isVisible() is True
+        assert "MCP ACTIVE" in win.lbl_mcp.text()
+        assert "[MCP ACTIVE]" in win.windowTitle()
+        assert "ACTIVE" in win.act_mcp_status.text()
+        server.stop()
+        win._mcp_bridge = None
+        win._update_mcp_indicator()
+        assert win.lbl_mcp.isVisible() is False
+        assert "[MCP ACTIVE]" not in win.windowTitle()
+        assert "off" in win.act_mcp_status.text()
+
     win.close()
     print("SIM PARAMS OK", tabs, tab_labels)
     return 0
